@@ -1,0 +1,211 @@
+﻿from __future__ import annotations
+
+if __package__ in (None, ""):
+    import sys as _sys
+    from pathlib import Path as _Path
+    _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent))
+
+import argparse
+import sys
+from pathlib import Path
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(prog="video-studio", description="AMV Studio unified CLI (beats, edit, voice, subtitles, render, QA).")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("doctor", help="Check ffmpeg/ffprobe and optional deps")
+    p.add_argument("--json", type=Path, default=None)
+
+    p = sub.add_parser("plan", help="Create an edit plan JSON")
+    p.add_argument("--mode", required=True, choices=["beat_sync", "voice_explainer", "hybrid"])
+    p.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "1:1"])
+    p.add_argument("--audio", default=None)
+    p.add_argument("--clips", default=None)
+    p.add_argument("--script-text", default=None)
+    p.add_argument("--voice", default=None)
+    p.add_argument("--duration", type=float, default=None)
+    p.add_argument("--preset", default="phonk")
+    p.add_argument("--language", default="en")
+    p.add_argument("--beats-json", default=None)
+    p.add_argument("--curation-json", default=None)
+    p.add_argument("--out", type=Path, required=True)
+
+    p = sub.add_parser("beats", help="Analyze beats/onsets and cut points")
+    p.add_argument("audio", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--workdir", type=Path, default=None)
+    p.add_argument("--min-gap", type=float, default=0.22)
+    p.add_argument("--drum-stem", type=Path, default=None)
+    p.add_argument("--use-drum-stem", action="store_true")
+    p.add_argument("--demucs-model", default="htdemucs")
+    p.add_argument("--demucs-device", default="cpu")
+
+    p = sub.add_parser("curate", help="Score and dedupe clips")
+    p.add_argument("input", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--target-count", type=int, default=24)
+    p.add_argument("--dedup-hamming", type=int, default=10)
+    p.add_argument("--contact-sheet", type=Path, default=None)
+
+    p = sub.add_parser("voice", help="Generate voiceover (edge-tts) and optional BGM ducking")
+    p.add_argument("--text", default=None)
+    p.add_argument("--text-file", type=Path, default=None)
+    p.add_argument("--voice", default="en-US-AriaNeural")
+    p.add_argument("--rate", default="+0%")
+    p.add_argument("--pitch", default="+0Hz")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--bgm", type=Path, default=None)
+    p.add_argument("--bgm-volume", type=float, default=0.18)
+    p.add_argument("--no-duck", action="store_true")
+
+    p = sub.add_parser("subtitles", help="Transcribe/SRT/text to styled ASS subtitles")
+    p.add_argument("--media", type=Path, default=None)
+    p.add_argument("--srt", type=Path, default=None)
+    p.add_argument("--text-file", type=Path, default=None)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--json-out", type=Path, default=None)
+    p.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "1:1"])
+    p.add_argument("--style", default="hormozi", choices=["hormozi", "karaoke", "clean"])
+    p.add_argument("--model", default="small")
+    p.add_argument("--language", default=None)
+    p.add_argument("--duration", type=float, default=20.0)
+
+    p = sub.add_parser("render", help="Render beat-synced edit")
+    p.add_argument("--clips", type=Path, required=True)
+    p.add_argument("--audio", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--workdir", type=Path, default=None)
+    p.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "1:1"])
+    p.add_argument("--fit", default="crop", choices=["crop", "pad"])
+    p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--preset", default="phonk", choices=["phonk", "clean", "cinematic"])
+    p.add_argument("--stabilize", default="none", choices=["none", "deshake", "vidstab"])
+    p.add_argument("--max-duration", type=float, default=None)
+    p.add_argument("--min-cut", type=float, default=0.25)
+    p.add_argument("--max-cut", type=float, default=1.2)
+    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--color-preset", "--color", dest="color_preset", default="neutral")
+    p.add_argument("--lut", default=None)
+    p.add_argument("--subtitles", default=None)
+    p.add_argument("--overlay", default=None)
+    p.add_argument("--plan", default=None)
+    p.add_argument("--auto-sfx", action="store_true")
+    p.add_argument("--vfx", default=None)
+    p.add_argument("--transition", default=None)
+    p.add_argument("--layout", default=None)
+
+    p = sub.add_parser("inspect", help="QA inspect rendered video")
+    p.add_argument("video", type=Path)
+    p.add_argument("--out", type=Path, default=None)
+    p.add_argument("--md", type=Path, default=None)
+    p.add_argument("--expect-aspect", default=None)
+    p.add_argument("--strict", action="store_true")
+
+    p = sub.add_parser("sfx", help="Generate procedural SFX (whoosh/sub_drop/riser/glitch_zap/ui_pop)")
+    p.add_argument("kind", nargs="?", choices=["whoosh", "sub_drop", "riser", "glitch_zap", "ui_pop"])
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--duration", type=float, default=None)
+    p.add_argument("--cues-json", type=Path, default=None)
+    p.add_argument("--total-duration", type=float, default=None)
+
+    p = sub.add_parser("stems", help="Separate audio stems with Demucs (vocals/drums/bass/other)")
+    p.add_argument("audio", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--model", default="htdemucs")
+    p.add_argument("--device", default="cpu")
+    p.add_argument("--two-stems", default=None)
+
+    p = sub.add_parser("demo", help="Generate synthetic demo assets")
+    p.add_argument("--out", type=Path, default=Path("demo_assets"))
+    p.add_argument("--duration", type=float, default=20.0)
+
+    args = ap.parse_args(argv)
+
+    if args.cmd == "doctor":
+        from scripts.doctor import main as _m
+        sys.argv = ["doctor"] + (["--json", str(args.json)] if args.json else [])
+        _m()
+    elif args.cmd == "plan":
+        from scripts.plan_edit import create_edit_plan
+        from scripts.utils import dump_json
+        plan = create_edit_plan(args.mode, args.aspect, args.audio, args.clips, args.script_text, args.voice, args.duration, args.preset, args.language, args.beats_json, args.curation_json)
+        dump_json(args.out, plan)
+        print(f"plan={plan['mode']} cuts={len(plan.get('timeline',[]))} aspect={plan['aspect']} -> {args.out}")
+    elif args.cmd == "beats":
+        from scripts.analyze_beats import main as _m
+        sys.argv = ["analyze_beats", str(args.audio), "--out", str(args.out)] + (["--workdir", str(args.workdir)] if args.workdir else []) + ["--min-gap", str(args.min_gap)]
+        if args.drum_stem: sys.argv += ["--drum-stem", str(args.drum_stem)]
+        if args.use_drum_stem: sys.argv += ["--use-drum-stem"]
+        if args.demucs_model: sys.argv += ["--demucs-model", args.demucs_model]
+        if args.demucs_device: sys.argv += ["--demucs-device", args.demucs_device]
+        _m()
+    elif args.cmd == "curate":
+        from scripts.curate_clips import main as _m
+        sys.argv = ["curate_clips", str(args.input), "--out", str(args.out), "--target-count", str(args.target_count), "--dedup-hamming", str(args.dedup_hamming)]
+        if args.contact_sheet: sys.argv += ["--contact-sheet", str(args.contact_sheet)]
+        _m()
+    elif args.cmd == "voice":
+        from scripts.voice_audio import main as _m
+        sys.argv = ["voice_audio", "--out", str(args.out), "--voice", args.voice, "--rate", args.rate, "--pitch", args.pitch, "--bgm-volume", str(args.bgm_volume)]
+        if args.text: sys.argv += ["--text", args.text]
+        if args.text_file: sys.argv += ["--text-file", str(args.text_file)]
+        if args.bgm: sys.argv += ["--bgm", str(args.bgm)]
+        if args.no_duck: sys.argv += ["--no-duck"]
+        _m()
+    elif args.cmd == "subtitles":
+        from scripts.subtitles import main as _m
+        sys.argv = ["subtitles", "--out", str(args.out), "--aspect", args.aspect, "--style", args.style, "--model", args.model, "--duration", str(args.duration)]
+        if args.media: sys.argv += ["--media", str(args.media)]
+        if args.srt: sys.argv += ["--srt", str(args.srt)]
+        if args.text_file: sys.argv += ["--text-file", str(args.text_file)]
+        if args.json_out: sys.argv += ["--json-out", str(args.json_out)]
+        if args.language: sys.argv += ["--language", args.language]
+        _m()
+    elif args.cmd == "sfx":
+        from scripts.sfx_engine import main as _m
+        sys.argv = ["sfx_engine", "--out", str(args.out)]
+        if args.kind: sys.argv += [args.kind]
+        if args.duration is not None: sys.argv += ["--duration", str(args.duration)]
+        if args.cues_json: sys.argv += ["--cues-json", str(args.cues_json)]
+        if args.total_duration is not None: sys.argv += ["--total-duration", str(args.total_duration)]
+        _m()
+    elif args.cmd == "stems":
+        from scripts.stems import main as _m
+        sys.argv = ["stems", str(args.audio), "--out", str(args.out), "--model", args.model, "--device", args.device]
+        if args.two_stems: sys.argv += ["--two-stems", args.two_stems]
+        _m()
+    elif args.cmd == "render":
+        from scripts.render_edit import main as _m
+        sys.argv = ["render_edit", "--clips", str(args.clips), "--audio", str(args.audio), "--out", str(args.out),
+                    "--aspect", args.aspect, "--fit", args.fit, "--fps", str(args.fps), "--preset", args.preset,
+                    "--stabilize", args.stabilize, "--min-cut", str(args.min_cut), "--max-cut", str(args.max_cut), "--seed", str(args.seed),
+                    "--color-preset", args.color_preset]
+        if args.workdir: sys.argv += ["--workdir", str(args.workdir)]
+        if args.max_duration is not None: sys.argv += ["--max-duration", str(args.max_duration)]
+        if args.lut: sys.argv += ["--lut", args.lut]
+        if args.subtitles: sys.argv += ["--subtitles", args.subtitles]
+        if args.overlay: sys.argv += ["--overlay", args.overlay]
+        if args.plan: sys.argv += ["--plan", args.plan]
+        if args.auto_sfx: sys.argv += ["--auto-sfx"]
+        if args.vfx: sys.argv += ["--vfx", args.vfx]
+        if args.transition: sys.argv += ["--transition", args.transition]
+        if args.layout: sys.argv += ["--layout", args.layout]
+        _m()
+    elif args.cmd == "inspect":
+        from scripts.inspect_output import main as _m
+        sys.argv = ["inspect_output", str(args.video)]
+        if args.out: sys.argv += ["--out", str(args.out)]
+        if args.md: sys.argv += ["--md", str(args.md)]
+        if args.expect_aspect: sys.argv += ["--expect-aspect", args.expect_aspect]
+        if args.strict: sys.argv += ["--strict"]
+        _m()
+    elif args.cmd == "demo":
+        from scripts.generate_demo_assets import main as _m
+        sys.argv = ["generate_demo_assets", "--out", str(args.out), "--duration", str(args.duration)]
+        _m()
+
+
+if __name__ == "__main__":
+    main()
+

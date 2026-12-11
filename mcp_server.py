@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+try:
+    from mcp.server.fastmcp import FastMCP
+except Exception:  # pragma: no cover
+    from fastmcp import FastMCP  # type: ignore
+
+from scripts.analyze_beats import analyze as _analyze
+from scripts.curate_clips import curate as _curate, list_media
+from scripts.render_edit import render_edit as _render
+from scripts.inspect_output import inspect as _inspect, write_report_md
+from scripts.doctor import check as _doctor
+from scripts.plan_edit import create_edit_plan as _plan
+from scripts.voice_audio import generate_voiceover as _voice, mix_voiceover_bgm as _mix
+from scripts.subtitles import transcribe as _transcribe, segments_to_ass, srt_to_segments
+from scripts.sfx_engine import generate_sfx as _sfx
+from scripts.stems import separate_stems as _stems
+from scripts.utils import dump_json, ensure_dir
+
+mcp = FastMCP("amv-studio")
+
+
+@mcp.tool()
+def check_studio_environment() -> dict[str, Any]:
+    """Verify ffmpeg/ffprobe and optional deps (edge-tts, faster-whisper, playwright, pillow). Returns install hints."""
+    return _doctor()
+
+
+@mcp.tool()
+def create_edit_plan(mode: str, aspect: str = "9:16", audio: str = "", clips: str = "", script_text: str = "", voice: str = "", duration_s: float = 0.0, preset: str = "phonk", language: str = "en") -> dict[str, Any]:
+    """Build a structured edit plan for beat_sync, voice_explainer, or hybrid mode."""
+    return _plan(mode=mode, aspect=aspect, audio=audio or None, clips=clips or None, script_text=script_text or None, voice=voice or None, duration_s=(duration_s or None), preset=preset, language=language)
+
+
+@mcp.tool()
+def analyze_beat_grid(audio_path: str, out_json: str = "", min_gap: float = 0.22) -> dict[str, Any]:
+    """Analyze audio for BPM, kick/onset peaks, and beat-synced cut points."""
+    audio = Path(audio_path)
+    out = Path(out_json) if out_json else audio.with_suffix(".beats.json")
+    result = _analyze(audio, out.with_suffix(".work"), min_gap=min_gap)
+    dump_json(out, result)
+    return {"out_json": str(out), "bpm": result["bpm"], "duration_s": result["duration_s"], "cuts": len(result["recommended_cut_s"])}
+
+
+@mcp.tool()
+def curate_and_dedupe_clips(input_path: str, out_json: str, target_count: int = 24, dedup_hamming: int = 10, contact_sheet: str = "") -> dict[str, Any]:
+    """Score clips for motion/sharpness/brightness and dedupe near-repeats. Optional storyboard contact sheet PNG."""
+    from scripts.curate_clips import make_contact_sheet
+    result = _curate(list_media(Path(input_path)), target_count=target_count, dedup_hamming=dedup_hamming)
+    if contact_sheet:
+        result["contact_sheet"] = str(make_contact_sheet(result["selected"], Path(contact_sheet)))
+    dump_json(Path(out_json), result)
+    return {"out_json": out_json, "selected": result["selected_count"], "rejected": result["rejected_count"], "contact_sheet": result.get("contact_sheet", "")}
+
+
+@mcp.tool()
+def generate_voiceover(text: str, out_path: str, voice: str = "en-US-AriaNeural", rate: str = "+0%", pitch: str = "+0Hz", bgm_path: str = "", bgm_volume: float = 0.18, duck: bool = True) -> dict[str, Any]:
+    """Generate voiceover via edge-tts (optional dep) and optionally mix under BGM with sidechain ducking."""
+    voice_out = Path(out_path) if not bgm_path else Path(out_path).with_suffix(".voice.mp3")
+    _voice(text=text, out=voice_out, voice=voice, rate=rate, pitch=pitch)
+    if bgm_path:
+        _mix(voice=voice_out, bgm=Path(bgm_path), out=Path(out_path), bgm_volume=bgm_volume, duck=duck)
+        return {"out": out_path, "mixed_bgm": True}
+    return {"out": str(voice_out), "mixed_bgm": False}
+
+
+@mcp.tool()
+def generate_kinetic_subtitles(out_ass: str, media_path: str = "", srt_path: str = "", text: str = "", aspect: str = "9:16", style: str = "hormozi", model: str = "small", language: str = "") -> dict[str, Any]:
+    """Create styled ASS subtitles. Source: media (faster-whisper), SRT, or plain text."""
+    if media_path:
+        result = _transcribe(Path(media_path), model=model, language=(language or None))
+        segments = result["segments"]
+    elif srt_path:
+        segments = srt_to_segments(Path(srt_path))
+    elif text:
+        words = text.split(); step = max(0.2, 20.0 / max(1, len(words)))
+        segments, line, lw, ls = [], [], [], 0.0
+        for i, w in enumerate(words):
+            ws, we = i * step, (i + 1) * step
+            if not lw: ls = ws
+            lw.append({"word": w, "start": ws, "end": we}); line.append(w)
+            if len(line) >= 6 or i == len(words) - 1:
+                segments.append({"start": ls, "end": we, "text": " ".join(line), "words": lw}); line, lw = [], []
+    else:
+        raise ValueError("provide media_path, srt_path, or text")
+    ass = segments_to_ass(segments, aspect=aspect, style=style)
+    out = Path(out_ass); ensure_dir(out.parent); out.write_text(ass, encoding="utf-8")
+    return {"out_ass": str(out), "segments": len(segments), "style": style, "aspect": aspect}
+
+
+@mcp.tool()
+def generate_procedural_sfx(kind: str, out_wav: str, duration: float = 0.0) -> dict[str, Any]:
+    """Generate royalty-free procedural SFX (whoosh/sub_drop/riser/glitch_zap/ui_pop). Zero samples."""
+    out = Path(out_wav)
+    _sfx(kind=kind, out=out, duration=(duration or None))
+    return {"out": str(out), "kind": kind}
+
+
+@mcp.tool()
+def separate_audio_stems(audio_path: str, out_dir: str, model: str = "htdemucs", device: str = "cpu", two_stems: str = "") -> dict[str, Any]:
+    """Separate audio into stems with Demucs (vocals/drums/bass/other). Optional dep; fails with install hint."""
+    return _stems(Path(audio_path), Path(out_dir), model=model, device=device, two_stems=(two_stems or None))
+
+
+@mcp.tool()
+def render_beat_synced_edit(clips_path: str, audio_path: str, out_mp4: str, aspect: str = "9:16", preset: str = "phonk", fps: int = 30, stabilize: str = "none", fit: str = "crop", max_duration: float = 0.0, color_preset: str = "neutral", subtitles: str = "", overlay: str = "", plan_path: str = "", auto_sfx: bool = False, vfx: str = "", transition: str = "", layout: str = "") -> dict[str, Any]:
+    """Render edit with FFmpeg (beat FX, color, subs, overlay, plan, auto-sfx, vfx, transition, layout)."""
+    return _render(
+        clips=list_media(Path(clips_path)), audio=Path(audio_path), out=Path(out_mp4),
+        workdir=Path(out_mp4).with_suffix(".work"), aspect=aspect, fit=fit, fps=fps,
+        preset=preset, stabilize=stabilize, max_duration=(max_duration or None),
+        color_preset=color_preset, subtitles=(subtitles or None), overlay=(overlay or None),
+        plan_path=(plan_path or None), auto_sfx=auto_sfx,
+        vfx=(vfx or None), transition=(transition or None), layout=(layout or None),
+    )
+
+
+@mcp.tool()
+def inspect_output_video(video_path: str, out_json: str = "", out_md: str = "", expect_aspect: str = "") -> dict[str, Any]:
+    """Inspect rendered video for black/freeze/silence/aspect/fps/audio issues."""
+    report = _inspect(Path(video_path), expect_aspect=(expect_aspect or None))
+    if out_json: dump_json(Path(out_json), report)
+    if out_md: write_report_md(report, Path(out_md))
+    return report
+
+
+def main() -> None:
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()
