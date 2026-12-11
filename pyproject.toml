@@ -19,7 +19,8 @@ dependencies = [
 voice = ["edge-tts>=6.1.0", "faster-whisper>=1.0.0"]
 motion = ["pillow>=10.0.0"]
 audio = ["demucs>=4.0.0"]
-all = ["edge-tts>=6.1.0", "faster-whisper>=1.0.0", "pillow>=10.0.0", "demucs>=4.0.0"]
+vision = ["mediapipe>=0.10.0", "rembg>=2.0.50"]
+all = ["edge-tts>=6.1.0", "faster-whisper>=1.0.0", "pillow>=10.0.0", "demucs>=4.0.0", "mediapipe>=0.10.0", "rembg>=2.0.50"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]

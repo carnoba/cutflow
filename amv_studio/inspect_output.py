@@ -9,6 +9,7 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from amv_studio.utils import dump_json, ffmpeg, ffprobe, probe, video_stream, audio_stream, duration_s, display_size, rotation_deg
@@ -168,6 +169,48 @@ def write_report_md(report: dict, out: Path) -> None:
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def make_qa_contact_sheet(video: Path, out: Path, cols: int = 4, thumb_w: int = 320, thumb_h: int = 180) -> Path:
+    """Extract key frames and stitch into a QA contact sheet for agent visual review."""
+    try:
+        from PIL import Image, ImageDraw
+    except Exception as e:
+        raise SystemExit("Visual QA requires Pillow. Install: pip install pillow") from e
+    info = probe(video)
+    vs = video_stream(info)
+    dur = duration_s(info, vs)
+    # sample: start, cut-ish points, end
+    count = 12
+    times = sorted(set([0.1] + [dur * i / (count - 1) for i in range(1, count - 1)] + [max(0.1, dur - 0.1)]))
+    frames = []
+    for t in times:
+        cmd = [ffmpeg(), "-v", "error", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1", "-vf", f"scale={thumb_w}:{thumb_h}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+        p = subprocess.run(cmd, capture_output=True)
+        if len(p.stdout) >= thumb_w * thumb_h * 3:
+            import numpy as np
+            arr = __import__("numpy").frombuffer(p.stdout[:thumb_w*thumb_h*3], dtype=__import__("numpy").uint8).reshape(thumb_h, thumb_w, 3)
+            frames.append((t, arr))
+    if not frames:
+        raise SystemExit("could not extract frames for visual QA")
+    rows_n = (len(frames) + cols - 1) // cols
+    pad = 8
+    label_h = 22
+    W = cols * thumb_w + (cols + 1) * pad
+    H = rows_n * (thumb_h + label_h) + (rows_n + 1) * pad
+    sheet = Image.new("RGB", (W, H), (20, 20, 24))
+    draw = ImageDraw.Draw(sheet)
+    for idx, (t, arr) in enumerate(frames):
+        r, c = divmod(idx, cols)
+        x = pad + c * (thumb_w + pad)
+        y = pad + r * (thumb_h + label_h + pad)
+        img = Image.fromarray(arr)
+        sheet.paste(img, (x, y))
+        draw.rectangle([x, y+thumb_h, x+thumb_w, y+thumb_h+label_h], fill=(35,35,40))
+        draw.text((x+4, y+thumb_h+4), f"t={t:.2f}s", fill=(240,240,240))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out)
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Inspect a rendered video for common edit/render failures.")
     ap.add_argument("video", type=Path)
@@ -175,14 +218,24 @@ def main() -> None:
     ap.add_argument("--md", type=Path, default=None, help="write Markdown report")
     ap.add_argument("--expect-aspect", default=None, help="e.g. 9:16 or 16:9")
     ap.add_argument("--strict", action="store_true", help="exit 2 on WARN/FAIL")
+    ap.add_argument("--visual-qa", action="store_true", help="generate QA contact sheet PNG for agent review")
+    ap.add_argument("--qa-sheet", type=Path, default=None, help="path for QA contact sheet PNG")
     args = ap.parse_args()
 
     report = inspect(args.video, expect_aspect=args.expect_aspect)
+    if args.visual_qa or args.qa_sheet:
+        sheet_path = args.qa_sheet or Path(str(args.video) + ".qa_sheet.png")
+        try:
+            make_qa_contact_sheet(args.video, sheet_path)
+            report["qa_contact_sheet"] = str(sheet_path)
+            print(json.dumps({"qa_contact_sheet": str(sheet_path)}), file=sys.stderr)
+        except Exception as e:
+            report["qa_contact_sheet_error"] = str(e)
     if args.out:
         dump_json(args.out, report)
     if args.md:
         write_report_md(report, args.md)
-    print(json.dumps({"verdict": report["verdict"], "issues": report["issues"], "duration_s": report["duration_s"], "resolution": f"{report['width']}x{report['height']}", "scene_changes": report["scene_change_count"]}, ensure_ascii=False))
+    print(json.dumps({"verdict": report["verdict"], "issues": report["issues"], "duration_s": report["duration_s"], "resolution": f"{report['width']}x{report['height']}", "scene_changes": report["scene_change_count"], "qa_contact_sheet": report.get("qa_contact_sheet")}, ensure_ascii=False))
     if args.strict and report["verdict"] != "PASS":
         raise SystemExit(2)
 

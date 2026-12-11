@@ -101,6 +101,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--md", type=Path, default=None)
     p.add_argument("--expect-aspect", default=None)
     p.add_argument("--strict", action="store_true")
+    p.add_argument("--visual-qa", action="store_true")
+    p.add_argument("--qa-sheet", type=Path, default=None)
 
     p = sub.add_parser("sfx", help="Generate procedural SFX (whoosh/sub_drop/riser/glitch_zap/ui_pop)")
     p.add_argument("kind", nargs="?", choices=["whoosh", "sub_drop", "riser", "glitch_zap", "ui_pop"])
@@ -115,6 +117,20 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--model", default="htdemucs")
     p.add_argument("--device", default="cpu")
     p.add_argument("--two-stems", default=None)
+
+    p = sub.add_parser("jumpcut", help="Auto-remove dead air/silence from talking-head footage")
+    p.add_argument("--input", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--noise-db", type=float, default=-30.0)
+    p.add_argument("--min-silence", type=float, default=0.35)
+    p.add_argument("--pad-ms", type=int, default=120)
+
+    p = sub.add_parser("vlog", help="Assemble A-roll + B-roll cutaways (vlog/explainer)")
+    p.add_argument("--aroll", type=Path, required=True)
+    p.add_argument("--broll", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--broll-every", type=float, default=8.0)
+    p.add_argument("--broll-dur", type=float, default=3.0)
 
     p = sub.add_parser("demo", help="Generate synthetic demo assets")
     p.add_argument("--out", type=Path, default=Path("demo_assets"))
@@ -175,6 +191,14 @@ def main(argv: list[str] | None = None) -> None:
         sys.argv = ["stems", str(args.audio), "--out", str(args.out), "--model", args.model, "--device", args.device]
         if args.two_stems: sys.argv += ["--two-stems", args.two_stems]
         _m()
+    elif args.cmd == "jumpcut":
+        from amv_studio.vlog_cut import trim_silence
+        r = trim_silence(args.input, args.out, noise_db=args.noise_db, min_silence=args.min_silence, pad_ms=args.pad_ms)
+        print(r)
+    elif args.cmd == "vlog":
+        from amv_studio.vlog_cut import assemble_aroll_broll
+        r = assemble_aroll_broll(args.aroll, args.broll, args.out, broll_every=args.broll_every, broll_dur=args.broll_dur)
+        print(r)
     elif args.cmd == "render":
         from amv_studio.render_edit import main as _m
         sys.argv = ["render_edit", "--clips", str(args.clips), "--audio", str(args.audio), "--out", str(args.out),
@@ -199,6 +223,8 @@ def main(argv: list[str] | None = None) -> None:
         if args.md: sys.argv += ["--md", str(args.md)]
         if args.expect_aspect: sys.argv += ["--expect-aspect", args.expect_aspect]
         if args.strict: sys.argv += ["--strict"]
+        if args.visual_qa: sys.argv += ["--visual-qa"]
+        if args.qa_sheet: sys.argv += ["--qa-sheet", str(args.qa_sheet)]
         _m()
     elif args.cmd == "demo":
         from amv_studio.generate_demo_assets import main as _m
