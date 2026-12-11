@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -10,7 +10,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from amv_studio.utils import ensure_dir, ffmpeg, probe, duration_s, video_stream
+from cutflow.utils import ensure_dir, ffmpeg, probe, duration_s, video_stream
 
 
 def _silence_intervals(input_path: Path, noise_db: float = -30.0, min_silence: float = 0.35) -> list[tuple[float, float]]:
@@ -78,7 +78,7 @@ def trim_silence(input_path: Path, out_path: Path, noise_db: float = -30.0, min_
 
 def assemble_aroll_broll(aroll: Path, broll_dir: Path, out: Path, broll_every: float = 8.0, broll_dur: float = 3.0) -> dict:
     """Keep A-roll audio continuous and overlay B-roll cutaways at intervals."""
-    from amv_studio.utils import list_media
+    from cutflow.utils import list_media
     aroll = Path(aroll)
     broll = list_media(Path(broll_dir))
     if not broll:
@@ -143,4 +143,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

@@ -12,12 +12,12 @@ from pathlib import Path
 
 import numpy as np
 
-from amv_studio.analyze_beats import analyze as analyze_beats
-from amv_studio.curate_clips import curate
-from amv_studio.color_grade import grade_filter
-from amv_studio.vfx_engine import get_preset, FILTERS
-from amv_studio.sfx_engine import build_sfx_timeline, _write_wav
-from amv_studio.utils import dump_json, ensure_dir, ffmpeg, ffprobe, list_media, load_json, probe, run, video_stream, duration_s, rotation_deg
+from cutflow.analyze_beats import analyze as analyze_beats
+from cutflow.curate_clips import curate
+from cutflow.color_grade import grade_filter
+from cutflow.vfx_engine import get_preset, FILTERS
+from cutflow.sfx_engine import build_sfx_timeline, _write_wav
+from cutflow.utils import dump_json, ensure_dir, ffmpeg, ffprobe, list_media, load_json, probe, run, video_stream, duration_s, rotation_deg
 
 
 ASPECTS = {
@@ -504,6 +504,7 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 
 

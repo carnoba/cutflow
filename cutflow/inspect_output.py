@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from amv_studio.utils import dump_json, ffmpeg, ffprobe, probe, video_stream, audio_stream, duration_s, display_size, rotation_deg
+from cutflow.utils import dump_json, ffmpeg, ffprobe, probe, video_stream, audio_stream, duration_s, display_size, rotation_deg
 
 
 def _run_text(cmd: list[str]) -> str:
@@ -155,7 +155,7 @@ def write_report_md(report: dict, out: Path) -> None:
         f"- Duration: {report['duration_s']}s",
         f"- Resolution: {report['width']}x{report['height']} @ {report['fps']} fps ({report['fps_raw']})",
         f"- Video codec: {report['video_codec']} | Audio: {report['audio_codec']} | Bitrate: {report['bit_rate']}",
-        f"- Rotation metadata: {report['rotation_metadata_deg']}Â°",
+        f"- Rotation metadata: {report['rotation_metadata_deg']}Ã‚Â°",
         f"- Scene changes: {report['scene_change_count']}",
         f"- Black segments: {len(report['black_segments'])} | Freeze segments: {len(report['freeze_segments'])} | Silence segments: {len(report['silence_segments'])}",
         f"- Issues: {', '.join(report['issues']) if report['issues'] else 'none'}",
@@ -242,5 +242,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 

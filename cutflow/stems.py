@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from amv_studio.utils import ensure_dir
+from cutflow.utils import ensure_dir
 
 
 def _has_demucs() -> bool:
@@ -27,7 +27,7 @@ def separate_stems(audio: Path, out_dir: Path, model: str = "htdemucs", device: 
     if not _has_demucs():
         raise SystemExit(
             "demucs is not installed. Install optional audio stem separation:\n"
-            "  pip install \"amv-studio[audio]\"  (or: pip install demucs)\n"
+            "  pip install \"cutflow[audio]\"  (or: pip install demucs)\n"
             "Then rerun."
         )
     ensure_dir(out_dir)
@@ -60,5 +60,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 

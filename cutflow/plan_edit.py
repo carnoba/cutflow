@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from amv_studio.utils import dump_json, load_json
+from cutflow.utils import dump_json, load_json
 
 MODES = {"beat_sync", "voice_explainer", "hybrid"}
 ASPECTS = {"9:16", "16:9", "1:1"}
@@ -177,4 +177,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

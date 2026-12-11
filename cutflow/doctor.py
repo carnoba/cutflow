@@ -11,7 +11,7 @@ import platform
 import shutil
 from pathlib import Path
 
-from amv_studio.utils import dump_json
+from cutflow.utils import dump_json
 
 
 def _has_module(name: str) -> bool:
@@ -112,5 +112,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 

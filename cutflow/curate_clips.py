@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from amv_studio.utils import display_size, dump_json, duration_s, ffmpeg, list_media, probe, rotation_deg, video_stream
+from cutflow.utils import display_size, dump_json, duration_s, ffmpeg, list_media, probe, rotation_deg, video_stream
 
 
 def sample_frames(path: Path, n: int = 5, w: int = 160, h: int = 90) -> np.ndarray:
@@ -226,6 +226,7 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 
 

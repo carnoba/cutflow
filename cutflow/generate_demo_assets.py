@@ -12,7 +12,7 @@ import struct
 import wave
 from pathlib import Path
 
-from amv_studio.utils import ensure_dir, ffmpeg, run
+from cutflow.utils import ensure_dir, ffmpeg, run
 
 
 def _write_beat_wav(path: Path, duration_s: float = 20.0, bpm: float = 128.0, sr: int = 44100) -> None:
@@ -94,13 +94,14 @@ def main() -> None:
     print(f"  clips: {len(result['clips'])}")
     print()
     print("Next (end-to-end):")
-    print(f"  python -m amv_studio.analyze_beats {result['audio']} --out {args.out}/beats.json")
-    print(f"  python -m amv_studio.curate_clips {args.out}/clips --out {args.out}/curation.json")
-    print(f"  python -m amv_studio.render_edit --clips {args.out}/clips --audio {result['audio']} --out {args.out}/demo_edit.mp4 --aspect 16:9 --preset phonk")
-    print(f"  python -m amv_studio.inspect_output {args.out}/demo_edit.mp4 --out {args.out}/inspect.json --md {args.out}/inspect.md")
+    print(f"  python -m cutflow.analyze_beats {result['audio']} --out {args.out}/beats.json")
+    print(f"  python -m cutflow.curate_clips {args.out}/clips --out {args.out}/curation.json")
+    print(f"  python -m cutflow.render_edit --clips {args.out}/clips --audio {result['audio']} --out {args.out}/demo_edit.mp4 --aspect 16:9 --preset phonk")
+    print(f"  python -m cutflow.inspect_output {args.out}/demo_edit.mp4 --out {args.out}/inspect.json --md {args.out}/inspect.md")
 
 
 if __name__ == "__main__":
     main()
+
 
 

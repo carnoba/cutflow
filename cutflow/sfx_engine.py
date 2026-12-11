@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from amv_studio.utils import ensure_dir
+from cutflow.utils import ensure_dir
 
 SFX_TYPES = ["whoosh", "sub_drop", "riser", "glitch_zap", "ui_pop"]
 
@@ -154,5 +154,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 

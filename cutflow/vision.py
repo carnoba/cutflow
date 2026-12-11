@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -8,7 +8,7 @@ if __package__ in (None, ""):
 import argparse
 from pathlib import Path
 
-from amv_studio.utils import ffmpeg, probe, video_stream, display_size
+from cutflow.utils import ffmpeg, probe, video_stream, display_size
 
 
 def detect_face_center(video: Path, sample_t: float = 1.0) -> tuple[float, float] | None:
@@ -86,4 +86,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

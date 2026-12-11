@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "amv-studio"
+name = "cutflow"
 version = "0.2.0"
 description = "Deterministic beat-synced + talking-head video studio (FFmpeg + Python) with Agent Skill and MCP."
 readme = "README.md"
@@ -24,20 +24,22 @@ all = ["edge-tts>=6.1.0", "faster-whisper>=1.0.0", "pillow>=10.0.0", "demucs>=4.
 dev = ["pytest>=8.0"]
 
 [project.scripts]
-video-studio = "amv_studio.cli:main"
-video-studio-mcp = "mcp_server:main"
-amv-analyze-beats = "amv_studio.analyze_beats:main"
-amv-curate-clips = "amv_studio.curate_clips:main"
-amv-render-edit = "amv_studio.render_edit:main"
-amv-inspect-output = "amv_studio.inspect_output:main"
-amv-demo-assets = "amv_studio.generate_demo_assets:main"
-amv-doctor = "amv_studio.doctor:main"
+cutflow = "cutflow.cli:main"
+cutflow-mcp = "mcp_server:main"
+amv-analyze-beats = "cutflow.analyze_beats:main"
+amv-curate-clips = "cutflow.curate_clips:main"
+amv-render-edit = "cutflow.render_edit:main"
+amv-inspect-output = "cutflow.inspect_output:main"
+amv-demo-assets = "cutflow.generate_demo_assets:main"
+amv-doctor = "cutflow.doctor:main"
 
 [tool.setuptools]
 py-modules = ["mcp_server"]
 
 [tool.setuptools.packages.find]
-include = ["amv_studio*"]
+include = ["cutflow*"]
+
+
 
 
 

@@ -50,3 +50,8 @@ Thumbs.db
 
 
 demo_out/
+
+# Allow brand assets
+!assets/
+!assets/logo.svg
+

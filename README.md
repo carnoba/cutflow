@@ -1,9 +1,11 @@
 <div align="center">
 
-# 🎬 amv-studio-team
+<img src="assets/logo.svg" width="320" alt="cutflow logo" />
+
+# ðŸŽ¬ cutflow
 
 **Your AI agent is now a full-stack video editor.**  
-Vlogs. Explainers. Shorts. Montages. AMVs. — locally, for free.
+Vlogs. Explainers. Shorts. Montages. AMVs. â€” locally, for free.
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-required-007808?logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
@@ -13,9 +15,9 @@ Vlogs. Explainers. Shorts. Montages. AMVs. — locally, for free.
 
 </div>
 
-An **all-in-one autonomous video editing studio** for AI agents. Direct, cut, beat-sync, separate stems, synthesize SFX, grade with 3D LUTs, and render kinetic multilingual captions — with FFmpeg + Python. No CapCut. No Premiere. No paid APIs.
+An **all-in-one autonomous video editing studio** for AI agents. Direct, cut, beat-sync, separate stems, synthesize SFX, grade with 3D LUTs, and render kinetic multilingual captions â€” with FFmpeg + Python. No CapCut. No Premiere. No paid APIs.
 
-> **What’s an AMV?** An *Anime Music Video* (AMV) is a fan-edited music-synced video. This repo fully supports AMVs **and** every other genre: vlogs, talking-heads, explainers, SaaS demos, Shorts/Reels/TikTok, gaming/action montages.
+> **Whatâ€™s an AMV?** An *Anime Music Video* (AMV) is a fan-edited music-synced video. This repo fully supports AMVs **and** every other genre: vlogs, talking-heads, explainers, SaaS demos, Shorts/Reels/TikTok, gaming/action montages.
 
 ## What it edits
 
@@ -29,32 +31,32 @@ An **all-in-one autonomous video editing studio** for AI agents. Direct, cut, be
 ## Visual Demo Showcase
 > Drop your render at `assets/demo-preview.gif` (placeholder). Generate a demo in one command:
 ```bash
-python -m amv_studio.cli demo --out demo_assets && python -m amv_studio.cli render --clips demo_assets/clips --audio demo_assets/demo_beat.wav --out demo_assets/demo.mp4 --aspect 9:16 --preset phonk --color-preset teal_orange --auto-sfx
+python -m cutflow.cli demo --out demo_assets && python -m cutflow.cli render --clips demo_assets/clips --audio demo_assets/demo_beat.wav --out demo_assets/demo.mp4 --aspect 9:16 --preset phonk --color-preset teal_orange --auto-sfx
 ```
 
 ## 1-Command Plug-and-Play
 
 ### Agent Skill (OpenCode / Claude Code / Cursor)
 ```bash
-npx skills add carnoba/amv-studio-team
+npx skills add carnoba/cutflow
 ```
 
 ### FastMCP Server
 ```bash
-uvx --from git+https://github.com/carnoba/amv-studio-team video-studio-mcp
+uvx --from git+https://github.com/carnoba/cutflow cutflow-mcp
 ```
 
 <details><summary><b>opencode.json</b></summary>
 
 ```json
-{"mcp":{"amv-studio":{"type":"local","command":["uvx","--from","git+https://github.com/carnoba/amv-studio-team","video-studio-mcp"],"enabled":true}}}
+{"mcp":{"cutflow":{"type":"local","command":["uvx","--from","git+https://github.com/carnoba/cutflow","cutflow-mcp"],"enabled":true}}}
 ```
 </details>
 
 <details><summary><b>claude_desktop_config.json / .cursor/mcp.json</b></summary>
 
 ```json
-{"mcpServers":{"amv-studio":{"command":"uvx","args":["--from","git+https://github.com/carnoba/amv-studio-team","video-studio-mcp"]}}}
+{"mcpServers":{"cutflow":{"command":"uvx","args":["--from","git+https://github.com/carnoba/cutflow","cutflow-mcp"]}}}
 ```
 </details>
 
@@ -92,31 +94,34 @@ flowchart LR
 
 ### YouTube Vlog / Talking-Head (jump cuts + B-roll)
 ```bash
-python -m amv_studio.cli jumpcut --input aroll.mp4 --out work/aroll_cut.mp4
-python -m amv_studio.cli vlog --aroll work/aroll_cut.mp4 --broll broll/ --audio music.mp3 --out out/vlog.mp4 --aspect 16:9
-python -m amv_studio.cli inspect out/vlog.mp4 --visual-qa --out work/qa.json
+python -m cutflow.cli jumpcut --input aroll.mp4 --out work/aroll_cut.mp4
+python -m cutflow.cli vlog --aroll work/aroll_cut.mp4 --broll broll/ --audio music.mp3 --out out/vlog.mp4 --aspect 16:9
+python -m cutflow.cli inspect out/vlog.mp4 --visual-qa --out work/qa.json
 ```
 
 ### Explainer / SaaS Demo (voice + kinetic captions)
 ```bash
-python -m amv_studio.cli voice --text-file script.txt --voice en-US-AriaNeural --bgm music.mp3 --out work/vo.m4a
-python -m amv_studio.cli subtitles --media work/vo.m4a --style hormozi --aspect 9:16 --out work/subs.ass
-python -m amv_studio.cli render --clips broll/ --audio work/vo.m4a --subtitles work/subs.ass --out out/demo.mp4 --aspect 9:16 --fit pad --color-preset saas_crisp
+python -m cutflow.cli voice --text-file script.txt --voice en-US-AriaNeural --bgm music.mp3 --out work/vo.m4a
+python -m cutflow.cli subtitles --media work/vo.m4a --style hormozi --aspect 9:16 --out work/subs.ass
+python -m cutflow.cli render --clips broll/ --audio work/vo.m4a --subtitles work/subs.ass --out out/demo.mp4 --aspect 9:16 --fit pad --color-preset saas_crisp
 ```
 
 ### Shorts/Reels/TikTok (9:16 + captions)
 ```bash
-python -m amv_studio.cli render --clips clips/ --audio track.mp3 --out out/short.mp4 --aspect 9:16 --preset phonk --color-preset teal_orange --auto-sfx
+python -m cutflow.cli render --clips clips/ --audio track.mp3 --out out/short.mp4 --aspect 9:16 --preset phonk --color-preset teal_orange --auto-sfx
 ```
 
 ### AMV / Action Montage (Demucs + 3D LUT + SFX)
 ```bash
-python -m amv_studio.cli stems track.mp3 --out work/stems --model htdemucs --two-stems drums
-python -m amv_studio.cli beats track.mp3 --drum-stem work/stems/htdemucs/track/drums.wav --out work/beats.json
-python -m amv_studio.cli render --clips clips/ --audio track.mp3 --plan work/plan.json --auto-sfx --color-preset cyberpunk_neon --vfx halation_glow --out out/amv.mp4
+python -m cutflow.cli stems track.mp3 --out work/stems --model htdemucs --two-stems drums
+python -m cutflow.cli beats track.mp3 --drum-stem work/stems/htdemucs/track/drums.wav --out work/beats.json
+python -m cutflow.cli render --clips clips/ --audio track.mp3 --plan work/plan.json --auto-sfx --color-preset cyberpunk_neon --vfx halation_glow --out out/amv.mp4
 ```
 
 ## Safety / legal
 Use only media you own or are licensed to use. No copyrighted assets bundled. Demo generator makes synthetic royalty-free assets locally.
 
-MIT — [LICENSE](LICENSE)
+MIT â€” [LICENSE](LICENSE)
+
+
+

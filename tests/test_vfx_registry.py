@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from amv_studio.vfx_engine import ALL_PRESETS, get_preset
-from amv_studio.render_edit import TRANSITION_ENTRY, SIMPLE_VFX, LAYOUTS
+from cutflow.vfx_engine import ALL_PRESETS, get_preset
+from cutflow.render_edit import TRANSITION_ENTRY, SIMPLE_VFX, LAYOUTS
 
 
 def test_unknown_vfx_raises():
@@ -38,7 +38,8 @@ def test_render_rejects_unknown_name(tmp_path: Path):
         assert r.returncode == 0, r.stderr[-500:]
     run(["ffmpeg","-y","-hide_banner","-loglevel","error","-f","lavfi","-i","testsrc2=size=320x180:rate=30","-t","1","-pix_fmt","yuv420p",str(clips/"c1.mp4")])
     run(["ffmpeg","-y","-hide_banner","-loglevel","error","-f","lavfi","-i","sine=frequency=440:duration=1","-ar","44100","-ac","2",str(audio)])
-    cmd = ["python","-m","amv_studio.cli","render","--clips",str(clips),"--audio",str(audio),"--out",str(tmp_path/"o.mp4"),"--max-duration","1","--vfx","totally_fake_vfx"]
+    cmd = ["python","-m","cutflow.cli","render","--clips",str(clips),"--audio",str(audio),"--out",str(tmp_path/"o.mp4"),"--max-duration","1","--vfx","totally_fake_vfx"]
     r = subprocess.run(cmd, capture_output=True, text=True)
     assert r.returncode != 0
     assert "unknown vfx" in (r.stdout + r.stderr).lower()
+

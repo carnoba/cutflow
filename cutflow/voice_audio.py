@@ -10,7 +10,7 @@ import asyncio
 import shutil
 from pathlib import Path
 
-from amv_studio.utils import ensure_dir, ffmpeg, run
+from cutflow.utils import ensure_dir, ffmpeg, run
 
 
 DEFAULT_VOICES = {
@@ -106,5 +106,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 

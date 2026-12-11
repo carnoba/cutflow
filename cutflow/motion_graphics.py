@@ -8,7 +8,7 @@ if __package__ in (None, ""):
 import argparse
 from pathlib import Path
 
-from amv_studio.utils import ensure_dir
+from cutflow.utils import ensure_dir
 
 
 def _require_pil():
@@ -130,5 +130,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 

@@ -132,6 +132,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--broll-every", type=float, default=8.0)
     p.add_argument("--broll-dur", type=float, default=3.0)
 
+    p = sub.add_parser("longform", help="Chunked long-form render (normalize+concat+mux) + chapters")
+    p.add_argument("--segments-json", type=Path, required=True)
+    p.add_argument("--audio", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--workdir", type=Path, default=None)
+    p.add_argument("--aspect", default="16:9")
+    p.add_argument("--fps", type=int, default=30)
+
     p = sub.add_parser("demo", help="Generate synthetic demo assets")
     p.add_argument("--out", type=Path, default=Path("demo_assets"))
     p.add_argument("--duration", type=float, default=20.0)
@@ -139,17 +147,17 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
 
     if args.cmd == "doctor":
-        from amv_studio.doctor import main as _m
+        from cutflow.doctor import main as _m
         sys.argv = ["doctor"] + (["--json", str(args.json)] if args.json else [])
         _m()
     elif args.cmd == "plan":
-        from amv_studio.plan_edit import create_edit_plan
-        from amv_studio.utils import dump_json
+        from cutflow.plan_edit import create_edit_plan
+        from cutflow.utils import dump_json
         plan = create_edit_plan(args.mode, args.aspect, args.audio, args.clips, args.script_text, args.voice, args.duration, args.preset, args.language, args.beats_json, args.curation_json)
         dump_json(args.out, plan)
         print(f"plan={plan['mode']} cuts={len(plan.get('timeline',[]))} aspect={plan['aspect']} -> {args.out}")
     elif args.cmd == "beats":
-        from amv_studio.analyze_beats import main as _m
+        from cutflow.analyze_beats import main as _m
         sys.argv = ["analyze_beats", str(args.audio), "--out", str(args.out)] + (["--workdir", str(args.workdir)] if args.workdir else []) + ["--min-gap", str(args.min_gap)]
         if args.drum_stem: sys.argv += ["--drum-stem", str(args.drum_stem)]
         if args.use_drum_stem: sys.argv += ["--use-drum-stem"]
@@ -157,12 +165,12 @@ def main(argv: list[str] | None = None) -> None:
         if args.demucs_device: sys.argv += ["--demucs-device", args.demucs_device]
         _m()
     elif args.cmd == "curate":
-        from amv_studio.curate_clips import main as _m
+        from cutflow.curate_clips import main as _m
         sys.argv = ["curate_clips", str(args.input), "--out", str(args.out), "--target-count", str(args.target_count), "--dedup-hamming", str(args.dedup_hamming)]
         if args.contact_sheet: sys.argv += ["--contact-sheet", str(args.contact_sheet)]
         _m()
     elif args.cmd == "voice":
-        from amv_studio.voice_audio import main as _m
+        from cutflow.voice_audio import main as _m
         sys.argv = ["voice_audio", "--out", str(args.out), "--voice", args.voice, "--rate", args.rate, "--pitch", args.pitch, "--bgm-volume", str(args.bgm_volume)]
         if args.text: sys.argv += ["--text", args.text]
         if args.text_file: sys.argv += ["--text-file", str(args.text_file)]
@@ -170,7 +178,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.no_duck: sys.argv += ["--no-duck"]
         _m()
     elif args.cmd == "subtitles":
-        from amv_studio.subtitles import main as _m
+        from cutflow.subtitles import main as _m
         sys.argv = ["subtitles", "--out", str(args.out), "--aspect", args.aspect, "--style", args.style, "--model", args.model, "--duration", str(args.duration)]
         if args.media: sys.argv += ["--media", str(args.media)]
         if args.srt: sys.argv += ["--srt", str(args.srt)]
@@ -179,7 +187,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.language: sys.argv += ["--language", args.language]
         _m()
     elif args.cmd == "sfx":
-        from amv_studio.sfx_engine import main as _m
+        from cutflow.sfx_engine import main as _m
         sys.argv = ["sfx_engine", "--out", str(args.out)]
         if args.kind: sys.argv += [args.kind]
         if args.duration is not None: sys.argv += ["--duration", str(args.duration)]
@@ -187,20 +195,25 @@ def main(argv: list[str] | None = None) -> None:
         if args.total_duration is not None: sys.argv += ["--total-duration", str(args.total_duration)]
         _m()
     elif args.cmd == "stems":
-        from amv_studio.stems import main as _m
+        from cutflow.stems import main as _m
         sys.argv = ["stems", str(args.audio), "--out", str(args.out), "--model", args.model, "--device", args.device]
         if args.two_stems: sys.argv += ["--two-stems", args.two_stems]
         _m()
     elif args.cmd == "jumpcut":
-        from amv_studio.vlog_cut import trim_silence
+        from cutflow.vlog_cut import trim_silence
         r = trim_silence(args.input, args.out, noise_db=args.noise_db, min_silence=args.min_silence, pad_ms=args.pad_ms)
         print(r)
     elif args.cmd == "vlog":
-        from amv_studio.vlog_cut import assemble_aroll_broll
+        from cutflow.vlog_cut import assemble_aroll_broll
         r = assemble_aroll_broll(args.aroll, args.broll, args.out, broll_every=args.broll_every, broll_dur=args.broll_dur)
         print(r)
+    elif args.cmd == "longform":
+        from cutflow.longform import main as _m
+        sys.argv = ["longform", "--segments-json", str(args.segments_json), "--audio", str(args.audio), "--out", str(args.out), "--aspect", args.aspect, "--fps", str(args.fps)]
+        if args.workdir: sys.argv += ["--workdir", str(args.workdir)]
+        _m()
     elif args.cmd == "render":
-        from amv_studio.render_edit import main as _m
+        from cutflow.render_edit import main as _m
         sys.argv = ["render_edit", "--clips", str(args.clips), "--audio", str(args.audio), "--out", str(args.out),
                     "--aspect", args.aspect, "--fit", args.fit, "--fps", str(args.fps), "--preset", args.preset,
                     "--stabilize", args.stabilize, "--min-cut", str(args.min_cut), "--max-cut", str(args.max_cut), "--seed", str(args.seed),
@@ -217,7 +230,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.layout: sys.argv += ["--layout", args.layout]
         _m()
     elif args.cmd == "inspect":
-        from amv_studio.inspect_output import main as _m
+        from cutflow.inspect_output import main as _m
         sys.argv = ["inspect_output", str(args.video)]
         if args.out: sys.argv += ["--out", str(args.out)]
         if args.md: sys.argv += ["--md", str(args.md)]
@@ -227,12 +240,13 @@ def main(argv: list[str] | None = None) -> None:
         if args.qa_sheet: sys.argv += ["--qa-sheet", str(args.qa_sheet)]
         _m()
     elif args.cmd == "demo":
-        from amv_studio.generate_demo_assets import main as _m
+        from cutflow.generate_demo_assets import main as _m
         sys.argv = ["generate_demo_assets", "--out", str(args.out), "--duration", str(args.duration)]
         _m()
 
 
 if __name__ == "__main__":
     main()
+
 
 
