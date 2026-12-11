@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -11,7 +11,7 @@ import platform
 import shutil
 from pathlib import Path
 
-from scripts.utils import dump_json
+from amv_studio.utils import dump_json
 
 
 def _has_module(name: str) -> bool:
@@ -27,10 +27,29 @@ def _ffmpeg_hint() -> str:
     return "sudo apt-get update && sudo apt-get install -y ffmpeg"
 
 
+def _ffmpeg_filters() -> set[str]:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return set()
+    try:
+        import subprocess
+        p = subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
+        out = (p.stdout or "") + "\n" + (p.stderr or "")
+        names = set()
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and len(parts[0]) >= 3:
+                names.add(parts[1])
+        return names
+    except Exception:
+        return set()
+
+
 def check() -> dict:
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     missing_required = [n for n, p in [("ffmpeg", ffmpeg), ("ffprobe", ffprobe)] if not p]
+    filters = _ffmpeg_filters()
     optional = {
         "numpy": _has_module("numpy"),
         "faster_whisper": _has_module("faster_whisper"),
@@ -52,11 +71,22 @@ def check() -> dict:
         hints.append("Overlay graphics (optional): pip install pillow")
     if not optional["demucs"]:
         hints.append("Stem separation (optional): pip install demucs")
+    capabilities = {
+        "xfade": "xfade" in filters,
+        "subtitles": "subtitles" in filters,
+        "lut3d": "lut3d" in filters,
+        "zoompan": "zoompan" in filters,
+    }
+    if ffmpeg and filters and not capabilities["subtitles"]:
+        hints.append("FFmpeg build missing 'subtitles' filter (libass). Subtitles burn-in may fail.")
+    if ffmpeg and filters and not capabilities["xfade"]:
+        hints.append("FFmpeg build missing 'xfade' filter; transitions may be limited.")
     return {
         "ok": len(missing_required) == 0,
         "platform": platform.platform(),
         "python": platform.python_version(),
         "required": {"ffmpeg": ffmpeg, "ffprobe": ffprobe},
+        "capabilities": capabilities,
         "optional": optional,
         "missing_required": missing_required,
         "hints": hints,
@@ -82,4 +112,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

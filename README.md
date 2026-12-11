@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 # 🎬 amv-studio-team
 
@@ -21,7 +21,7 @@ No CapCut. No Premiere. No After Effects. No paid APIs.
 > Drop your 10s render at `assets/demo-preview.gif` (placeholder path).  
 > Generate a demo clip in one command:
 ```bash
-python -m scripts.cli demo --out demo_assets && python -m scripts.cli render --clips demo_assets/clips --audio demo_assets/demo_beat.wav --out demo_assets/demo.mp4 --aspect 9:16 --preset phonk --color-preset teal_orange --auto-sfx
+python -m amv_studio.cli demo --out demo_assets && python -m amv_studio.cli render --clips demo_assets/clips --audio demo_assets/demo_beat.wav --out demo_assets/demo.mp4 --aspect 9:16 --preset phonk --color-preset teal_orange --auto-sfx
 ```
 
 `assets/demo-preview.gif` <!-- replace with your render -->
@@ -87,7 +87,7 @@ uvx --from git+https://github.com/carnoba/amv-studio-team video-studio-mcp
 ### Optional extras
 ```bash
 pip install "amv-studio[voice,audio,motion]"
-# voice = edge-tts + faster-whisper | audio = demucs | motion = pillow + playwright
+# voice = edge-tts + faster-whisper | audio = demucs | motion = pillow (overlays)
 ```
 
 ## 8-Role Studio Architecture
@@ -121,29 +121,29 @@ flowchart LR
 
 ### A) AMV / Phonk Beat-Sync Edit
 ```bash
-python -m scripts.cli doctor
-python -m scripts.cli beats track.mp3 --out work/beats.json
-python -m scripts.cli curate clips/ --out work/curation.json --contact-sheet work/sheet.png
-python -m scripts.cli plan --mode beat_sync --aspect 9:16 --beats-json work/beats.json --curation-json work/curation.json --out work/plan.json
-python -m scripts.cli render --clips clips/ --audio track.mp3 --out out/amv.mp4 --plan work/plan.json --auto-sfx --color-preset teal_orange --vfx halation_glow --transition rgb_glitch --aspect 9:16
-python -m scripts.cli inspect out/amv.mp4 --expect-aspect 9:16 --strict
+python -m amv_studio.cli doctor
+python -m amv_studio.cli beats track.mp3 --out work/beats.json
+python -m amv_studio.cli curate clips/ --out work/curation.json --contact-sheet work/sheet.png
+python -m amv_studio.cli plan --mode beat_sync --aspect 9:16 --beats-json work/beats.json --curation-json work/curation.json --out work/plan.json
+python -m amv_studio.cli render --clips clips/ --audio track.mp3 --out out/amv.mp4 --plan work/plan.json --auto-sfx --color-preset teal_orange --vfx halation_glow --transition rgb_glitch --aspect 9:16
+python -m amv_studio.cli inspect out/amv.mp4 --expect-aspect 9:16 --strict
 ```
 
 ### B) Demucs Stem Remix + 3D LUT
 ```bash
-python -m scripts.cli stems track.mp3 --out work/stems --model htdemucs --two-stems drums
-python -m scripts.cli beats track.mp3 --drum-stem work/stems/htdemucs/track/drums.wav --out work/beats.json
-python -m scripts.color_grade --preset cyberpunk_neon --generate-cube work/cyberpunk_neon.cube
-python -m scripts.cli render --clips clips/ --audio track.mp3 --out out/remix.mp4 --lut work/cyberpunk_neon.cube --aspect 16:9 --preset cinematic
+python -m amv_studio.cli stems track.mp3 --out work/stems --model htdemucs --two-stems drums
+python -m amv_studio.cli beats track.mp3 --drum-stem work/stems/htdemucs/track/drums.wav --out work/beats.json
+python -m amv_studio.color_grade --preset cyberpunk_neon --generate-cube work/cyberpunk_neon.cube
+python -m amv_studio.cli render --clips clips/ --audio track.mp3 --out out/remix.mp4 --lut work/cyberpunk_neon.cube --aspect 16:9 --preset cinematic
 ```
 
 ### C) Multilingual Reels/SaaS Demo (Kinetic Captions + Procedural SFX)
 ```bash
-python -m scripts.cli voice --text-file script.txt --voice en-US-AriaNeural --bgm music.mp3 --out work/vo_mix.m4a
-python -m scripts.cli subtitles --media work/vo_mix.m4a --style hormozi --aspect 9:16 --out work/subs.ass
-python -m scripts.cli sfx ui_pop --out work/ui_pop.wav
-python -m scripts.cli render --clips broll/ --audio work/vo_mix.m4a --out out/demo.mp4 --aspect 9:16 --preset clean --color-preset saas_crisp --fit pad --subtitles work/subs.ass
-python -m scripts.cli inspect out/demo.mp4 --expect-aspect 9:16
+python -m amv_studio.cli voice --text-file script.txt --voice en-US-AriaNeural --bgm music.mp3 --out work/vo_mix.m4a
+python -m amv_studio.cli subtitles --media work/vo_mix.m4a --style hormozi --aspect 9:16 --out work/subs.ass
+python -m amv_studio.cli sfx ui_pop --out work/ui_pop.wav
+python -m amv_studio.cli render --clips broll/ --audio work/vo_mix.m4a --out out/demo.mp4 --aspect 9:16 --preset clean --color-preset saas_crisp --fit pad --subtitles work/subs.ass
+python -m amv_studio.cli inspect out/demo.mp4 --expect-aspect 9:16
 ```
 
 ## What makes it real
@@ -155,7 +155,7 @@ python -m scripts.cli inspect out/demo.mp4 --expect-aspect 9:16
 ## Repo layout
 ```text
 SKILL.md  mcp_server.py  pyproject.toml  requirements.txt
-scripts/  cli doctor plan beats stems curate voice subtitles sfx vfx_engine motion_graphics color_grade render_edit inspect generate_demo_assets utils
+amv_studio/  cli doctor plan beats stems curate voice subtitles sfx vfx_engine motion_graphics color_grade render_edit inspect generate_demo_assets utils
 references/ editor-brain presets vfx-library overlays mcp
 .github/workflows/ci.yml
 ```
@@ -164,3 +164,5 @@ references/ editor-brain presets vfx-library overlays mcp
 Use only media you own or are licensed to use. No copyrighted assets bundled. Demo generator makes synthetic royalty-free assets locally.
 
 MIT — [LICENSE](LICENSE)
+
+

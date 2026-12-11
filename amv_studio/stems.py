@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.utils import ensure_dir
+from amv_studio.utils import ensure_dir
 
 
 def _has_demucs() -> bool:
@@ -60,4 +60,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

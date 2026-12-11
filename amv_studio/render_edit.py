@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -12,12 +12,12 @@ from pathlib import Path
 
 import numpy as np
 
-from scripts.analyze_beats import analyze as analyze_beats
-from scripts.curate_clips import curate
-from scripts.color_grade import grade_filter
-from scripts.vfx_engine import get_preset, FILTERS
-from scripts.sfx_engine import build_sfx_timeline, _write_wav
-from scripts.utils import dump_json, ensure_dir, ffmpeg, ffprobe, list_media, load_json, probe, run, video_stream, duration_s, rotation_deg
+from amv_studio.analyze_beats import analyze as analyze_beats
+from amv_studio.curate_clips import curate
+from amv_studio.color_grade import grade_filter
+from amv_studio.vfx_engine import get_preset, FILTERS
+from amv_studio.sfx_engine import build_sfx_timeline, _write_wav
+from amv_studio.utils import dump_json, ensure_dir, ffmpeg, ffprobe, list_media, load_json, probe, run, video_stream, duration_s, rotation_deg
 
 
 ASPECTS = {
@@ -162,11 +162,18 @@ def render_edit(
 
     plan = load_json(Path(plan_path)) if plan_path else None
     if plan and plan.get("render"):
-        # director's cut can suggest defaults (CLI args still win if explicitly set)
         r = plan["render"]
         aspect = aspect or r.get("aspect", aspect)
         fit = r.get("fit", fit)
         color_preset = color_preset if color_preset != "neutral" else r.get("color_preset", color_preset)
+
+    # strict validation (no silent ignore)
+    if transition and transition not in TRANSITION_ENTRY:
+        raise ValueError(f"unknown transition: {transition}")
+    if layout and layout not in LAYOUTS:
+        raise ValueError(f"unknown layout: {layout}")
+    if vfx and (vfx not in SIMPLE_VFX and vfx != "halation_glow" and vfx not in FILTERS):
+        raise ValueError(f"unknown vfx: {vfx}")
 
     # analyze + curate
     beats = analyze_beats(audio, workdir / "beats")
@@ -497,5 +504,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 

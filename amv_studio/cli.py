@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -123,17 +123,17 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
 
     if args.cmd == "doctor":
-        from scripts.doctor import main as _m
+        from amv_studio.doctor import main as _m
         sys.argv = ["doctor"] + (["--json", str(args.json)] if args.json else [])
         _m()
     elif args.cmd == "plan":
-        from scripts.plan_edit import create_edit_plan
-        from scripts.utils import dump_json
+        from amv_studio.plan_edit import create_edit_plan
+        from amv_studio.utils import dump_json
         plan = create_edit_plan(args.mode, args.aspect, args.audio, args.clips, args.script_text, args.voice, args.duration, args.preset, args.language, args.beats_json, args.curation_json)
         dump_json(args.out, plan)
         print(f"plan={plan['mode']} cuts={len(plan.get('timeline',[]))} aspect={plan['aspect']} -> {args.out}")
     elif args.cmd == "beats":
-        from scripts.analyze_beats import main as _m
+        from amv_studio.analyze_beats import main as _m
         sys.argv = ["analyze_beats", str(args.audio), "--out", str(args.out)] + (["--workdir", str(args.workdir)] if args.workdir else []) + ["--min-gap", str(args.min_gap)]
         if args.drum_stem: sys.argv += ["--drum-stem", str(args.drum_stem)]
         if args.use_drum_stem: sys.argv += ["--use-drum-stem"]
@@ -141,12 +141,12 @@ def main(argv: list[str] | None = None) -> None:
         if args.demucs_device: sys.argv += ["--demucs-device", args.demucs_device]
         _m()
     elif args.cmd == "curate":
-        from scripts.curate_clips import main as _m
+        from amv_studio.curate_clips import main as _m
         sys.argv = ["curate_clips", str(args.input), "--out", str(args.out), "--target-count", str(args.target_count), "--dedup-hamming", str(args.dedup_hamming)]
         if args.contact_sheet: sys.argv += ["--contact-sheet", str(args.contact_sheet)]
         _m()
     elif args.cmd == "voice":
-        from scripts.voice_audio import main as _m
+        from amv_studio.voice_audio import main as _m
         sys.argv = ["voice_audio", "--out", str(args.out), "--voice", args.voice, "--rate", args.rate, "--pitch", args.pitch, "--bgm-volume", str(args.bgm_volume)]
         if args.text: sys.argv += ["--text", args.text]
         if args.text_file: sys.argv += ["--text-file", str(args.text_file)]
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.no_duck: sys.argv += ["--no-duck"]
         _m()
     elif args.cmd == "subtitles":
-        from scripts.subtitles import main as _m
+        from amv_studio.subtitles import main as _m
         sys.argv = ["subtitles", "--out", str(args.out), "--aspect", args.aspect, "--style", args.style, "--model", args.model, "--duration", str(args.duration)]
         if args.media: sys.argv += ["--media", str(args.media)]
         if args.srt: sys.argv += ["--srt", str(args.srt)]
@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.language: sys.argv += ["--language", args.language]
         _m()
     elif args.cmd == "sfx":
-        from scripts.sfx_engine import main as _m
+        from amv_studio.sfx_engine import main as _m
         sys.argv = ["sfx_engine", "--out", str(args.out)]
         if args.kind: sys.argv += [args.kind]
         if args.duration is not None: sys.argv += ["--duration", str(args.duration)]
@@ -171,12 +171,12 @@ def main(argv: list[str] | None = None) -> None:
         if args.total_duration is not None: sys.argv += ["--total-duration", str(args.total_duration)]
         _m()
     elif args.cmd == "stems":
-        from scripts.stems import main as _m
+        from amv_studio.stems import main as _m
         sys.argv = ["stems", str(args.audio), "--out", str(args.out), "--model", args.model, "--device", args.device]
         if args.two_stems: sys.argv += ["--two-stems", args.two_stems]
         _m()
     elif args.cmd == "render":
-        from scripts.render_edit import main as _m
+        from amv_studio.render_edit import main as _m
         sys.argv = ["render_edit", "--clips", str(args.clips), "--audio", str(args.audio), "--out", str(args.out),
                     "--aspect", args.aspect, "--fit", args.fit, "--fps", str(args.fps), "--preset", args.preset,
                     "--stabilize", args.stabilize, "--min-cut", str(args.min_cut), "--max-cut", str(args.max_cut), "--seed", str(args.seed),
@@ -193,7 +193,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.layout: sys.argv += ["--layout", args.layout]
         _m()
     elif args.cmd == "inspect":
-        from scripts.inspect_output import main as _m
+        from amv_studio.inspect_output import main as _m
         sys.argv = ["inspect_output", str(args.video)]
         if args.out: sys.argv += ["--out", str(args.out)]
         if args.md: sys.argv += ["--md", str(args.md)]
@@ -201,11 +201,12 @@ def main(argv: list[str] | None = None) -> None:
         if args.strict: sys.argv += ["--strict"]
         _m()
     elif args.cmd == "demo":
-        from scripts.generate_demo_assets import main as _m
+        from amv_studio.generate_demo_assets import main as _m
         sys.argv = ["generate_demo_assets", "--out", str(args.out), "--duration", str(args.duration)]
         _m()
 
 
 if __name__ == "__main__":
     main()
+
 

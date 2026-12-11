@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -11,7 +11,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from scripts.utils import dump_json, ffmpeg, ffprobe, probe, video_stream, audio_stream, duration_s, display_size, rotation_deg
+from amv_studio.utils import dump_json, ffmpeg, ffprobe, probe, video_stream, audio_stream, duration_s, display_size, rotation_deg
 
 
 def _run_text(cmd: list[str]) -> str:
@@ -189,4 +189,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

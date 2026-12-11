@@ -1,9 +1,4 @@
-﻿from __future__ import annotations
-
-if __package__ in (None, ""):
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent))
+from __future__ import annotations
 
 import json
 import shutil
@@ -13,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
+_BAD_PROTO = ("http://", "https://", "file:", "pipe:", "concat:", "fd:", "tcp:", "udp:", "rtmp:", "rtsp:")
 
 
 def eprint(*a: object) -> None:
@@ -41,20 +37,45 @@ def ffprobe() -> str:
     return require_bin("ffprobe", "install FFmpeg (includes ffprobe) and ensure it is on PATH")
 
 
-def run(cmd: list[str], check: bool = True, capture: bool = True) -> subprocess.CompletedProcess[str]:
-    p = subprocess.run(cmd, text=True, capture_output=capture, encoding="utf-8", errors="replace")
-    if check and p.returncode != 0:
-        tail = ((p.stderr or "") + "\n" + (p.stdout or ""))[-2000:]
-        raise SystemExit(f"command failed ({p.returncode}): {' '.join(cmd[:6])}...\n{tail}")
+def safe_media_path(value: str | Path, must_exist: bool = True) -> Path:
+    s = str(value).strip()
+    low = s.lower()
+    if any(low.startswith(p) for p in _BAD_PROTO):
+        raise SystemExit(f"unsafe media path/protocol rejected: {s}")
+    p = Path(s).expanduser().resolve()
+    if must_exist and not p.exists():
+        raise SystemExit(f"file not found: {p}")
+    if must_exist and not p.is_file():
+        raise SystemExit(f"not a file: {p}")
     return p
 
 
+def run(cmd: list[str], check: bool = True, capture: bool = True, timeout: int = 300) -> subprocess.CompletedProcess[str]:
+    p = subprocess.run(
+        cmd, text=True, capture_output=capture, encoding="utf-8", errors="replace",
+        stdin=subprocess.DEVNULL, timeout=timeout,
+    )
+    if check and p.returncode != 0:
+        tail = ((p.stderr or "") + "\n" + (p.stdout or ""))[-2000:]
+        raise SystemExit(f"command failed ({p.returncode}): {' '.join(cmd[:8])}...\n{tail}")
+    return p
+
+
+def run_ffmpeg(args: list[str], check: bool = True, timeout: int = 600) -> subprocess.CompletedProcess[str]:
+    cmd = [ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error"] + args
+    return run(cmd, check=check, capture=True, timeout=timeout)
+
+
+def run_ffprobe(args: list[str], check: bool = True, timeout: int = 120) -> subprocess.CompletedProcess[str]:
+    cmd = [ffprobe(), "-v", "error"] + args
+    return run(cmd, check=check, capture=True, timeout=timeout)
+
+
 def probe(path: Path) -> dict[str, Any]:
-    cmd = [
-        ffprobe(), "-v", "error", "-show_streams", "-show_format",
-        "-of", "json", str(path),
-    ]
-    return json.loads(run(cmd).stdout or "{}")
+    path = safe_media_path(path)
+    cmd = [ffprobe(), "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)]
+    out = run(cmd, timeout=60).stdout or "{}"
+    return json.loads(out)
 
 
 def video_stream(info: dict[str, Any]) -> dict[str, Any]:
@@ -83,7 +104,6 @@ def duration_s(info: dict[str, Any], stream: dict[str, Any] | None = None) -> fl
 
 
 def rotation_deg(stream: dict[str, Any]) -> int:
-    # ffprobe may expose rotation as side_data_list[].rotation or tags.rotate
     for sd in stream.get("side_data_list") or []:
         if "rotation" in sd:
             try:
@@ -127,10 +147,12 @@ def ensure_dir(path: Path) -> Path:
 
 
 def list_media(folder: Path) -> list[Path]:
+    folder = Path(folder)
     if folder.is_file():
-        return [folder]
-    files = [p for p in sorted(folder.iterdir()) if p.suffix.lower() in VIDEO_EXTS]
+        return [safe_media_path(folder)]
+    if not folder.exists():
+        raise SystemExit(f"clips path not found: {folder}")
+    files = [safe_media_path(p) for p in sorted(folder.iterdir()) if p.suffix.lower() in VIDEO_EXTS]
     if not files:
         raise SystemExit(f"no video files found in {folder}")
     return files
-

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from scripts.utils import ensure_dir
+from amv_studio.utils import ensure_dir
 
 SFX_TYPES = ["whoosh", "sub_drop", "riser", "glitch_zap", "ui_pop"]
 
@@ -154,4 +154,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -10,7 +10,7 @@ import asyncio
 import shutil
 from pathlib import Path
 
-from scripts.utils import ensure_dir, ffmpeg, run
+from amv_studio.utils import ensure_dir, ffmpeg, run
 
 
 DEFAULT_VOICES = {
@@ -106,4 +106,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

@@ -8,17 +8,17 @@ try:
 except Exception:  # pragma: no cover
     from fastmcp import FastMCP  # type: ignore
 
-from scripts.analyze_beats import analyze as _analyze
-from scripts.curate_clips import curate as _curate, list_media
-from scripts.render_edit import render_edit as _render
-from scripts.inspect_output import inspect as _inspect, write_report_md
-from scripts.doctor import check as _doctor
-from scripts.plan_edit import create_edit_plan as _plan
-from scripts.voice_audio import generate_voiceover as _voice, mix_voiceover_bgm as _mix
-from scripts.subtitles import transcribe as _transcribe, segments_to_ass, srt_to_segments
-from scripts.sfx_engine import generate_sfx as _sfx
-from scripts.stems import separate_stems as _stems
-from scripts.utils import dump_json, ensure_dir
+from amv_studio.analyze_beats import analyze as _analyze
+from amv_studio.curate_clips import curate as _curate, list_media
+from amv_studio.render_edit import render_edit as _render
+from amv_studio.inspect_output import inspect as _inspect, write_report_md
+from amv_studio.doctor import check as _doctor
+from amv_studio.plan_edit import create_edit_plan as _plan
+from amv_studio.voice_audio import generate_voiceover as _voice, mix_voiceover_bgm as _mix
+from amv_studio.subtitles import transcribe as _transcribe, segments_to_ass, srt_to_segments
+from amv_studio.sfx_engine import generate_sfx as _sfx
+from amv_studio.stems import separate_stems as _stems
+from amv_studio.utils import dump_json, ensure_dir
 
 mcp = FastMCP("amv-studio")
 
@@ -48,7 +48,7 @@ def analyze_beat_grid(audio_path: str, out_json: str = "", min_gap: float = 0.22
 @mcp.tool()
 def curate_and_dedupe_clips(input_path: str, out_json: str, target_count: int = 24, dedup_hamming: int = 10, contact_sheet: str = "") -> dict[str, Any]:
     """Score clips for motion/sharpness/brightness and dedupe near-repeats. Optional storyboard contact sheet PNG."""
-    from scripts.curate_clips import make_contact_sheet
+    from amv_studio.curate_clips import make_contact_sheet
     result = _curate(list_media(Path(input_path)), target_count=target_count, dedup_hamming=dedup_hamming)
     if contact_sheet:
         result["contact_sheet"] = str(make_contact_sheet(result["selected"], Path(contact_sheet)))
@@ -133,3 +133,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

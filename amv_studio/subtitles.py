@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -9,7 +9,7 @@ import argparse
 import re
 from pathlib import Path
 
-from scripts.utils import dump_json, ensure_dir
+from amv_studio.utils import dump_json, ensure_dir
 
 
 def _require_faster_whisper():
@@ -41,6 +41,11 @@ def transcribe(media: Path, model: str = "small", language: str | None = None) -
             "words": words,
         })
     return {"language": info.language, "duration": float(getattr(info, "duration", 0.0) or 0.0), "segments": out_segments}
+
+
+def _safe_ass_text(text: str) -> str:
+    # prevent ASS override injection / broken lines
+    return str(text).replace("{", "(").replace("}", ")").replace("\r", " ").replace("\n", " ").strip()
 
 
 def _fmt_ass_time(seconds: float) -> str:
@@ -100,7 +105,7 @@ def segments_to_ass(segments: list[dict], aspect: str = "9:16", style: str = "ho
                 end = _fmt_ass_time(w.get("end", w["start"] + 0.25))
                 parts = []
                 for j, ww in enumerate(words):
-                    token = ww["word"].replace("{", "(").replace("}", ")")
+                    token = _safe_ass_text(ww["word"])
                     if j == i:
                         parts.append(r"{\c&H00FFFF&\fscx115\fscy115}" + token + r"{\r}")
                     else:
@@ -113,13 +118,13 @@ def segments_to_ass(segments: list[dict], aspect: str = "9:16", style: str = "ho
             chunks = []
             for w in words:
                 dur_cs = max(1, int(round((w.get("end", w["start"] + 0.2) - w["start"]) * 100)))
-                token = w["word"].replace("{", "(").replace("}", ")")
+                token = _safe_ass_text(w["word"])
                 chunks.append(r"{\k" + str(dur_cs) + "}" + token)
             out.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{' '.join(chunks)}")
         else:
             start = _fmt_ass_time(seg["start"])
             end = _fmt_ass_time(seg["end"])
-            text = (seg.get("text") or "").replace("{", "(").replace("}", ")")
+            text = _safe_ass_text(seg.get("text") or "")
             if text:
                 out.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{text}")
     return "\n".join(out) + "\n"
@@ -199,4 +204,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
 

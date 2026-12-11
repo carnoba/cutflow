@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -8,7 +8,7 @@ if __package__ in (None, ""):
 import argparse
 from pathlib import Path
 
-from scripts.utils import ensure_dir
+from amv_studio.utils import ensure_dir
 
 
 def _require_pil():
@@ -130,4 +130,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

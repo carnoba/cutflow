@@ -1,11 +1,11 @@
 # Motion Graphics & Overlay Bridge
 
 ## Native (default, no browser)
-Use `scripts/motion_graphics.py` to generate transparent PNG overlays (PIL):
+Use `amv_studio/motion_graphics.py` to generate transparent PNG overlays (PIL):
 ```bash
-python -m scripts.motion_graphics lower-third --text "Product Demo" --subtext "Clean captions" --out work/lower.png
-python -m scripts.motion_graphics title --text "Launch Day" --subtext "v2.0" --out work/title.png
-python -m scripts.motion_graphics callout --text "Auto-ducked voiceover" --out work/callout.png --width 900 --height 220
+python -m amv_studio.motion_graphics lower-third --text "Product Demo" --subtext "Clean captions" --out work/lower.png
+python -m amv_studio.motion_graphics title --text "Launch Day" --subtext "v2.0" --out work/title.png
+python -m amv_studio.motion_graphics callout --text "Auto-ducked voiceover" --out work/callout.png --width 900 --height 220
 ```
 Composite during render with `--overlay work/lower.png` or via ffmpeg overlay filters.
 
@@ -21,3 +21,4 @@ For complex kinetic typography or SaaS UI callouts:
 3. If Playwright/Chromium is not installed, skip cleanly and use native overlays.
 
 This bridge is optional; the canonical pipeline remains FFmpeg + Python.
+

@@ -1,6 +1,6 @@
 # VFX / SFX / LUT Library
 
-## Transitions (25+ total presets in `scripts/vfx_engine.py`)
+## Transitions (25+ total presets in `amv_studio/vfx_engine.py`)
 `whip_left`, `whip_right`, `whip_up`, `whip_down`, `zoom_crash_in`, `zoom_crash_out`, `flash_white`, `flash_invert`, `rgb_glitch`, `dissolve`, `wipe_circle`, `slide_push`, `film_burn`
 
 ## Filters / overlays
@@ -13,24 +13,25 @@
 ## Multi-panel layouts
 `split_2_vertical`, `split_2_horizontal`, `split_3_manga`, `pip_corner`
 
-## Procedural SFX (zero samples, `scripts/sfx_engine.py`)
-- `whoosh` — bandpass noise sweep (whip pans/cuts)
-- `sub_drop` — 808 sine pitch-drop + saturation (drops/impacts)
-- `riser` — exponential tension sweep (pre-drop)
-- `glitch_zap` — bit-crushed burst (glitch transitions)
-- `ui_pop` — tactile click (subtitles/callouts)
+## Procedural SFX (zero samples, `amv_studio/sfx_engine.py`)
+- `whoosh` â€” bandpass noise sweep (whip pans/cuts)
+- `sub_drop` â€” 808 sine pitch-drop + saturation (drops/impacts)
+- `riser` â€” exponential tension sweep (pre-drop)
+- `glitch_zap` â€” bit-crushed burst (glitch transitions)
+- `ui_pop` â€” tactile click (subtitles/callouts)
 
 ```bash
-python -m scripts.cli sfx whoosh --out work/whoosh.wav
-python -m scripts.cli sfx sub_drop --out work/drop.wav --duration 0.8
+python -m amv_studio.cli sfx whoosh --out work/whoosh.wav
+python -m amv_studio.cli sfx sub_drop --out work/drop.wav --duration 0.8
 ```
 Render integration: `--auto-sfx` mixes plan SFX cues automatically.
 
-## 3D LUT / Color presets (`scripts/color_grade.py`)
+## 3D LUT / Color presets (`amv_studio/color_grade.py`)
 Presets: `phonk_dark`, `anime_vivid`, `anime_halation`, `teal_orange`, `cyberpunk_neon`, `kodak_warm`, `bleach_bypass`, `noir_contrast`, `vhs_90s`, `saas_crisp`, `moody_forest`, `golden_hour`, `neutral`.
 
 Generate `.cube`:
 ```bash
-python -m scripts.color_grade --preset teal_orange --generate-cube work/teal_orange.cube
+python -m amv_studio.color_grade --preset teal_orange --generate-cube work/teal_orange.cube
 ```
 Use in render: `--color-preset teal_orange` or `--lut work/teal_orange.cube`.
+

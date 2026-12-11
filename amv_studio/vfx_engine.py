@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -56,7 +56,7 @@ ALL_PRESETS = {**TRANSITIONS, **FILTERS, **SPEED_RAMPS, **LAYOUTS}
 
 def get_preset(name: str, **kwargs) -> str:
     if name not in ALL_PRESETS:
-        raise SystemExit(f"unknown VFX preset: {name}")
+        raise ValueError(f"unknown VFX preset: {name}")
     val = ALL_PRESETS[name]
     if kwargs:
         try:

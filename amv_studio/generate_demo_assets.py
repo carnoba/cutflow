@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -12,7 +12,7 @@ import struct
 import wave
 from pathlib import Path
 
-from scripts.utils import ensure_dir, ffmpeg, run
+from amv_studio.utils import ensure_dir, ffmpeg, run
 
 
 def _write_beat_wav(path: Path, duration_s: float = 20.0, bpm: float = 128.0, sr: int = 44100) -> None:
@@ -94,12 +94,13 @@ def main() -> None:
     print(f"  clips: {len(result['clips'])}")
     print()
     print("Next (end-to-end):")
-    print(f"  python -m scripts.analyze_beats {result['audio']} --out {args.out}/beats.json")
-    print(f"  python -m scripts.curate_clips {args.out}/clips --out {args.out}/curation.json")
-    print(f"  python -m scripts.render_edit --clips {args.out}/clips --audio {result['audio']} --out {args.out}/demo_edit.mp4 --aspect 16:9 --preset phonk")
-    print(f"  python -m scripts.inspect_output {args.out}/demo_edit.mp4 --out {args.out}/inspect.json --md {args.out}/inspect.md")
+    print(f"  python -m amv_studio.analyze_beats {result['audio']} --out {args.out}/beats.json")
+    print(f"  python -m amv_studio.curate_clips {args.out}/clips --out {args.out}/curation.json")
+    print(f"  python -m amv_studio.render_edit --clips {args.out}/clips --audio {result['audio']} --out {args.out}/demo_edit.mp4 --aspect 16:9 --preset phonk")
+    print(f"  python -m amv_studio.inspect_output {args.out}/demo_edit.mp4 --out {args.out}/inspect.json --md {args.out}/inspect.md")
 
 
 if __name__ == "__main__":
     main()
+
 

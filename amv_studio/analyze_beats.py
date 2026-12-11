@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 if __package__ in (None, ""):
     import sys as _sys
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from scripts.utils import dump_json, ensure_dir, ffmpeg, run
+from amv_studio.utils import dump_json, ensure_dir, ffmpeg, run
 
 
 def _decode_mono(audio: Path, sr: int, out_wav: Path) -> np.ndarray:
@@ -201,7 +201,7 @@ def main() -> None:
     if args.drum_stem:
         analysis_audio = args.drum_stem
     elif args.use_drum_stem:
-        from scripts.stems import separate_stems
+        from amv_studio.stems import separate_stems
         stems = separate_stems(args.audio, workdir / "stems", model=args.demucs_model, device=args.demucs_device, two_stems="drums")
         drums = stems.get("stems", {}).get("drums")
         if not drums:
@@ -219,5 +219,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 

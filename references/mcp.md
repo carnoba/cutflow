@@ -1,4 +1,4 @@
-﻿# MCP / Plug-and-Play
+# MCP / Plug-and-Play
 
 ## Run via uvx (no local clone required)
 ```bash
