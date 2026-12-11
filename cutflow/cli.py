@@ -140,6 +140,28 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--aspect", default="16:9")
     p.add_argument("--fps", type=int, default=30)
 
+    p = sub.add_parser("index", help="Index video into Video DOM (video_dom.json)")
+    p.add_argument("source", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--thumbs-dir", type=Path, default=None)
+
+    p = sub.add_parser("query", help="Query a video_dom.json")
+    p.add_argument("dom", type=Path)
+    p.add_argument("--type", default=None)
+    p.add_argument("--keyword", default=None)
+    p.add_argument("--min-motion", type=float, default=None)
+    p.add_argument("--min-energy", type=float, default=None)
+    p.add_argument("--t-start", type=float, default=None)
+    p.add_argument("--t-end", type=float, default=None)
+    p.add_argument("--limit", type=int, default=50)
+
+    p = sub.add_parser("peek", help="Fast-seek frame peek (single or start/peak/end strip)")
+    p.add_argument("source", type=Path)
+    p.add_argument("--ts", type=float, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--mode", choices=["single","strip"], default="single")
+    p.add_argument("--peak-ts", type=float, default=None)
+
     p = sub.add_parser("demo", help="Generate synthetic demo assets")
     p.add_argument("--out", type=Path, default=Path("demo_assets"))
     p.add_argument("--duration", type=float, default=20.0)
@@ -238,6 +260,26 @@ def main(argv: list[str] | None = None) -> None:
         if args.strict: sys.argv += ["--strict"]
         if args.visual_qa: sys.argv += ["--visual-qa"]
         if args.qa_sheet: sys.argv += ["--qa-sheet", str(args.qa_sheet)]
+        _m()
+    elif args.cmd == "index":
+        from cutflow.indexer import main as _m
+        sys.argv = ["indexer", "index", str(args.source), "--out", str(args.out)]
+        if args.thumbs_dir: sys.argv += ["--thumbs-dir", str(args.thumbs_dir)]
+        _m()
+    elif args.cmd == "query":
+        from cutflow.indexer import main as _m
+        sys.argv = ["indexer", "query", str(args.dom), "--limit", str(args.limit)]
+        if args.type: sys.argv += ["--type", args.type]
+        if args.keyword: sys.argv += ["--keyword", args.keyword]
+        if args.min_motion is not None: sys.argv += ["--min-motion", str(args.min_motion)]
+        if args.min_energy is not None: sys.argv += ["--min-energy", str(args.min_energy)]
+        if args.t_start is not None: sys.argv += ["--t-start", str(args.t_start)]
+        if args.t_end is not None: sys.argv += ["--t-end", str(args.t_end)]
+        _m()
+    elif args.cmd == "peek":
+        from cutflow.indexer import main as _m
+        sys.argv = ["indexer", "peek", str(args.source), "--ts", str(args.ts), "--out", str(args.out), "--mode", args.mode]
+        if args.peak_ts is not None: sys.argv += ["--peak-ts", str(args.peak_ts)]
         _m()
     elif args.cmd == "demo":
         from cutflow.generate_demo_assets import main as _m

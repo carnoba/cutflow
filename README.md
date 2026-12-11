@@ -19,6 +19,23 @@ An **all-in-one autonomous video editing studio** for AI agents. Direct, cut, be
 
 > **Whatâ€™s an AMV?** An *Anime Music Video* (AMV) is a fan-edited music-synced video. This repo fully supports AMVs **and** every other genre: vlogs, talking-heads, explainers, SaaS demos, Shorts/Reels/TikTok, gaming/action montages.
 
+## Universal Video-to-DOM (why agents read DOM, not raw MP4)
+Raw video is a binary playback format. cutflow indexes it into `video_dom.json` (bounded RAM) so agents query structure, not pixels.
+
+| | 5s Short / AMV / Reel | 5h Raw Vlog / Podcast (80GB) |
+|---|---|---|
+| Index | 100ms motion curve, `peak_impact_ts`, 3-frame micro-filmstrip | scdet cuts, silencedetect dead-air, 1Hz audio energy, chunked VAD speech |
+| Agent reads | impact nodes + peak timestamps | dialogue/highlight/dead_air nodes + pacing |
+| Agent peeks | start/peak/end strip with safe-zone grid | fast-seek keyframe peek at `03:42:10` in ms |
+| RAM | < 250MB | < 250MB (streaming, no frame load) |
+| Result | beat-locked cuts on real impacts | jump-cuts/chapters/B-roll plan without scrubbing |
+
+```bash
+python -m cutflow.cli index raw.mp4 --out work/video_dom.json
+python -m cutflow.cli query work/video_dom.json --type impact_shot --min-motion 4
+python -m cutflow.cli peek raw.mp4 --ts 12.4 --mode strip --out work/peek.jpg
+```
+
 ## What it edits
 
 | Genre | What the studio does |

@@ -19,6 +19,7 @@ from cutflow.subtitles import transcribe as _transcribe, segments_to_ass, srt_to
 from cutflow.sfx_engine import generate_sfx as _sfx
 from cutflow.stems import separate_stems as _stems
 from cutflow.utils import dump_json, ensure_dir
+from cutflow.indexer import index_media as _index, query_dom as _query, peek_frame as _peek
 
 mcp = FastMCP("cutflow")
 
@@ -103,6 +104,24 @@ def generate_procedural_sfx(kind: str, out_wav: str, duration: float = 0.0) -> d
 def separate_audio_stems(audio_path: str, out_dir: str, model: str = "htdemucs", device: str = "cpu", two_stems: str = "") -> dict[str, Any]:
     """Separate audio into stems with Demucs (vocals/drums/bass/other). Optional dep; fails with install hint."""
     return _stems(Path(audio_path), Path(out_dir), model=model, device=device, two_stems=(two_stems or None))
+
+@mcp.tool()
+def index_video_dom(source_path: str, out_json: str, thumbs_dir: str = "") -> dict[str, Any]:
+    """Index raw video into universal Video DOM JSON (bounded RAM). Works for 5s clips to multi-hour footage."""
+    return _index(source_path, out_json, thumbs_dir=(thumbs_dir or None))
+
+@mcp.tool()
+def query_video_dom(dom_path: str, node_type: str = "", keyword: str = "", min_motion: float = -1.0, min_energy: float = -999.0, t_start: float = -1.0, t_end: float = -1.0, limit: int = 50) -> dict[str, Any]:
+    """Query video_dom.json nodes by type/keyword/motion/energy/time window."""
+    res = _query(dom_path, node_type=(node_type or None), keyword=(keyword or None),
+                 min_motion=(None if min_motion < 0 else min_motion), min_energy=(None if min_energy <= -999 else min_energy),
+                 t_start=(None if t_start < 0 else t_start), t_end=(None if t_end < 0 else t_end), limit=limit)
+    return {"count": len(res), "nodes": res}
+
+@mcp.tool()
+def peek_frame(source_path: str, ts: float, out_path: str, mode: str = "single", peak_ts: float = -1.0) -> dict[str, Any]:
+    """Fast-seek frame peek (hybrid keyframe seek). mode=single|strip (start/peak/end) with safe-zone grid."""
+    return _peek(source_path, ts, out_path, mode=mode, peak_ts=(None if peak_ts < 0 else peak_ts))
 
 
 @mcp.tool()

@@ -11,7 +11,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from cutflow.utils import ensure_dir, ffmpeg, probe, duration_s, video_stream, safe_media_path
+from cutflow.utils import ensure_dir, ffmpeg, probe, duration_s, video_stream, safe_media_path, detect_best_encoder
 
 
 def export_chapters(plan: dict, out_path: Path) -> Path | None:
@@ -57,6 +57,7 @@ def render_chunked(segments: list[dict], clips: list[Path], audio: Path, out: Pa
     ensure_dir(workdir)
     chunks_dir = ensure_dir(workdir / "chunks")
     chunk_files = []
+    enc_args = detect_best_encoder()
     for i, seg in enumerate(segments):
         src = Path(seg["src"]).resolve()
         start = float(seg.get("start", 0.0))
@@ -64,7 +65,7 @@ def render_chunked(segments: list[dict], clips: list[Path], audio: Path, out: Pa
         chunk = chunks_dir / f"chunk_{i:04d}.mp4"
         vf = f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p"
         cmd = [ffmpeg(), "-y", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src),
-               "-vf", vf, "-an", "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
+               "-vf", vf, "-an"] + enc_args + ["-crf", str(crf),
                "-movflags", "+faststart", str(chunk)]
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if p.returncode != 0:
@@ -90,6 +91,14 @@ def render_chunked(segments: list[dict], clips: list[Path], audio: Path, out: Pa
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if p.returncode != 0:
         raise SystemExit(f"mux failed:\n{((p.stderr or '')+(p.stdout or ''))[-1200:]}")
+    # auto-clean normalized chunks
+    for c in chunk_files:
+        try: c.unlink()
+        except Exception: pass
+    try: concat_txt.unlink()
+    except Exception: pass
+    try: silent.unlink()
+    except Exception: pass
     return {"out": str(out), "chunks": len(chunk_files), "workdir": str(workdir)}
 
 

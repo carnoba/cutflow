@@ -36,6 +36,36 @@ def ffmpeg() -> str:
 def ffprobe() -> str:
     return require_bin("ffprobe", "install FFmpeg (includes ffprobe) and ensure it is on PATH")
 
+_ENC_CACHE: list[str] | None = None
+
+def detect_best_encoder() -> list[str]:
+    """Return ffmpeg encoder args for best available working H264 encoder."""
+    global _ENC_CACHE
+    if _ENC_CACHE is not None:
+        return list(_ENC_CACHE)
+    try:
+        p = subprocess.run([ffmpeg(), "-hide_banner", "-encoders"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
+        out = (p.stdout or "") + (p.stderr or "")
+    except Exception:
+        out = ""
+    candidates = []
+    for enc in ("h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox"):
+        if enc in out:
+            candidates.append(["-c:v", enc])
+    candidates.append(["-c:v", "libx264", "-preset", "veryfast"])
+    for args in candidates:
+        try:
+            t = subprocess.run([ffmpeg(), "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1", "-frames:v", "1"] + args + ["-f", "null", "-"],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
+            if t.returncode == 0:
+                _ENC_CACHE = list(args)
+                return list(args)
+        except Exception:
+            continue
+    _ENC_CACHE = ["-c:v", "libx264", "-preset", "veryfast"]
+    return list(_ENC_CACHE)
+
+
 
 def safe_media_path(value: str | Path, must_exist: bool = True) -> Path:
     s = str(value).strip()

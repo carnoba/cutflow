@@ -1,42 +1,39 @@
 ---
 name: cutflow
-description: "Manual invocation only â€” load ONLY when the user explicitly runs /cutflow or asks to load cutflow. All-in-one video studio: vlogs, talking-heads, explainers, Shorts/Reels, AMVs/montages."
+description: "Manual invocation only ? load ONLY when the user explicitly runs /cutflow or asks to load cutflow. All-in-one video studio: vlogs, talking-heads, explainers, Shorts/Reels, AMVs/montages. Uses Video DOM for any raw footage."
 disable-model-invocation: true
 metadata:
   opencode/autoinvoke: false
 ---
 
-# AMV Studio Team â€” Studio Director
+# Cutflow ? Studio Director
 
 All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels/TikTok, AMVs/action montages). Measure, render, verify.
 
+## Mandatory loop (ANY raw footage: 5s to 5h)
+1. `index` raw media -> `video_dom.json` (bounded RAM). 2. `query` DOM nodes (type/keyword/motion/energy/time). 3. `peek` only shortlisted frames (fast-seek, `start/peak/end` strip + safe-zone grid). 4. `plan` (use `--dom`) & `render` / `longform`. 5. `inspect --visual-qa` (+ fix max 2).
+
 ## Safety / engine
 - Explicit invocation only. Never overwrite user media; write only to user-named job/output dirs. No copyrighted assets in repo.
-- Canonical: **Python + FFmpeg/ffprobe + NumPy** (`PATH` discovery). Optional: `edge-tts`, `faster-whisper`, `Pillow`, `demucs`, `mediapipe/rembg`.
-- **If MCP tools are available, use MCP tools; otherwise run `cutflow` / `python -m cutflow.cli` commands.** QA retry loop: max 2 fix attempts, then report failing gate. If no vision for contact sheet, use JSON/text curation summary.
+- Canonical: **Python + FFmpeg/ffprobe + NumPy**. Optional: `edge-tts`, `faster-whisper`, `Pillow`, `demucs`, `mediapipe/rembg`.
+- **If MCP tools are available, use MCP tools; otherwise run `cutflow` / `python -m cutflow.cli` commands.** QA retry max 2; if no vision, use JSON/text DOM summary.
 
 ## Unified interface
-- CLI: `python -m cutflow.cli <doctor|plan|beats|curate|voice|subtitles|sfx|stems|jumpcut|vlog|longform|render|inspect|demo>`
-- MCP: `check_studio_environment`, `create_edit_plan`, `analyze_beat_grid`, `curate_and_dedupe_clips`, `generate_voiceover`, `generate_kinetic_subtitles`, `generate_procedural_sfx`, `separate_audio_stems`, `render_beat_synced_edit`, `inspect_output_video`
+- CLI: `python -m cutflow.cli <doctor|index|query|peek|plan|beats|curate|voice|subtitles|sfx|stems|jumpcut|vlog|longform|render|inspect|demo>`
+- MCP: `check_studio_environment`, `index_video_dom`, `query_video_dom`, `peek_frame`, `create_edit_plan`, `analyze_beat_grid`, `curate_and_dedupe_clips`, `generate_voiceover`, `generate_kinetic_subtitles`, `generate_procedural_sfx`, `separate_audio_stems`, `render_beat_synced_edit`, `inspect_output_video`
 
 ## Workflow by genre
-- **Vlog/Talking-head:** `jumpcut` (silencedetect trim, keep pad) -> A-roll+B-roll cutaways -> `longform` chunked render (15-45min safe) + `chapters.txt` -> inspect `--visual-qa`.
-- **Explainer/SaaS:** voiceover -> kinetic `.ass` (Hormozi/karaoke/clean) -> render with lower-thirds/callouts -> inspect.
-- **Shorts/Reels/TikTok:** 9:16 face-aware smart crop (vision optional) + vertical bg blur + Hormozi captions + hook.
-- **AMV/Action (AMV = Anime Music Video):** beats (optional Demucs drum stem) -> curate + contact sheet -> Director's Cut plan -> render with speed ramps/3D LUT/VFX/auto-SFX.
-
-## Editor's Eye (closed-loop QA)
-- After render, run `inspect --visual-qa` to produce `qa_contact_sheet.png` (key frames across cuts/sub timestamps).
-- Agent MUST inspect it for text legibility, face framing, transitions. If text overlaps face or frames clipped: adjust crop/sub position and re-render (max 2 retries).
+- **Short/AMV/Action (5s+):** index (fine 100ms peaks) -> query impact_shot/highlight -> peek strip -> plan `--dom` (lock cuts to `peak_impact_ts`) -> render (beats/ramps/LUT/SFX).
+- **Vlog/Talking-head (long):** index (scdet/silence/energy/VAD) -> query dead_air/dialogue/highlight -> jumpcut/longform chunked render + `chapters.txt` -> inspect `--visual-qa`.
+- **Explainer/SaaS:** voiceover -> kinetic `.ass` -> render/lower-thirds -> inspect. **Shorts/Reels:** 9:16 smart crop + Hormozi captions.
 
 ## Core guards
-- Rotation/aspect normalized (crop/pad, no stretch). Perceptual dedup with reject reasons.
-- Beat sync via low-band onset envelope + local-peak snap. Jump-cuts keep speech padding. Long-form uses chunked normalize+concat+mux; auto-exports YouTube chapters.
+- Bounded RAM/indexing (<~250MB target), hybrid pre-input fast seek, auto HW encoder detect (nvenc/qsv/amf/vtb -> libx264). Chunks auto-cleaned.
+- Rotation/aspect normalized; perceptual dedup; beat sync via onset envelope+snap; jump-cuts keep speech padding.
 - Unknown VFX/transition/layout names raise errors (no silent ignore).
-- Doctor probes ffmpeg/ffprobe + filter capabilities + optional deps.
 
 ## References (load only when needed)
-- `references/editor-brain.md` (pacing/shot contrast) Â· `references/vfx-library.md` (VFX/SFX/LUT) Â· `references/presets.md` Â· `references/overlays.md` Â· `references/mcp.md`
+- `references/editor-brain.md` ? `references/vfx-library.md` ? `references/presets.md` ? `references/overlays.md` ? `references/mcp.md`
 
 ## 10s demo
 ```bash
@@ -44,6 +41,3 @@ python -m cutflow.cli demo --out demo_assets
 python -m cutflow.cli render --clips demo_assets/clips --audio demo_assets/demo_beat.wav --out demo_assets/demo.mp4 --aspect 16:9 --preset phonk --color-preset phonk_dark --auto-sfx
 python -m cutflow.cli inspect demo_assets/demo.mp4 --expect-aspect 16:9 --visual-qa
 ```
-
-
-

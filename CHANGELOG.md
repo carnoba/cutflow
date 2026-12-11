@@ -1,23 +1,14 @@
 # Changelog
 
-## v1.0.0 — 2026-12-12
+## v1.1.0 ? 2026-12-12
 
 ### Highlights
-- **cutflow** — autonomous AI video editing studio + MCP server for YouTube vlogs, explainers, Shorts/Reels, and beat-synced montages.
+- **Universal Video-to-DOM**: index raw footage (5s clips to 5h+ vlogs) into `video_dom.json` so agents query/peek structure instead of raw MP4 (token/RAM savings, frame-accurate decisions).
 
 ### Added
-- **Long-form chunked engine**: normalize segments (CFR/yuv420p/setsar/even dims) + concat assembly + finishing pass for 15–45 min vlogs/podcasts without OOM/cmd-length blowups.
-- **YouTube chapters export**: auto `chapters.txt` (`00:00 Intro`, etc.) from plan sections/acts.
-- **Vlog/talking-head tools**: silence/dead-air jump-cuts (FFmpeg silencedetect, padded) and A-roll + B-roll cutaway assembly.
-- **Beat-sync & Demucs stems**: onset/BPM grid, optional Demucs drum-stem lock, vocal/drum/bass/other separation (optional).
-- **Procedural SFX**: zero-sample whoosh/sub_drop/riser/glitch_zap/ui_pop + auto-mix cues.
-- **3D LUTs & color**: 13 presets + procedural `.cube` LUT generator, FFmpeg grading pipeline.
-- **Kinetic multilingual subtitles**: edge-tts VO + BGM ducking; Whisper/SRT/text → styled `.ass` (Hormozi/karaoke/clean).
-- **VFX library**: 25+ transitions/filters/speed ramps/layouts wired into render/plan.
-- **Editor's Eye visual QA**: QA contact sheet PNG from rendered video for agent review (legibility/framing/transitions).
-- **Vision (optional)**: face-aware 9:16 smart crop (mediapipe) with graceful fallback.
-- **MCP + Skill**: FastMCP server (`cutflow-mcp`) and agent skill (`cutflow`) with CLI parity.
-- **CI**: GitHub Actions smoke tests (compile, pytest, demo render, VFX/SFX/subs pipeline).
+- **Video DOM indexer** (`cutflow index`): bounded-RAM streaming analysis. Short (<=60s): ~100ms motion/energy sampling, `peak_impact_ts`, 3-frame micro-filmstrip. Long (>60s): scdet scene cuts, silencedetect dead-air, 1Hz astats energy, optional chunked faster-whisper VAD speech (`words_per_sec`, `energy_level`).
+- **DOM query/peek** (`cutflow query` / `cutflow peek`, MCP `query_video_dom`/`peek_frame`): filter nodes by type/keyword/motion/energy/time; hybrid fast pre-input keyframe seek; single frame or start/peak/end strip with thirds + 9:16 safe-zone grid.
+- **Planner DOM mode**: `plan --dom video_dom.json` uses impact/highlight nodes and `peak_impact_ts` anchors for beat-synced edits.
+- **Low-RAM rendering**: hybrid fast seek in longform chunks, auto HW encoder detect (`h264_nvenc/qsv/amf/videotoolbox` -> libx264), normalized-chunk auto-clean after concat, float32 SFX mixing.
+- **Tests**: `tests/test_video_dom.py` (DOM index/query/peak on synthetic lavfi inputs).
 
-### Safety
-- Local-first, zero paid APIs required. No copyrighted media bundled. Media/temp outputs gitignored.
