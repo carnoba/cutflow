@@ -345,10 +345,41 @@ def render_edit(
         ass = Path(subtitles).as_posix().replace("\\", "/").replace(":", "\\:")
         filter_parts.append(f"{post}ass='{ass}'[vsub]")
         post = "[vsub]"
+    # libass-free caption fallback + hook title
+    caption_png = None
+    hook_title_path = None
+    if subtitles and not _has_subtitles_filter():
+        try:
+            txt = Path(subtitles).read_text(encoding='utf-8', errors='ignore')
+            import re as _re
+            lines = _re.findall(r'Dialogue:[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,(.*)', txt)
+            cap_text = ' '.join([l.strip() for l in lines[:10]]) if lines else txt[:200]
+            cap_text = _re.sub(r'\{[^}]+\}', '', cap_text).strip() or ''
+            if cap_text:
+                caption_png = Path(workdir) / 'caption_overlay.png'
+                render_caption_png(cap_text[:260], caption_png, width=W, height=H, style='hormozi')
+        except Exception:
+            caption_png = None
+    if aspect == '9:16':
+        try:
+            hook_title_path = Path(workdir) / 'hook_title.png'
+            _make_hook_title('RAW GYM WORKOUT', hook_title_path, W, H)
+        except Exception:
+            hook_title_path = None
+
     # optional overlay PNG
     if overlay:
         ov = Path(overlay).as_posix().replace("\\", "/").replace(":", "\\:")
-        filter_parts.append(f"movie='{ov}'[ovr];{post}[ovr]overlay=0:0[vout]")
+        filter_parts.append(f"movie='{ov}'[ovr];{post}[ovr]overlay=0:0[vov1]")
+        post = "[vov1]"
+    if caption_png and caption_png.exists():
+        ov = caption_png.as_posix().replace("\\", "/").replace(":", "\\:")
+        filter_parts.append(f"movie='{ov}'[cap];{post}[cap]overlay=0:0[vcap]")
+        post = "[vcap]"
+    if hook_title_path and hook_title_path.exists():
+        ov = hook_title_path.as_posix().replace("\\", "/").replace(":", "\\:")
+        filter_parts.append(f"movie='{ov}'[ht];{post}[ht]overlay=0:0:enable='between(t,0,2.5)'[vht]")
+        post = "[vht]" 
         post = "[vout]"
     if post != "[vout]":
         filter_parts.append(f"{post}null[vout]")

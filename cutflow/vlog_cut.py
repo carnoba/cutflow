@@ -113,8 +113,27 @@ def select_by_budget(segments: list[dict], target_seconds: float | None = None) 
     return trimmed or out
 
 
+def _auto_transcribe(input_path: Path) -> list[dict] | None:
+    """Auto-run faster-whisper when available (chunked VAD). Returns segments or None."""
+    try:
+        from faster_whisper import WhisperModel  # type: ignore
+    except Exception:
+        return None
+    try:
+        model = WhisperModel("small", device="cpu", compute_type="int8")
+        segs, _info = model.transcribe(str(input_path), vad_filter=True)
+        out = []
+        for seg in segs:
+            txt = (seg.text or "").strip()
+            if txt:
+                out.append({"start": float(seg.start), "end": float(seg.end), "text": txt})
+        return out or None
+    except Exception:
+        return None
+
+
 def trim_silence(input_path: Path, out_path: Path, noise_db: float = -30.0, min_silence: float = 0.35, pad_ms: int = 120,
-                 target_minutes: float | None = None, transcript_segments: list[dict] | None = None) -> dict:
+                 target_minutes: float | None = None, transcript_segments: list[dict] | None = None, auto_transcribe: bool = True) -> dict:
     """Remove dead air while keeping speech padding. Returns kept segments."""
     input_path = Path(input_path)
     info = probe(input_path)
@@ -145,6 +164,8 @@ def trim_silence(input_path: Path, out_path: Path, noise_db: float = -30.0, min_
         merged = [(0.0, dur)]
 
     snapped = snap_to_silence([{"start": s, "end": e} for s, e in merged], silences, window=0.4)
+    if transcript_segments is None and auto_transcribe:
+        transcript_segments = _auto_transcribe(input_path)
     snapped = dedupe_retakes(snapped, transcript_segments=transcript_segments)
     target_seconds = (target_minutes * 60.0) if target_minutes else None
     snapped = select_by_budget(snapped, target_seconds=target_seconds)

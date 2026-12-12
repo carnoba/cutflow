@@ -157,3 +157,29 @@ if __name__ == "__main__":
 
 
 
+
+def make_pulse_bed(duration: float, out: Path, bpm: float = 120.0, volume_db: float = -18.0) -> Path:
+    """Subtle procedural pulse/beat bed for reels (duck under speech externally)."""
+    sr = 44100
+    n = int(duration * sr)
+    t = np.arange(n) / sr
+    beat = 60.0 / max(60.0, bpm)
+    # soft kick pulse + hat tick
+    sig = np.zeros(n, dtype=np.float32)
+    for i in range(int(duration / beat) + 1):
+        pos = int(i * beat * sr)
+        if pos >= n: break
+        ln = min(int(0.12*sr), n-pos)
+        tt = np.arange(ln)/sr
+        env = np.exp(-28*tt)
+        sig[pos:pos+ln] += (np.sin(2*np.pi*70*tt)*env*0.6).astype(np.float32)
+        # hat
+        hp = pos + int(beat*0.5*sr)
+        if hp < n:
+            hl = min(int(0.03*sr), n-hp)
+            sig[hp:hp+hl] += ((np.random.default_rng(i).standard_normal(hl))*np.exp(-120*np.arange(hl)/sr)*0.08).astype(np.float32)
+    # low volume
+    gain = 10 ** (volume_db / 20.0)
+    sig = (sig * gain).astype(np.float32)
+    write_wav(out, sig, sr)
+    return out

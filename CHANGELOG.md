@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.1 ? 2026-12-12
+
+### Fixed / Wired
+- **Auto-transcript wiring:** `jumpcut/trim_silence` auto-runs faster-whisper (VAD) when installed for retake dedupe + silence snapping (graceful fallback when unavailable).
+- **Empty-frame tail/head trim:** `curate_clips` trims static/empty shot edges (motion drop-out) to avoid empty floor/wall tails.
+- **PIL overlay fallback:** `render_edit` can render caption PNG overlay when libass/subtitles filter is missing; adds 9:16 hook-title overlay (first 2.5s). Added `make_pulse_bed()` for subtle -18dB reel pulse bed.
+
+
 ## v1.2.0 ? 2026-12-12
 
 ### Fixed

@@ -123,6 +123,28 @@ def _too_similar(a: dict, b: dict, max_hamming: int) -> tuple[bool, str]:
     return False, ""
 
 
+
+def _trim_static_edges(path: Path, dur: float, threshold: float = 1.2, min_keep: float = 0.8) -> tuple[float, float]:
+    """Trim static/empty head/tail where subject/motion drops out."""
+    start = 0.0
+    end = dur
+    def motion_at(t: float, window: float = 0.8) -> float:
+        t = max(0.0, min(t, max(0.0, dur - window)))
+        cmd = [ffmpeg(), "-v", "info", "-ss", f"{t:.3f}", "-i", str(path), "-t", f"{window:.2f}",
+               "-vf", "signalstats,metadata=print:file=-", "-f", "null", "-"]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
+            out = (r.stderr or "") + "\n" + (r.stdout or "")
+            ydifs = [float(x) for x in re.findall(r"lavfi\\.signalstats\\.YDIF=([0-9.]+)", out)]
+            return max(ydifs) if ydifs else 99.0
+        except Exception:
+            return 99.0
+    if dur > threshold + min_keep and motion_at(max(0.0, dur - threshold)) < 1.5:
+        end = max(min_keep, dur - threshold)
+    if end - start > threshold + min_keep and motion_at(0.0) < 1.5:
+        start = min(end - min_keep, threshold)
+    return (round(start,3), round(max(min_keep, end-start),3))
+
 def curate(paths: list[Path], target_count: int, dedup_hamming: int = 10) -> dict:
     clips = [analyze_clip(p) for p in paths]
     max_motion = max((c["motion"] for c in clips), default=1.0) or 1.0
