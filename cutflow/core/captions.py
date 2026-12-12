@@ -203,6 +203,58 @@ def _karaoke_event(name: str, page: list[dict], max_chars: int,
     return f"Dialogue: 0,{_fmt(k_start)},{_fmt(k_end)},{name},,0,0,0,,{_wrap(parts, max_chars)}"
 
 
+def _parse_ass_time(ts: str) -> float:
+    h, m, s = ts.split(":")
+    return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+def normalize_ass_overlaps(ass_text: str, gap: float = 0.02, min_dur: float = 0.08) -> str:
+    """Enforce monotonic non-overlapping Dialogue timestamps."""
+    lines = ass_text.splitlines()
+    out = []
+    prev_end = -1.0
+    for line in lines:
+        if not line.startswith("Dialogue:"):
+            out.append(line)
+            continue
+        parts = line.split(",", 9)
+        if len(parts) < 10:
+            out.append(line)
+            continue
+        start = _parse_ass_time(parts[1].strip())
+        end = _parse_ass_time(parts[2].strip())
+        if start < prev_end:
+            start = prev_end
+        end = max(start + min_dur, end)
+        if end <= start:
+            end = start + min_dur
+        # clamp to next? handled by next iteration via prev_end; but also ensure this doesn't
+        # go backwards. We'll do a two-pass by collecting first.
+        out.append((start, end, parts))
+        prev_end = end
+    # two-pass clamp end against next start
+    items = [x for x in out if isinstance(x, tuple)]
+    for i in range(len(items) - 1):
+        s, e, p = items[i]
+        ns, ne, _ = items[i + 1]
+        if e > ns - gap:
+            e = max(s + min_dur, ns - gap)
+        if e <= s:
+            e = s + min_dur
+        items[i] = (s, e, p)
+    it = iter(items)
+    final = []
+    for line in out:
+        if isinstance(line, tuple):
+            s, e, p = next(it)
+            p[1] = _fmt(s)
+            p[2] = _fmt(e)
+            final.append(",".join(p))
+        else:
+            final.append(line)
+    return "\n".join(final) + ("\n" if ass_text.endswith("\n") else "")
+
+
 def segments_to_ass(segments: list[dict], width: int = 1080, height: int = 1920,
                     style: str = DEFAULT_STYLE) -> str:
     st = resolve_style(style)
@@ -227,7 +279,7 @@ def segments_to_ass(segments: list[dict], width: int = 1080, height: int = 1920,
                 out.extend(_pop_events(st.name, page, st, max_chars, start, end))
             else:
                 out.extend(_plain_events(st.name, page, seg, max_chars, start, end))
-    return "\n".join(out) + "\n"
+    return normalize_ass_overlaps("\n".join(out) + "\n")
 
 
 def remap_source_events(tl: Timeline, events: list[dict]) -> list[dict]:

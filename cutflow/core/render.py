@@ -318,11 +318,21 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
 
     _add_slates(tl, workdir)
     refs = reframe.plan(tl)
-    # distinct-source guard for layouts (speaker audio always comes from src)
+    # layout guard: PiP/split only when speaker is face-verified and visually distinct
     for i, seg in enumerate(tl.segments):
         secondary = seg.card_src if seg.layout == "split_top_card" else (seg.pip_src if seg.layout == "pip_bottom_left" else None)
-        if secondary and secondary.resolve() == seg.src.resolve():
+        if not secondary:
+            continue
+        if secondary.resolve() == seg.src.resolve():
             raise SystemExit(f"{seg.layout} requires a distinct secondary source (got same file as speaker)")
+        gate = reframe.face_gate(seg.src, max(0.2, seg.src_in + seg.dur * 0.25), min_conf=0.70)
+        dist = reframe.dhash_distance(seg.src, secondary, max(0.2, seg.src_in + seg.dur * 0.25))
+        if not gate["found"] or dist < 12:
+            # safe fallback: no face -> never put hands/notebook in speaker PiP
+            seg.layout = "fullscreen"
+            seg.card_src = None
+            seg.pip_src = None
+            refs[i] = {"x": 0.5, "y": 0.5, "found": False, "confidence": gate.get("confidence", 0.0)}
 
     dims: dict[int, tuple[int, int, int]] = {}
     for i, seg in enumerate(tl.segments):
@@ -453,6 +463,11 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
         "batches_detail": batch_reports, "workdir": str(workdir),
     }
     (workdir / "render_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    # post-render self-audit
+    from cutflow.core import qa as qa_mod
+    qa_report = qa_mod.run_audit(master, ass_path=captions_path, timeline=tl.as_dict(), workdir=workdir / "qa")
+    report["qa"] = {"ok": qa_report["ok"], "frames_checked": qa_report["frames_checked"], "keyframe_times": qa_report["keyframe_times"]}
 
     if clean:
         for p in parts:

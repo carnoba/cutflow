@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.3.1 - 2026-12-12
+
+### Fixes
+- **Zero subtitle overlap guard:** ASS dialogue timestamps are normalized so cues never overlap (`end <= next.start - 0.02`).
+- **Strict face gate for PiP/split:** `split_top_card`/`pip_bottom_left` fall back to `fullscreen` unless speaker passes YuNet face gate (>=0.70) and is perceptually distinct from secondary B-roll (dHash distance >=12).
+- **Post-render QA self-audit:** `cutflow/core/qa.py` runs on every export (ASS overlap check, keyframe extraction/blank-frame check, loudness/TP, silence-gap audit) and fails loudly on defects.
+
 ## v2.3.0 - 2026-12-12
 
 ### Fixes
