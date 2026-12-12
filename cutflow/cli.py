@@ -204,6 +204,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", type=Path, default=Path("demo_assets"))
     p.add_argument("--duration", type=float, default=20.0)
 
+    p = sub.add_parser("explainer", help="Render an animated terminal explainer reel from JSON")
+    p.add_argument("--config", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--workdir", type=Path, default=None)
+    p.add_argument("--no-clean", action="store_true")
+
     args = ap.parse_args(argv)
 
     if args.cmd == "doctor":
@@ -364,6 +370,14 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "demo":
         from cutflow.generate_demo_assets import main as _m
         sys.argv = ["generate_demo_assets", "--out", str(args.out), "--duration", str(args.duration)]
+        _m()
+    elif args.cmd == "explainer":
+        from cutflow.explainer.reel import main as _m
+        sys.argv = ["explainer", "--config", str(args.config), "--out", str(args.out)]
+        if args.workdir:
+            sys.argv += ["--workdir", str(args.workdir)]
+        if args.no_clean:
+            sys.argv += ["--no-clean"]
         _m()
 
 
