@@ -56,9 +56,9 @@ def _spring(x: float) -> float:
     return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2
 
 
-def _blink(t: float) -> bool:
-    p = t % BLINK_PERIOD
-    return 2.62 < p < 2.78
+def _blink(t: float, period: float = BLINK_PERIOD) -> bool:
+    p = t % period
+    return period - 0.18 < p < period - 0.02
 
 
 def _mouth(d: ImageDraw.ImageDraw, s: int, cy: float, level: float, state: str) -> None:
@@ -101,7 +101,8 @@ def _mouth(d: ImageDraw.ImageDraw, s: int, cy: float, level: float, state: str) 
         d.ellipse([(cx - 7) * s, (cy + 3) * s, (cx + 7) * s, (cy + 9) * s], fill=TONGUE)
 
 
-def _tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0) -> Image.Image:
+def _tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+          blink_period: float = BLINK_PERIOD) -> Image.Image:
     W, H = TW * SS, TH * SS
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -117,6 +118,10 @@ def _tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0) -> Ima
         bounce = -abs(math.sin(t * 2.2)) * 4 * s
     if state == "point":
         bounce = -abs(math.sin(t * 2.6)) * 6 * s
+    if state == "amazed":
+        bounce = -abs(math.sin(t * 5.5)) * 7 * s
+    if state == "proud":
+        bounce = -abs(math.sin(t * 1.8)) * 4 * s
 
     def P(x, y):
         return (x * s, y * s + bounce)
@@ -144,6 +149,16 @@ def _tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0) -> Ima
         d.ellipse([176 * s, 58 * s + bounce, 194 * s, 76 * s + bounce],
                   fill=BODY_TOP, outline=OUTLINE, width=2 * s)
         d.line([P(186, 66), P(190, 46)], fill=OUTLINE, width=7 * s)
+    elif state == "amazed":
+        # both hands up beside the cheeks
+        d.line([P(46, 134), P(24, 112), P(16, 92)], fill=OUTLINE, width=10 * s, joint="curve")
+        d.line([P(154, 134), P(176, 112), P(184, 92)], fill=OUTLINE, width=10 * s, joint="curve")
+        d.ellipse([6 * s, 82 * s + bounce, 26 * s, 102 * s + bounce], fill=BODY_TOP, outline=OUTLINE, width=2 * s)
+        d.ellipse([174 * s, 82 * s + bounce, 194 * s, 102 * s + bounce], fill=BODY_TOP, outline=OUTLINE, width=2 * s)
+    elif state == "proud":
+        # hands on hips
+        d.line([P(46, 138), P(28, 150), P(32, 168)], fill=OUTLINE, width=10 * s, joint="curve")
+        d.line([P(154, 138), P(172, 150), P(168, 168)], fill=OUTLINE, width=10 * s, joint="curve")
     else:
         d.line([P(46, 138), P(28, 122)], fill=OUTLINE, width=11 * s, joint="curve")
         d.line([P(154, 138), P(172, 122)], fill=OUTLINE, width=11 * s, joint="curve")
@@ -174,7 +189,7 @@ def _tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0) -> Ima
 
     hd = head_dy * s
     eye_y = 104 * s + bounce + hd
-    blink = _blink(t)
+    blink = _blink(t, blink_period)
 
     if state == "cool":
         # sunglasses + confident nod
@@ -205,6 +220,29 @@ def _tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0) -> Ima
         for ex in (78, 122):
             d.arc([(ex - 14) * s, eye_y - 10 * s, (ex + 14) * s, eye_y + 12 * s],
                   start=200, end=340, fill=INK, width=4 * s)
+    elif state == "amazed":
+        for ex in (78, 122):
+            d.ellipse([(ex - 17) * s, eye_y - 18 * s, (ex + 17) * s, eye_y + 18 * s],
+                      fill=(255, 255, 255, 255), outline=INK, width=2 * s)
+            d.ellipse([(ex - 5) * s, eye_y - 5 * s, (ex + 5) * s, eye_y + 5 * s], fill=INK)
+            d.ellipse([(ex - 2) * s, eye_y - 4 * s, (ex + 1) * s, eye_y - 1 * s],
+                      fill=(255, 255, 255, 230))
+        d.line([62 * s, 80 * s + bounce, 86 * s, 86 * s + bounce], fill=INK, width=3 * s)
+        d.line([114 * s, 86 * s + bounce, 138 * s, 80 * s + bounce], fill=INK, width=3 * s)
+        for (sx, sy, ph) in ((176, 66, 0.0), (26, 76, 1.6)):
+            a = 140 + int(90 * (0.5 + 0.5 * math.sin(t * 5 + ph)))
+            r = (7 + 2 * math.sin(t * 5 + ph)) * s
+            cx, cy = sx * s, sy * s + bounce
+            d.polygon([(cx, cy - r), (cx + r * 0.28, cy - r * 0.28), (cx + r, cy),
+                       (cx + r * 0.28, cy + r * 0.28), (cx, cy + r),
+                       (cx - r * 0.28, cy + r * 0.28), (cx - r, cy),
+                       (cx - r * 0.28, cy - r * 0.28)], fill=(246, 211, 101, a))
+    elif state == "proud":
+        for ex in (78, 122):
+            d.arc([(ex - 13) * s, eye_y - 8 * s, (ex + 13) * s, eye_y + 10 * s],
+                  start=200, end=340, fill=INK, width=4 * s)
+        d.line([60 * s, 76 * s + bounce, 84 * s, 72 * s + bounce], fill=INK, width=3 * s)
+        d.line([116 * s, 72 * s + bounce, 140 * s, 76 * s + bounce], fill=INK, width=3 * s)
     else:
         for ex in (78, 122):
             if blink:
@@ -252,8 +290,8 @@ def draw_spotlight(frame: Image.Image, cx: int, cy: int) -> None:
 
 def draw_mascot(frame: Image.Image, cx: int, feet_y: int, t: float, state: str = "idle",
                 mouth: float = 0.0, scale: float = 1.0, tilt: float = 0.0,
-                head_dy: float = 0.0) -> None:
-    tile = _tile(t, state, mouth=mouth, head_dy=head_dy)
+                head_dy: float = 0.0, blink_period: float = BLINK_PERIOD) -> None:
+    tile = _tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
     if abs(scale - 1.0) > 1e-3:
         tile = tile.resize((max(1, int(tile.width * scale)), max(1, int(tile.height * scale))),
                            Image.LANCZOS)
