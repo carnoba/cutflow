@@ -333,13 +333,16 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
         if secondary and seg.layout in {"split_top_card", "pip_bottom_left"}:
             # if speaker source has no face but secondary does, swap so speaker is face-verified
             if not refs[i].get("found"):
-                sec_ref = reframe._detect(secondary, 0.5, tl.width, tl.height)
-                if sec_ref.get("found"):
+                samples = reframe.detect(secondary, [0.5, max(0.5, seg.dur * 0.5)])
+                found = [s for s in samples if s]
+                if found:
+                    cx = sum(s[0] for s in found) / len(found)
+                    cy = sum(s[1] for s in found) / len(found)
                     if seg.layout == "split_top_card":
                         seg.card_src, seg.src = seg.src, seg.card_src
                     else:
                         seg.pip_src, seg.src = seg.src, seg.pip_src
-                    refs[i] = sec_ref
+                    refs[i] = {"x": cx, "y": cy, "found": True}
 
     dims: dict[int, tuple[int, int, int]] = {}
     for i, seg in enumerate(tl.segments):
