@@ -130,6 +130,12 @@ def segments_to_ass(segments: list[dict], aspect: str = "9:16", style: str = "ho
     return "\n".join(out) + "\n"
 
 
+def render_eye_comfort_overlay(segments: list[dict], out_video: Path, width: int = 854, height: int = 480, fps: int = 30, max_words: int = 5) -> Path:
+    """Eye-comfort kinetic subtitle overlay video (PIL, no libass). Overlay with colorkey=black."""
+    from cutflow.motion_graphics import render_subtitle_overlay_video
+    return render_subtitle_overlay_video(segments, out_video, width=width, height=height, fps=fps, style="eye_comfort", max_words=max_words)
+
+
 def srt_to_segments(srt_path: Path) -> list[dict]:
     raw = srt_path.read_text(encoding="utf-8", errors="replace")
     blocks = re.split(r"\n\s*\n", raw.strip())
@@ -164,7 +170,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True, help="output .ass path")
     ap.add_argument("--json-out", type=Path, default=None, help="optional transcript JSON")
     ap.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "1:1"])
-    ap.add_argument("--style", default="hormozi", choices=["hormozi", "karaoke", "clean"])
+    ap.add_argument("--style", default="hormozi", choices=["hormozi", "karaoke", "clean", "eye_comfort"])
     ap.add_argument("--model", default="small", help="faster-whisper model (small/base/medium)")
     ap.add_argument("--language", default=None, help="language code (auto-detect if omitted)")
     ap.add_argument("--duration", type=float, default=20.0, help="duration for --text-file timing")
@@ -196,10 +202,16 @@ def main() -> None:
     else:
         raise SystemExit("provide --media, --srt, or --text-file")
 
-    ass = segments_to_ass(segments, aspect=args.aspect, style=args.style)
+    ass = segments_to_ass(segments, aspect=args.aspect, style=args.style if args.style != "eye_comfort" else "clean")
     ensure_dir(args.out.parent)
     args.out.write_text(ass, encoding="utf-8")
-    print(f"subtitles={len(segments)} style={args.style} aspect={args.aspect} -> {args.out}")
+    if args.style == "eye_comfort":
+        ov = args.out.with_suffix(".overlay.mp4")
+        W,H = (1080,1920) if args.aspect=="9:16" else ((1920,1080) if args.aspect=="16:9" else (1080,1080))
+        render_eye_comfort_overlay(segments, ov, width=W, height=H, fps=30, max_words=5)
+        print(f"subtitles={len(segments)} style={args.style} aspect={args.aspect} -> {args.out} overlay={ov}")
+    else:
+        print(f"subtitles={len(segments)} style={args.style} aspect={args.aspect} -> {args.out}")
 
 
 if __name__ == "__main__":

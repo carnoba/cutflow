@@ -106,6 +106,83 @@ def overlay_filter(overlay_path: Path, x: str = "0", y: str = "0", start: float 
     return f"movie='{p}'[ov];[in][ov]overlay={x}:{y}:enable='{enable}'"
 
 
+def render_subtitle_overlay_video(segments: list[dict], out: Path, width: int = 854, height: int = 480, fps: int = 30, style: str = "eye_comfort", max_words: int = 5) -> Path:
+    """Render timed subtitle overlay video (black bg + caption pills). Overlay with colorkey."""
+    from PIL import Image, ImageDraw
+    import subprocess
+    from cutflow.utils import ffmpeg
+    out = Path(out); out.parent.mkdir(parents=True, exist_ok=True)
+    phrases = []
+    for seg in segments:
+        words = seg.get("words") or []
+        if words:
+            buf = []
+            for w in words:
+                buf.append(w)
+                if len(buf) >= max_words:
+                    phrases.append({"start": float(buf[0]["start"]), "end": float(buf[-1].get("end", buf[-1]["start"]+0.3)), "text": " ".join(x["word"].strip() for x in buf if x.get("word"))})
+                    buf = []
+            if buf:
+                phrases.append({"start": float(buf[0]["start"]), "end": float(buf[-1].get("end", buf[-1]["start"]+0.3)), "text": " ".join(x["word"].strip() for x in buf if x.get("word"))})
+        else:
+            txt = str(seg.get("text","")).strip()
+            if not txt: continue
+            ws = txt.split()
+            start = float(seg.get("start",0.0)); end = float(seg.get("end", start+1.0))
+            dur = max(0.2, end-start); step = dur / max(1, len(ws))
+            buf=[]; bs=start
+            for i,w in enumerate(ws):
+                buf.append(w)
+                if len(buf)>=max_words or i==len(ws)-1:
+                    be = min(end, bs + step*len(buf))
+                    phrases.append({"start": bs, "end": be, "text": " ".join(buf)})
+                    bs = be; buf=[]
+    cleaned = []
+    for ph in phrases:
+        t = ph["text"].strip()
+        if not t: continue
+        s0 = max(0.0, float(ph["start"])); e0 = max(s0+0.2, float(ph["end"]))
+        cleaned.append({"start": s0, "end": e0, "text": t})
+    phrases = cleaned
+    if not phrases:
+        subprocess.run([ffmpeg(),"-y","-f","lavfi","-i",f"color=c=black:s={width}x{height}:r={fps}","-t","1","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p",str(out)], capture_output=True, text=True)
+        return out
+    tmp = out.parent / (out.stem + "_caps"); tmp.mkdir(parents=True, exist_ok=True)
+    black = tmp / "black.png"
+    Image.new("RGB", (width, height), (0,0,0)).save(black)
+    entries = []; cur = 0.0
+    for i,ph in enumerate(phrases):
+        s0,e0 = ph["start"], ph["end"]
+        if s0 - cur > 0.05:
+            entries.append((black, s0-cur))
+        cap = tmp / f"cap_{i:04d}.png"
+        pill = Image.new("RGBA", (width, height), (0,0,0,0))
+        draw = ImageDraw.Draw(pill)
+        text = ph["text"].replace("{","(").replace("}",")")
+        font = _fit_font(draw, text, "arial.ttf", int(width*0.82), 42 if width < 1000 else 54, 22)
+        bbox = draw.textbbox((0,0), text, font=font)
+        tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
+        x = (width-tw)//2; y = int(height*0.80) - th//2
+        pad_x, pad_y = 24, 14
+        draw.rectangle([x-pad_x, y-pad_y, x+tw+pad_x, y+th+pad_y], fill=(15,18,24,210))
+        draw.rectangle([x-pad_x, y+th+pad_y-3, x+tw+pad_x, y+th+pad_y], fill=(246,211,101,230))
+        draw.text((x,y), text, font=font, fill=(244,244,238,255))
+        bg = Image.new("RGBA", (width, height), (0,0,0,255))
+        Image.alpha_composite(bg, pill).convert("RGB").save(cap)
+        entries.append((cap, max(0.2, e0-s0)))
+        cur = e0
+    concat = tmp / "concat.txt"
+    lines = []
+    for pth, dur in entries:
+        lines.append(f"file '{pth.as_posix()}'")
+        lines.append(f"duration {dur:.3f}")
+    if entries:
+        lines.append(f"file '{entries[-1][0].as_posix()}'")
+    concat.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    subprocess.run([ffmpeg(), "-y", "-f","concat","-safe","0","-i",str(concat), "-vf", f"fps={fps},scale={width}:{height},format=yuv420p", "-c:v","libx264","-preset","veryfast","-crf","20","-an","-movflags","+faststart", str(out)], capture_output=True, text=True)
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Generate motion-graphics overlay PNGs (lower third/title/callout/progress).")
     ap.add_argument("kind", choices=["lower-third", "title", "callout", "progress"])
@@ -133,6 +210,24 @@ if __name__ == "__main__":
 
 
 
+def _fit_font(draw, text: str, font_name: str, max_width: int, start_size: int, min_size: int = 24):
+    from PIL import ImageFont
+    size = start_size
+    while size > min_size:
+        try:
+            font = ImageFont.truetype(font_name, size)
+        except Exception:
+            return ImageFont.load_default()
+        bbox = draw.textbbox((0,0), text, font=font)
+        if (bbox[2]-bbox[0]) <= max_width:
+            return font
+        size -= 2
+    try:
+        return ImageFont.truetype(font_name, min_size)
+    except Exception:
+        return ImageFont.load_default()
+
+
 def render_caption_png(text: str, out: Path, width: int = 1080, height: int = 1920, style: str = "hormozi") -> Path:
     """Render a caption/title card as transparent PNG (works without libass)."""
     try:
@@ -141,25 +236,45 @@ def render_caption_png(text: str, out: Path, width: int = 1080, height: int = 19
         raise SystemExit("Pillow is required for caption PNGs: pip install pillow") from e
     img = Image.new("RGBA", (width, height), (0,0,0,0))
     draw = ImageDraw.Draw(img)
-    try:
-        font = ImageFont.truetype("arial.ttf", 64 if style=="hormozi" else 48)
-        font_small = ImageFont.truetype("arial.ttf", 40)
-    except Exception:
-        font = ImageFont.load_default(); font_small = font
+    base_size = 64 if style == "hormozi" else 48
     text = str(text).replace("{","(").replace("}",")")
+    if style == "eye_comfort":
+        # short phrase pill: soft off-white, dark rounded-ish pill, warm highlight accent
+        font = _fit_font(draw, text, "arial.ttf", int(width*0.82), 56, 28)
+        bbox = draw.textbbox((0,0), text, font=font)
+        tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
+        x = (width-tw)//2
+        y = int(height*0.78) - th//2
+        pad_x, pad_y = 28, 18
+        draw.rectangle([x-pad_x, y-pad_y, x+tw+pad_x, y+th+pad_y], fill=(15,18,24,184))
+        # gentle warm accent underline
+        draw.rectangle([x-pad_x, y+th+pad_y-4, x+tw+pad_x, y+th+pad_y], fill=(246,211,101,220))
+        draw.text((x,y), text, font=font, fill=(244,244,238,255))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        img.save(out)
+        return out
+    try:
+        font = ImageFont.truetype("arial.ttf", base_size)
+    except Exception:
+        font = ImageFont.load_default()
     # simple wrapped text
     words = text.split()
     lines, line = [], ""
     for w in words:
         t = (line + " " + w).strip()
         bbox = draw.textbbox((0,0), t, font=font)
-        if bbox[2]-bbox[0] > width*0.84 and line:
+        if bbox[2]-bbox[0] > width*0.82 and line:
             lines.append(line); line = w
         else:
             line = t
     if line: lines.append(line)
-    y = int(height*0.72)
+    # fit any long line
+    fitted = []
     for ln in lines[:4]:
+        fitted.append((ln, _fit_font(draw, ln, "arial.ttf", int(width*0.82), base_size, 24)))
+    total_h = sum((draw.textbbox((0,0), ln, font=f)[3]-draw.textbbox((0,0), ln, font=f)[1]) + 28 for ln,f in fitted)
+    y = int(height*0.72) - total_h//4
+    for ln, font in fitted:
         bbox = draw.textbbox((0,0), ln, font=font)
         tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
         x = (width-tw)//2
@@ -172,37 +287,83 @@ def render_caption_png(text: str, out: Path, width: int = 1080, height: int = 19
     return out
 
 
-def render_title_slate_video(title: str, subtitle: str, out: Path, width: int = 1920, height: int = 1080, duration: float = 3.0, fps: int = 30, kind: str = "outro") -> Path:
-    """Render an animated intro/outro title slate (PIL + FFmpeg) with fade and subtle audio swell."""
+def render_title_slate_video(title: str, subtitle: str, out: Path, width: int = 1920, height: int = 1080, duration: float = 3.5, fps: int = 30, kind: str = "outro") -> Path:
+    """Animated intro/outro slate (PIL + FFmpeg). Auto-fits text, no drawtext dependency."""
     from PIL import Image, ImageDraw, ImageFont
     import subprocess
     from cutflow.utils import ffmpeg
     out = Path(out); out.parent.mkdir(parents=True, exist_ok=True)
-    img = Image.new("RGB", (width, height), (12, 14, 18))
-    draw = ImageDraw.Draw(img)
-    try:
-        font_big = ImageFont.truetype("arial.ttf", 84)
-        font_small = ImageFont.truetype("arial.ttf", 42)
-    except Exception:
-        font_big = ImageFont.load_default(); font_small = font_big
-    title = str(title)[:80]; subtitle = str(subtitle)[:120]
-    tb = draw.textbbox((0,0), title, font=font_big)
+    W, H = width, height
+    # dark gradient canvas
+    bg = Image.new("RGBA", (W, H), (10, 12, 18, 255))
+    draw_bg = ImageDraw.Draw(bg)
+    for y in range(H):
+        a = int(18 + 30 * (y / max(1, H)))
+        draw_bg.line([(0, y), (W, y)], fill=(10 + a//6, 14 + a//8, 28 + a//3, 255))
+    # glassmorphic card
+    card_w, card_h = int(W*0.82), int(H*0.34)
+    cx, cy = (W-card_w)//2, (H-card_h)//2
+    card = Image.new("RGBA", (W, H), (0,0,0,0))
+    dc = ImageDraw.Draw(card)
+    dc.rectangle([cx, cy, cx+card_w, cy+card_h], fill=(255,255,255,22), outline=(120,255,200,90), width=2)
+    # accent line
+    dc.rectangle([W//2-140, cy+card_h-18, W//2+140, cy+card_h-14], fill=(120,255,200,220))
+    # text layer (transparent, animated slide)
+    txt = Image.new("RGBA", (W, H), (0,0,0,0))
+    d = ImageDraw.Draw(txt)
+    title = str(title)[:90]; subtitle = str(subtitle)[:120]
+    max_w = int(W*0.78)
+    font_big = _fit_font(d, title, "arial.ttf", max_w, 84 if W>=1280 else 56, 28)
+    font_small = _fit_font(d, subtitle, "arial.ttf", max_w, 42 if W>=1280 else 30, 20)
+    badge_font = _fit_font(d, (kind or "intro").upper(), "arial.ttf", int(W*0.3), 28, 16)
+    badge = (kind or "intro").upper()
+    bb = d.textbbox((0,0), badge, font=badge_font)
+    bw,bh = bb[2]-bb[0], bb[3]-bb[1]
+    bx, by = W//2-bw//2, cy+28
+    d.rectangle([bx-18, by-10, bx+bw+18, by+bh+10], fill=(120,255,200,35), outline=(120,255,200,160), width=1)
+    d.text((bx,by), badge, font=badge_font, fill=(180,255,220,255))
+    tb = d.textbbox((0,0), title, font=font_big)
     tw, th = tb[2]-tb[0], tb[3]-tb[1]
-    draw.text(((width-tw)//2, height//2 - th), title, font=font_big, fill=(245,245,245))
-    sb = draw.textbbox((0,0), subtitle, font=font_small)
+    d.text(((W-tw)//2, cy + card_h//2 - th//2 - 6), title, font=font_big, fill=(245,245,245,255))
+    sb = d.textbbox((0,0), subtitle, font=font_small)
     sw, sh = sb[2]-sb[0], sb[3]-sb[1]
-    draw.text(((width-sw)//2, height//2 + 20), subtitle, font=font_small, fill=(180,220,255))
-    draw.rectangle([width//2-140, height//2 + 90, width//2+140, height//2 + 94], fill=(120,255,200))
-    tmp_png = out.with_suffix('.png')
-    img.save(tmp_png)
+    d.text(((W-sw)//2, cy + card_h//2 + th//2 + 10), subtitle, font=font_small, fill=(190,210,225,255))
+
+    bg_path = out.with_name(out.stem + "_bg.png")
+    card_path = out.with_name(out.stem + "_card.png")
+    txt_path = out.with_name(out.stem + "_txt.png")
+    Image.alpha_composite(bg, card).convert("RGB").save(bg_path)
+    txt.save(txt_path)
+
     afade_out = max(0.1, duration-0.5)
-    cmd = [ffmpeg(), "-y", "-loop","1","-i",str(tmp_png), "-f","lavfi","-i",f"sine=frequency=220:sample_rate=44100:duration={duration}",
-           "-filter_complex", f"[0:v]scale={width}:{height},format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st={afade_out:.2f}:d=0.4[v];[1:a]volume=0.06,afade=t=in:st=0:d=0.3,afade=t=out:st={afade_out:.2f}:d=0.4[a]",
-           "-map","[v]","-map","[a]","-t",str(duration),"-r",str(fps),"-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-b:a","128k","-movflags","+faststart",str(out)]
+    # kinetic text slide-in (ease-out approx) + fade; subtle whoosh/swell audio
+    slide = "x='(W-w)/2 - 60*max(0,1-t/0.45)':y='(H-h)/2'"
+    fc = (
+        f"[0:v]scale={W}:{H},format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st={afade_out:.2f}:d=0.4[bg];"
+        f"[1:v]scale={W}:{H},format=rgba,fade=t=in:st=0:d=0.35,fade=t=out:st={afade_out:.2f}:d=0.35[txt];"
+        f"[bg][txt]overlay={slide}:enable='between(t,0,{duration:.2f})'[v];"
+        f"[2:a]volume=0.10,afade=t=in:st=0:d=0.25,afade=t=out:st={afade_out:.2f}:d=0.35,lowpass=f=1200[a0];"
+        f"[3:a]volume=0.03,afade=t=in:st=0:d=0.2,afade=t=out:st={afade_out:.2f}:d=0.4,highpass=f=1200,lowpass=f=5000[a1];"
+        f"[a0][a1]amix=inputs=2:duration=first:normalize=0[a]"
+    )
+    cmd = [ffmpeg(), "-y", "-loop","1","-i",str(bg_path), "-loop","1","-i",str(txt_path),
+           "-f","lavfi","-i",f"sine=frequency=180:sample_rate=44100:duration={duration}",
+           "-f","lavfi","-i",f"anoisesrc=color=white:sample_rate=44100:amplitude=0.12:duration={duration}",
+           "-filter_complex", fc,
+           "-map","[v]","-map","[a]","-t",str(duration),"-r",str(fps),
+           "-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-b:a","128k","-movflags","+faststart",str(out)]
     r = subprocess.run(cmd, capture_output=True, text=True)
-    try: tmp_png.unlink()
-    except Exception: pass
+    for pth in (bg_path, card_path, txt_path):
+        try: pth.unlink()
+        except Exception: pass
     if r.returncode != 0:
-        cmd = [ffmpeg(), "-y", "-loop","1","-i",str(tmp_png), "-f","lavfi","-i","anullsrc=r=44100:cl=stereo","-filter_complex", f"[0:v]scale={width}:{height},format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st={afade_out:.2f}:d=0.4[v];[1:a]atrim=0:{duration},asetpts=PTS-STARTPTS[a]", "-map","[v]","-map","[a]","-t",str(duration),"-r",str(fps),"-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-shortest","-movflags","+faststart",str(out)]
+        # fallback simple slate
+        from PIL import Image as _I
+        _I.alpha_composite(bg, txt).convert("RGB").save(bg_path)
+        cmd = [ffmpeg(), "-y", "-loop","1","-i",str(bg_path), "-f","lavfi","-i","anullsrc=r=44100:cl=stereo",
+               "-filter_complex", f"[0:v]scale={W}:{H},format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st={afade_out:.2f}:d=0.4[v];[1:a]atrim=0:{duration},asetpts=PTS-STARTPTS[a]",
+               "-map","[v]","-map","[a]","-t",str(duration),"-r",str(fps),"-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-shortest","-movflags","+faststart",str(out)]
         subprocess.run(cmd, capture_output=True, text=True)
+        try: bg_path.unlink()
+        except Exception: pass
     return out

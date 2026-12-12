@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.4.2 ? 2026-12-12
+
+### Fixed
+- **Title auto-fit:** intro/outro/caption text auto-shrinks to fit frame width (prevents clipped titles).
+- **Animated intro/outro slate:** gradient + glass card + kinetic slide/fade + subtle whoosh/swell (no drawtext dependency).
+- **Eye-comfort subtitles:** `eye_comfort` PIL overlay renderer (soft off-white pill, warm highlight, 3?5 word phrases, colorkey overlay; no libass).
+- **Longform:** `--max-source-minutes` to render only the first N source minutes.
+
+
 ## v1.4.1 ? 2026-12-12
 
 ### Fixed / Performance

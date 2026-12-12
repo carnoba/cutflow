@@ -140,6 +140,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--aspect", default="16:9")
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--resolution", default="1920x1080")
+    p.add_argument("--max-source-minutes", type=float, default=None)
     p.add_argument("--outro-title", default=None)
     p.add_argument("--outro-subtitle", default="")
 
@@ -244,6 +245,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "longform":
         from cutflow.longform import main as _m
         sys.argv = ["longform", "--segments-json", str(args.segments_json), "--audio", str(args.audio), "--out", str(args.out), "--aspect", args.aspect, "--fps", str(args.fps), "--resolution", args.resolution]
+        if args.max_source_minutes: sys.argv += ["--max-source-minutes", str(args.max_source_minutes)]
         if args.workdir: sys.argv += ["--workdir", str(args.workdir)]
         if args.outro_title:
             sys.argv += ["--outro-title", args.outro_title, "--outro-subtitle", args.outro_subtitle or ""]

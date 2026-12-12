@@ -169,6 +169,7 @@ def main() -> None:
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--resolution", default="1920x1080", help="WxH or 'source'")
     ap.add_argument("--batch-size", type=int, default=25)
+    ap.add_argument("--max-source-minutes", type=float, default=None, help="keep only segments whose start is within first N source minutes")
     ap.add_argument("--intro-title", default=None)
     ap.add_argument("--intro-subtitle", default="")
     ap.add_argument("--outro-title", default=None)
@@ -205,7 +206,7 @@ def main() -> None:
         _W,_H = (1920,1080)
     if args.intro_title:
         slate = workdir / "intro_slate.mp4"
-        render_title_slate_video(args.intro_title, args.intro_subtitle or "", slate, width=_W, height=_H, duration=3.0, fps=args.fps, kind="intro")
+        render_title_slate_video(args.intro_title, args.intro_subtitle or "", slate, width=_W, height=_H, duration=3.5, fps=args.fps, kind="intro")
         tmp = workdir / "with_intro.mp4"
         cmd = [ffmpeg(), "-y", "-i", str(slate), "-i", str(final), "-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-b:a","160k","-movflags","+faststart", str(tmp)]
         pr = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -213,7 +214,7 @@ def main() -> None:
             tmp.replace(final)
     if args.outro_title:
         slate = workdir / "outro_slate.mp4"
-        render_title_slate_video(args.outro_title, args.outro_subtitle or "", slate, width=_W, height=_H, duration=3.0, fps=args.fps, kind="outro")
+        render_title_slate_video(args.outro_title, args.outro_subtitle or "", slate, width=_W, height=_H, duration=3.5, fps=args.fps, kind="outro")
         tmp = workdir / "with_outro.mp4"
         _append_slate(final, slate, tmp)
         if tmp.exists() and tmp.stat().st_size > 1000:
