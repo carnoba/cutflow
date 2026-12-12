@@ -267,10 +267,20 @@ def index_media(source: str | Path, out_json: str | Path, thumbs_dir: str | Path
         sensitive_flags = scan_sensitive_moments(src, transcript_segments=speech)
     except Exception:
         sensitive_flags = []
+    # policy/copyright flags
+    try:
+        from cutflow.policy_guard import scan_policy_and_copyright
+        policy = scan_policy_and_copyright({"nodes": nodes}, transcript_segments=speech)
+        copyright_music_flags = policy.get("copyright_music_flags", [])
+        platform_policy_flags = policy.get("platform_policy_flags", [])
+    except Exception:
+        copyright_music_flags, platform_policy_flags = [], []
 
     dom = {
         "version": "1.2",
         "sensitive_flags": sensitive_flags,
+        "copyright_music_flags": copyright_music_flags,
+        "platform_policy_flags": platform_policy_flags,
         "source": {"path": str(src), "duration_s": round(dur,3), "width": display_size(vs)[0], "height": display_size(vs)[1], "mode": mode},
         "summary": {"nodes": len(nodes), "scene_cuts": len(scene_times), "silences": len(silences), "speech_segments": len(speech), "whisper_model": whisper_model, "avg_audio_db": round(energy_avg,3)},
         "filmstrip": filmstrip,

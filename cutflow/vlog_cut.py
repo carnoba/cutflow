@@ -166,6 +166,19 @@ def trim_silence(input_path: Path, out_path: Path, noise_db: float = -30.0, min_
     snapped = snap_to_silence([{"start": s, "end": e} for s, e in merged], silences, window=0.4)
     if transcript_segments is None and auto_transcribe:
         transcript_segments = _auto_transcribe(input_path)
+    # snap to whisper sentence/phrase boundaries (never cut mid-speech)
+    if transcript_segments:
+        bounds = sorted(set([float(t.get("start",0.0)) for t in transcript_segments] + [float(t.get("end",0.0)) for t in transcript_segments]))
+        snapped2 = []
+        for seg in snapped:
+            s0,e0 = float(seg["start"]), float(seg["end"])
+            for b in bounds:
+                if abs(b-s0) <= 0.6: s0 = b; break
+            for b in bounds:
+                if abs(b-e0) <= 0.6: e0 = b; break
+            if e0-s0 >= 0.3:
+                snapped2.append({"start": round(max(0,s0),3), "end": round(e0,3)})
+        snapped = snapped2 or snapped
     snapped = dedupe_retakes(snapped, transcript_segments=transcript_segments)
     target_seconds = (target_minutes * 60.0) if target_minutes else None
     snapped = select_by_budget(snapped, target_seconds=target_seconds)

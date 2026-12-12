@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.0 ? 2026-12-12
+
+### Added
+- **Policy/copyright scanner:** `scan_policy_and_copyright()` flags `copyright_music_flags[]` (sustained non-speech music-like segments) and `platform_policy_flags[]` (profanity/danger keywords) in `video_dom.json`.
+- **Speech-boundary snapping:** `trim_silence` auto-transcribes (when faster-whisper installed) and snaps cuts to transcript/silence boundaries to avoid mid-speech cuts.
+- **Outro/intro slates in longform:** `--intro-title/--outro-title` render animated PIL+FFmpeg slates (fade + subtle swell) and concat into final MP4.
+
+
 ## v1.3.0 ? 2026-12-12
 
 ### Added

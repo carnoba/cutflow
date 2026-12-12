@@ -170,3 +170,39 @@ def render_caption_png(text: str, out: Path, width: int = 1080, height: int = 19
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out)
     return out
+
+
+def render_title_slate_video(title: str, subtitle: str, out: Path, width: int = 1920, height: int = 1080, duration: float = 3.0, fps: int = 30, kind: str = "outro") -> Path:
+    """Render an animated intro/outro title slate (PIL + FFmpeg) with fade and subtle audio swell."""
+    from PIL import Image, ImageDraw, ImageFont
+    import subprocess
+    from cutflow.utils import ffmpeg
+    out = Path(out); out.parent.mkdir(parents=True, exist_ok=True)
+    img = Image.new("RGB", (width, height), (12, 14, 18))
+    draw = ImageDraw.Draw(img)
+    try:
+        font_big = ImageFont.truetype("arial.ttf", 84)
+        font_small = ImageFont.truetype("arial.ttf", 42)
+    except Exception:
+        font_big = ImageFont.load_default(); font_small = font_big
+    title = str(title)[:80]; subtitle = str(subtitle)[:120]
+    tb = draw.textbbox((0,0), title, font=font_big)
+    tw, th = tb[2]-tb[0], tb[3]-tb[1]
+    draw.text(((width-tw)//2, height//2 - th), title, font=font_big, fill=(245,245,245))
+    sb = draw.textbbox((0,0), subtitle, font=font_small)
+    sw, sh = sb[2]-sb[0], sb[3]-sb[1]
+    draw.text(((width-sw)//2, height//2 + 20), subtitle, font=font_small, fill=(180,220,255))
+    draw.rectangle([width//2-140, height//2 + 90, width//2+140, height//2 + 94], fill=(120,255,200))
+    tmp_png = out.with_suffix('.png')
+    img.save(tmp_png)
+    afade_out = max(0.1, duration-0.5)
+    cmd = [ffmpeg(), "-y", "-loop","1","-i",str(tmp_png), "-f","lavfi","-i",f"sine=frequency=220:sample_rate=44100:duration={duration}",
+           "-filter_complex", f"[0:v]scale={width}:{height},format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st={afade_out:.2f}:d=0.4[v];[1:a]volume=0.06,afade=t=in:st=0:d=0.3,afade=t=out:st={afade_out:.2f}:d=0.4[a]",
+           "-map","[v]","-map","[a]","-t",str(duration),"-r",str(fps),"-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-b:a","128k","-movflags","+faststart",str(out)]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    try: tmp_png.unlink()
+    except Exception: pass
+    if r.returncode != 0:
+        cmd = [ffmpeg(), "-y", "-loop","1","-i",str(tmp_png), "-f","lavfi","-i","anullsrc=r=44100:cl=stereo","-filter_complex", f"[0:v]scale={width}:{height},format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st={afade_out:.2f}:d=0.4[v];[1:a]atrim=0:{duration},asetpts=PTS-STARTPTS[a]", "-map","[v]","-map","[a]","-t",str(duration),"-r",str(fps),"-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-shortest","-movflags","+faststart",str(out)]
+        subprocess.run(cmd, capture_output=True, text=True)
+    return out

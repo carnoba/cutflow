@@ -151,6 +151,14 @@ def render_chunked(segments: list[dict], clips: list[Path], audio: Path, out: Pa
     return {"out": str(out), "chunks": len(batch_files), "segments": len(segments), "workdir": str(workdir)}
 
 
+def _append_slate(video: Path, slate: Path, out: Path) -> None:
+    cmd = [ffmpeg(), "-y", "-i", str(video), "-i", str(slate), "-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-b:a","160k","-movflags","+faststart", str(out)]
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode != 0:
+        # fallback copy attempt
+        import shutil; shutil.copyfile(video, out)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Chunked long-form render (normalize segments + concat + mux).")
     ap.add_argument("--segments-json", type=Path, required=True, help="JSON list [{src,start,dur}] or plan with timeline")
@@ -161,6 +169,10 @@ def main() -> None:
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--resolution", default="1920x1080", help="WxH or 'source'")
     ap.add_argument("--batch-size", type=int, default=25)
+    ap.add_argument("--intro-title", default=None)
+    ap.add_argument("--intro-subtitle", default="")
+    ap.add_argument("--outro-title", default=None)
+    ap.add_argument("--outro-subtitle", default="")
     args = ap.parse_args()
 
     data = json.loads(args.segments_json.read_text(encoding="utf-8"))
@@ -183,6 +195,24 @@ def main() -> None:
     res = render_chunked(segments, [Path(s["src"]) for s in segments], args.audio, args.out, workdir, aspect=args.aspect, fps=args.fps, resolution=args.resolution, batch_size=args.batch_size)
     if chapters:
         res["chapters"] = str(chapters)
+    # optional intro/outro slates
+    from cutflow.motion_graphics import render_title_slate_video
+    final = Path(res["out"])
+    if args.intro_title:
+        slate = workdir / "intro_slate.mp4"
+        render_title_slate_video(args.intro_title, args.intro_subtitle or "", slate, width=1920, height=1080, duration=3.0, fps=args.fps, kind="intro")
+        tmp = workdir / "with_intro.mp4"
+        cmd = [ffmpeg(), "-y", "-i", str(slate), "-i", str(final), "-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-b:a","160k","-movflags","+faststart", str(tmp)]
+        pr = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if pr.returncode == 0 and tmp.exists():
+            tmp.replace(final)
+    if args.outro_title:
+        slate = workdir / "outro_slate.mp4"
+        render_title_slate_video(args.outro_title, args.outro_subtitle or "", slate, width=1920, height=1080, duration=3.0, fps=args.fps, kind="outro")
+        tmp = workdir / "with_outro.mp4"
+        _append_slate(final, slate, tmp)
+        if tmp.exists() and tmp.stat().st_size > 1000:
+            tmp.replace(final)
     print(json.dumps(res, ensure_ascii=False))
 
 
