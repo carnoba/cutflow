@@ -318,36 +318,12 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
 
     _add_slates(tl, workdir)
     refs = reframe.plan(tl)
-    # smart face-vs-broll pairing for layouts
+    # distinct-source guard for layouts (speaker audio always comes from src)
     for i, seg in enumerate(tl.segments):
-        if seg.layout == "split_top_card" and seg.card_src:
-            if seg.card_src.resolve() == seg.src.resolve():
-                # allow same file only when clearly different time windows; otherwise reject
-                if abs(seg.src_in) < 0.01:
-                    raise SystemExit("split_top_card requires a distinct B-roll/card source or different src_in window")
-        if seg.layout == "pip_bottom_left" and seg.pip_src:
-            if seg.pip_src.resolve() == seg.src.resolve():
-                if abs(seg.src_in) < 0.01:
-                    raise SystemExit("pip_bottom_left requires a distinct B-roll source or different src_in window")
         secondary = seg.card_src if seg.layout == "split_top_card" else (seg.pip_src if seg.layout == "pip_bottom_left" else None)
-        if secondary and seg.layout in {"split_top_card", "pip_bottom_left"}:
-            # if speaker source has no face but secondary does, swap so speaker is face-verified
-            if not refs[i].get("found"):
-                samples = reframe.detect(secondary, [0.5, max(0.5, seg.dur * 0.5)])
-                found = [s for s in samples if s]
-                if found:
-                    cx = sum(s[0] for s in found) / len(found)
-                    cy = sum(s[1] for s in found) / len(found)
-                    if seg.layout == "split_top_card":
-                        seg.card_src, seg.src = seg.src, seg.card_src
-                    else:
-                        seg.pip_src, seg.src = seg.src, seg.pip_src
-                    refs[i] = {"x": cx, "y": cy, "found": True}
+        if secondary and secondary.resolve() == seg.src.resolve():
+            raise SystemExit(f"{seg.layout} requires a distinct secondary source (got same file as speaker)")
 
-    dims: dict[int, tuple[int, int, int]] = {}
-    for i, seg in enumerate(tl.segments):
-        if seg.label in {"intro", "outro"}:
-            dims[i] = (tl.width, tl.height, 0)
         else:
             try:
                 dims[i] = _source_dims(seg.src)
