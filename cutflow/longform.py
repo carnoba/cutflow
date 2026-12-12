@@ -75,6 +75,7 @@ def build_timeline(rows: list[dict], width: int, height: int, fps: int,
                    jl: str = "none", punch_every: int = 0, punch: float = 1.08,
                    mute_segments: bool = False, captions_ass: Path | None = None,
                    caption_events: list[dict] | None = None,
+                   caption_style: str = "clean_outline",
                    intro: dict | None = None, outro: dict | None = None,
                    lufs: float = -14.0) -> tl_mod.Timeline:
     segs = []
@@ -104,11 +105,12 @@ def build_timeline(rows: list[dict], width: int, height: int, fps: int,
     data: dict = {
         "version": 2, "width": width, "height": height, "fps": fps,
         "segments": segs, "loudness": {"target": lufs, "true_peak": -1.5},
+        "caption_style": caption_style,
     }
     if captions_ass:
         data["captions"] = {"path": captions_ass}
     elif caption_events:
-        data["captions"] = {"source_events": caption_events}
+        data["captions"] = {"source_events": caption_events, "style": caption_style}
     if intro:
         data["intro"] = intro
     if outro:
@@ -134,6 +136,7 @@ def main() -> None:
     ap.add_argument("--punch-every", type=int, default=0)
     ap.add_argument("--captions", type=Path, default=None, help="existing .ass file")
     ap.add_argument("--captions-json", type=Path, default=None, help="transcript JSON with word timestamps")
+    ap.add_argument("--caption-style", default="clean_outline", help="caption preset name")
     ap.add_argument("--intro-title", default=None)
     ap.add_argument("--intro-subtitle", default="")
     ap.add_argument("--outro-title", default=None)
@@ -159,6 +162,7 @@ def main() -> None:
         rows, width, height, args.fps, transition=args.transition,
         transition_dur=args.transition_dur, jl=args.jl, punch_every=args.punch_every,
         mute_segments=bool(args.audio), captions_ass=args.captions, caption_events=events,
+        caption_style=args.caption_style,
         intro=({"title": args.intro_title, "subtitle": args.intro_subtitle} if args.intro_title else None),
         outro=({"title": args.outro_title, "subtitle": args.outro_subtitle} if args.outro_title else None),
         lufs=args.lufs,

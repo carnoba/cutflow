@@ -243,6 +243,7 @@ def _add_slates(tl: Timeline, workdir: Path) -> None:
 def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None = None,
            preset: str = "veryfast", crf: int = 20, batch_size: int = 24,
            color_preset: str = "neutral", lut: str | None = None,
+           caption_style: str | None = None,
            clean: bool = True) -> dict:
     if isinstance(tl_in, Timeline):
         tl = tl_in
@@ -273,11 +274,12 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
                 dims[i] = (tl.width, tl.height, 0)
 
     captions_path = tl.captions_path
+    style = caption_style or tl.caption_style or captions.DEFAULT_STYLE
     if not captions_path and tl.caption_source_events:
         tl.caption_events = captions.remap_source_events(tl, tl.caption_source_events)
     if not captions_path and tl.caption_events:
         captions_path = captions.write_ass(tl.caption_events, workdir / "captions.ass",
-                                           tl.width, tl.height, "pop" if tl.height > tl.width else "clean")
+                                           tl.width, tl.height, style)
 
     for ov in tl.overlays:
         if Path(ov["path"]).suffix.lower() in {".png", ".webp"}:
@@ -338,6 +340,7 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
         "punch_ins": sum(1 for s in tl.segments if s.punch > 1.0001),
         "jl_windows": audio_report["jl_windows"],
         "captions": str(captions_path) if captions_path else None,
+        "caption_style": style if captions_path else None,
         "face_reframed": face_count,
         "audio": {"lufs": loud["i_lufs"], "true_peak_dbfs": loud["peak_dbfs"],
                   "target": tl.loudness_target},

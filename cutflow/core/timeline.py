@@ -69,6 +69,7 @@ class Timeline:
     captions_path: Path | None = None
     caption_events: list[dict] = field(default_factory=list)
     caption_source_events: list[dict] = field(default_factory=list)
+    caption_style: str = "clean_outline"
     overlays: list[dict] = field(default_factory=list)
     sfx: list[dict] = field(default_factory=list)
     loudness_target: float = -14.0
@@ -98,7 +99,8 @@ class Timeline:
                           "dur_frames": int(round(s.dur * self.fps))} for s in self.segments],
             "music": self.music,
             "captions": (str(self.captions_path) if self.captions_path else
-                         ({"events": self.caption_events} if self.caption_events else None)),
+                         ({"events": self.caption_events, "style": self.caption_style}
+                          if self.caption_events else {"style": self.caption_style})),
             "overlays": self.overlays, "sfx": self.sfx,
             "loudness": {"target": self.loudness_target, "true_peak": self.true_peak},
         }
@@ -201,10 +203,12 @@ def from_dict(data: dict[str, Any], base_dir: str | Path | None = None) -> Timel
     captions_path = data.get("captions_path")
     caption_events = data.get("caption_events") or []
     caption_source_events = data.get("caption_source_events") or []
+    caption_style = str(data.get("caption_style") or "clean_outline")
     if isinstance(data.get("captions"), dict):
         captions_path = data["captions"].get("path", captions_path)
         caption_events = data["captions"].get("events", caption_events)
         caption_source_events = data["captions"].get("source_events", caption_source_events)
+        caption_style = str(data["captions"].get("style", caption_style))
     if captions_path:
         captions_path = _resolve(captions_path, base)
         if not captions_path.exists():
@@ -230,7 +234,7 @@ def from_dict(data: dict[str, Any], base_dir: str | Path | None = None) -> Timel
         segments=segs, width=width, height=height, fps=fps,
         music=data.get("music") or None,
         captions_path=captions_path, caption_events=list(caption_events),
-        caption_source_events=list(caption_source_events),
+        caption_source_events=list(caption_source_events), caption_style=caption_style,
         overlays=overlays, sfx=list(data.get("sfx") or []),
         loudness_target=_f((data.get("loudness") or {}).get("target", -14.0), "loudness.target", -30.0, -5.0),
         true_peak=_f((data.get("loudness") or {}).get("true_peak", -1.5), "loudness.true_peak", -9.0, 0.0),

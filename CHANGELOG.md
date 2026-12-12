@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.1.0 - 2026-12-12
+
+### Captions
+- **Default is boxless:** `clean_outline` uses libass `BorderStyle=1` with a crisp dark outline + soft shadow (no black rectangle behind text).
+- **8 selectable styles (`--caption-style`):** `clean_outline` (default), `minimal_shadow`, `tiktok_pop`, `hormozi_bold`, `karaoke_glow`, `cinematic_serif`, `soft_pill`, `boxed_classic`.
+- **Whisper name context:** `--whisper-prompt "FaZe Rug, Brawadis, Twitch"` passes `initial_prompt` to faster-whisper so proper nouns transcribe correctly.
+
+### Studio control
+- **Plain-language brief parser:** `cutflow.core.brief.parse_user_brief` / `cutflow.cli brief` maps English/Urdu requests (caption style, pacing, transitions, color grade, music/voice, blur timestamps) to deterministic settings, with a numbered option menu.
+
 ## v2.0.0 - 2026-12-12
 
 ### Re-architecture

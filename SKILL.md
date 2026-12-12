@@ -26,13 +26,18 @@ All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels
 - **If MCP tools are available, use MCP tools; otherwise run `cutflow` / `python -m cutflow.cli` commands.** QA retry max 2; if no vision, use JSON/text DOM summary.
 
 ## Unified interface
-- CLI: `python -m cutflow.cli <doctor|index|query|peek|plan|beats|curate|voice|subtitles|sfx|stems|jumpcut|vlog|longform|render|render-timeline|inspect|demo>`
+- CLI: `python -m cutflow.cli <doctor|index|query|peek|plan|brief|beats|curate|voice|subtitles|sfx|stems|jumpcut|vlog|longform|render|render-timeline|inspect|demo>`
 - MCP: `check_studio_environment`, `index_video_dom`, `query_video_dom`, `peek_frame`, `create_edit_plan`, `analyze_beat_grid`, `curate_and_dedupe_clips`, `generate_voiceover`, `generate_kinetic_subtitles`, `generate_procedural_sfx`, `separate_audio_stems`, `render_beat_synced_edit`, `render_timeline`, `render_longform`, `inspect_output_video`
+
+## Plain-language control
+- Parse a brief: `python -m cutflow.cli brief "clean text without black box, warm cinematic, tight cuts, keep voice untouched"`
+- Show options menu: `python -m cutflow.cli brief --menu`
 
 ## Workflow by genre
 - **Short/AMV/Action (5s+):** index (fine 100ms peaks) -> query impact_shot/highlight -> peek strip -> plan (lock cuts to beat grid) -> render (punch-ins/LUT/SFX).
 - **Vlog/Talking-head (long):** index (scdet/silence/energy/VAD) -> query dead_air/dialogue/highlight -> jumpcut/longform single-pass batches + `chapters.txt` -> inspect `--visual-qa`.
-- **Explainer/SaaS:** voiceover -> libass `.ass` -> render/lower-thirds -> inspect. **Shorts/Reels:** 9:16 face-box crop + pop captions.
+- **Explainer/SaaS:** voiceover -> libass `.ass` -> render/lower-thirds -> inspect. **Shorts/Reels:** 9:16 face-box crop + captions (default `clean_outline`, no black box).
+- **Caption styles (pick by name):** `clean_outline` (default), `minimal_shadow`, `tiktok_pop`, `hormozi_bold`, `karaoke_glow`, `cinematic_serif`, `soft_pill`, `boxed_classic`. Use `--whisper-prompt "Name, Name"` to spell proper nouns correctly.
 
 ## Core guards
 - Bounded RAM/indexing (<~250MB target), hybrid pre-input fast seek. Picture is encoded once per batch and stream-copied; audio is assembled separately and muxed with `-c:v copy`.

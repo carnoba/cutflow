@@ -9,7 +9,7 @@ import argparse
 import re
 from pathlib import Path
 
-from cutflow.core.captions import segments_to_ass as _ass
+from cutflow.core.captions import DEFAULT_STYLE, STYLE_NAMES, segments_to_ass as _ass
 from cutflow.utils import dump_json, ensure_dir
 
 ASPECTS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080)}
@@ -26,12 +26,21 @@ def _require_faster_whisper():
         )
 
 
-def transcribe(media: Path, model: str = "small", language: str | None = None) -> dict:
+def transcribe(media: Path, model: str = "small", language: str | None = None,
+               initial_prompt: str | None = None) -> dict:
+    """Transcribe audio/video to word-timed segments.
+
+    `initial_prompt` gives Whisper context (names, jargon) so proper nouns are
+    spelled correctly. Example: "FaZe Rug, Brawadis, Twitch".
+    """
     _require_faster_whisper()
     from faster_whisper import WhisperModel
 
     model_obj = WhisperModel(model, device="cpu", compute_type="int8")
-    segments, info = model_obj.transcribe(str(media), language=language, word_timestamps=True)
+    kwargs: dict = {"language": language, "word_timestamps": True}
+    if initial_prompt:
+        kwargs["initial_prompt"] = initial_prompt
+    segments, info = model_obj.transcribe(str(media), **kwargs)
     out_segments = []
     for seg in segments:
         words = [{"word": w.word.strip(), "start": float(w.start), "end": float(w.end)}
@@ -40,13 +49,12 @@ def transcribe(media: Path, model: str = "small", language: str | None = None) -
                              "text": seg.text.strip(), "words": words})
     return {"language": info.language,
             "duration": float(getattr(info, "duration", 0.0) or 0.0),
-            "segments": out_segments}
+            "segments": out_segments, "initial_prompt": initial_prompt or ""}
 
 
-def segments_to_ass(segments: list[dict], aspect: str = "9:16", style: str = "hormozi") -> str:
+def segments_to_ass(segments: list[dict], aspect: str = "9:16", style: str = DEFAULT_STYLE) -> str:
     width, height = ASPECTS.get(aspect, ASPECTS["9:16"])
-    kind = "pop" if style in {"hormozi", "pop"} else "clean"
-    return _ass(segments, width, height, kind)
+    return _ass(segments, width, height, style)
 
 
 def srt_to_segments(srt_path: Path) -> list[dict]:
@@ -83,14 +91,18 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--json-out", type=Path, default=None)
     ap.add_argument("--aspect", default="9:16", choices=list(ASPECTS))
-    ap.add_argument("--style", default="pop", choices=["pop", "clean", "hormozi", "karaoke"])
+    ap.add_argument("--caption-style", "--style", dest="style", default=DEFAULT_STYLE,
+                    help=f"caption preset: {', '.join(STYLE_NAMES)} (aliases: pop,clean,hormozi,karaoke)")
     ap.add_argument("--model", default="small")
     ap.add_argument("--language", default=None)
+    ap.add_argument("--whisper-prompt", default=None,
+                    help="context prompt for proper nouns, e.g. 'FaZe Rug, Brawadis, Twitch'")
     ap.add_argument("--duration", type=float, default=20.0)
     args = ap.parse_args()
 
     if args.media:
-        result = transcribe(args.media, model=args.model, language=args.language)
+        result = transcribe(args.media, model=args.model, language=args.language,
+                            initial_prompt=args.whisper_prompt)
         segments = result["segments"]
         if args.json_out:
             dump_json(args.json_out, result)

@@ -66,9 +66,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--json-out", type=Path, default=None)
     p.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "1:1"])
-    p.add_argument("--style", default="pop", choices=["pop", "clean", "hormozi", "karaoke"])
+    p.add_argument("--caption-style", "--style", dest="style", default="clean_outline",
+                   help="clean_outline|minimal_shadow|tiktok_pop|hormozi_bold|karaoke_glow|cinematic_serif|soft_pill|boxed_classic")
     p.add_argument("--model", default="small")
     p.add_argument("--language", default=None)
+    p.add_argument("--whisper-prompt", default=None, help="name/topic context for Whisper, e.g. 'FaZe Rug, Brawadis, Twitch'")
     p.add_argument("--duration", type=float, default=20.0)
 
     p = sub.add_parser("render", help="Render a beat-synced edit through the v2 core")
@@ -143,6 +145,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--punch-every", type=int, default=0)
     p.add_argument("--captions", type=Path, default=None)
     p.add_argument("--captions-json", type=Path, default=None)
+    p.add_argument("--caption-style", default="clean_outline", help="caption preset name")
     p.add_argument("--intro-title", default=None)
     p.add_argument("--intro-subtitle", default="")
     p.add_argument("--outro-title", default=None)
@@ -157,6 +160,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--crf", type=int, default=20)
     p.add_argument("--batch-size", type=int, default=24)
     p.add_argument("--color-preset", default="neutral")
+    p.add_argument("--caption-style", default=None, help="caption preset (overrides timeline)")
     p.add_argument("--lut", default=None)
     p.add_argument("--no-clean", action="store_true")
 
@@ -190,6 +194,11 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("scan-sensitive", help="Scan video for sensitive speech/visual leaks")
     p.add_argument("video", type=Path)
     p.add_argument("--out", type=Path, default=None)
+
+    p = sub.add_parser("brief", help="Parse plain-language edit brief / show interactive option menu")
+    p.add_argument("text", nargs="*", help="brief in plain English/Urdu (omit to show menu)")
+    p.add_argument("--menu", action="store_true", help="print numbered option menu")
+    p.add_argument("--json", type=Path, default=None, help="write resolved brief JSON")
 
     p = sub.add_parser("demo", help="Generate synthetic demo assets")
     p.add_argument("--out", type=Path, default=Path("demo_assets"))
@@ -230,12 +239,14 @@ def main(argv: list[str] | None = None) -> None:
         _m()
     elif args.cmd == "subtitles":
         from cutflow.subtitles import main as _m
-        sys.argv = ["subtitles", "--out", str(args.out), "--aspect", args.aspect, "--style", args.style, "--model", args.model, "--duration", str(args.duration)]
+        sys.argv = ["subtitles", "--out", str(args.out), "--aspect", args.aspect, "--caption-style", args.style,
+                    "--model", args.model, "--duration", str(args.duration)]
         if args.media: sys.argv += ["--media", str(args.media)]
         if args.srt: sys.argv += ["--srt", str(args.srt)]
         if args.text_file: sys.argv += ["--text-file", str(args.text_file)]
         if args.json_out: sys.argv += ["--json-out", str(args.json_out)]
         if args.language: sys.argv += ["--language", args.language]
+        if args.whisper_prompt: sys.argv += ["--whisper-prompt", args.whisper_prompt]
         _m()
     elif args.cmd == "sfx":
         from cutflow.sfx_engine import main as _m
@@ -263,7 +274,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.argv = ["longform", "--segments-json", str(args.segments_json), "--out", str(args.out),
                     "--aspect", args.aspect, "--fps", str(args.fps), "--resolution", args.resolution,
                     "--batch-size", str(args.batch_size), "--jl", args.jl,
-                    "--punch-every", str(args.punch_every), "--lufs", str(args.lufs)]
+                    "--punch-every", str(args.punch_every), "--lufs", str(args.lufs),
+                    "--caption-style", args.caption_style]
         if args.audio: sys.argv += ["--audio", str(args.audio)]
         if args.music: sys.argv += ["--music", str(args.music)]
         if args.max_source_minutes: sys.argv += ["--max-source-minutes", str(args.max_source_minutes)]
@@ -279,7 +291,8 @@ def main(argv: list[str] | None = None) -> None:
         from cutflow.core.render import render as _render
         report = _render(args.timeline, args.out, workdir=args.workdir, preset=args.preset,
                          crf=args.crf, batch_size=args.batch_size,
-                         color_preset=args.color_preset, lut=args.lut, clean=not args.no_clean)
+                         color_preset=args.color_preset, lut=args.lut,
+                         caption_style=args.caption_style, clean=not args.no_clean)
         print(f"rendered {report['segments']} segments in {report['encode_passes']} encode pass(es) -> {report['out']}")
     elif args.cmd == "render":
         from cutflow.render_edit import main as _m
@@ -338,6 +351,16 @@ def main(argv: list[str] | None = None) -> None:
         sys.argv = ["privacy_blur", "scan", str(args.video)]
         if args.out: sys.argv += ["--out", str(args.out)]
         _m()
+    elif args.cmd == "brief":
+        from cutflow.core.brief import parse_user_brief, menu_text
+        if args.menu or not args.text:
+            print(menu_text())
+        if args.text:
+            b = parse_user_brief(" ".join(args.text))
+            if args.json:
+                from cutflow.utils import dump_json
+                dump_json(args.json, b)
+            print(__import__("json").dumps(b, indent=2, ensure_ascii=False))
     elif args.cmd == "demo":
         from cutflow.generate_demo_assets import main as _m
         sys.argv = ["generate_demo_assets", "--out", str(args.out), "--duration", str(args.duration)]
