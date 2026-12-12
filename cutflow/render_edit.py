@@ -18,6 +18,35 @@ from cutflow.color_grade import grade_filter
 from cutflow.vfx_engine import get_preset, FILTERS
 from cutflow.sfx_engine import build_sfx_timeline, _write_wav
 from cutflow.utils import dump_json, ensure_dir, ffmpeg, ffprobe, list_media, load_json, probe, run, video_stream, duration_s, rotation_deg
+def _has_subtitles_filter() -> bool:
+    try:
+        pr = subprocess.run([ffmpeg(), '-hide_banner', '-filters'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=15)
+        out = (pr.stdout or '') + (pr.stderr or '')
+        return 'subtitles' in out.split()
+    except Exception:
+        return False
+
+def _make_hook_title(text: str, out: Path, width: int, height: int) -> Path:
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        img = Image.new('RGBA', (width, height), (0,0,0,0))
+        draw = ImageDraw.Draw(img)
+        try:
+            font = ImageFont.truetype('arial.ttf', 72)
+        except Exception:
+            font = ImageFont.load_default()
+        text = str(text).replace('{','(').replace('}',')')[:80]
+        bbox = draw.textbbox((0,0), text, font=font)
+        tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
+        x=(width-tw)//2; y=int(height*0.18)
+        draw.rectangle([x-24,y-20,x+tw+24,y+th+20], fill=(0,0,0,170))
+        draw.text((x,y), text, font=font, fill=(255,230,80,255))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        img.save(out)
+        return out
+    except Exception:
+        return out
+
 
 
 ASPECTS = {
