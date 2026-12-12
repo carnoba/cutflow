@@ -133,3 +133,40 @@ if __name__ == "__main__":
 
 
 
+def render_caption_png(text: str, out: Path, width: int = 1080, height: int = 1920, style: str = "hormozi") -> Path:
+    """Render a caption/title card as transparent PNG (works without libass)."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except Exception as e:
+        raise SystemExit("Pillow is required for caption PNGs: pip install pillow") from e
+    img = Image.new("RGBA", (width, height), (0,0,0,0))
+    draw = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.truetype("arial.ttf", 64 if style=="hormozi" else 48)
+        font_small = ImageFont.truetype("arial.ttf", 40)
+    except Exception:
+        font = ImageFont.load_default(); font_small = font
+    text = str(text).replace("{","(").replace("}",")")
+    # simple wrapped text
+    words = text.split()
+    lines, line = [], ""
+    for w in words:
+        t = (line + " " + w).strip()
+        bbox = draw.textbbox((0,0), t, font=font)
+        if bbox[2]-bbox[0] > width*0.84 and line:
+            lines.append(line); line = w
+        else:
+            line = t
+    if line: lines.append(line)
+    y = int(height*0.72)
+    for ln in lines[:4]:
+        bbox = draw.textbbox((0,0), ln, font=font)
+        tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
+        x = (width-tw)//2
+        pad = 16
+        draw.rectangle([x-pad, y-pad, x+tw+pad, y+th+pad], fill=(0,0,0,170))
+        draw.text((x,y), ln, font=font, fill=(255,255,255,255))
+        y += th + 28
+    out.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out)
+    return out

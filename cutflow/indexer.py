@@ -288,11 +288,34 @@ def query_dom(dom_path: str | Path, node_type: str | None = None, keyword: str |
         if len(out) >= limit: break
     return out
 
+def _frame_telemetry(image_path: Path) -> dict:
+    # numeric framing telemetry (no vision model required)
+    try:
+        from PIL import ImageStat, Image
+        import numpy as np
+        img = Image.open(image_path).convert("L")
+        arr = np.asarray(img, dtype=np.float32)
+        h, w = arr.shape
+        # subject proxy: brightest/moving-interest fallback = center-weighted brightness mass
+        ys, xs = np.indices(arr.shape)
+        weights = np.clip(arr - arr.mean(), 0, None) + 1.0
+        total = float(weights.sum())
+        cx = float((xs * weights).sum() / total) / max(1, w)
+        cy = float((ys * weights).sum() / total) / max(1, h)
+        # edge clip risk if mass near edges
+        edge_clip_risk = bool(cx < 0.12 or cx > 0.88 or cy < 0.10 or cy > 0.90)
+        # subject present ratio proxy: contrast/energy in center region
+        ch0, ch1 = int(h*0.2), int(h*0.8); cw0, cw1 = int(w*0.2), int(w*0.8)
+        center = arr[ch0:ch1, cw0:cw1]
+        subject_present_ratio = float(min(1.0, (center.std() / 64.0)))
+        return {"center_x_pct": round(cx*100,2), "center_y_pct": round(cy*100,2), "edge_clip_risk": edge_clip_risk, "subject_present_ratio": round(subject_present_ratio,3)}
+    except Exception:
+        return {"center_x_pct": 50.0, "center_y_pct": 50.0, "edge_clip_risk": False, "subject_present_ratio": None}
+
 def peek_frame(source: str | Path, ts: float, out_path: str | Path, mode: str = "single", peak_ts: float | None = None) -> dict:
     src = safe_media_path(source)
     out_path = Path(out_path); ensure_dir(out_path.parent)
     def grab(t: float, dest: Path):
-        # hybrid fast seek: keyframe before input, accurate after
         pre = max(0.0, t - 1.5)
         post = t - pre
         tmp = dest.with_suffix(".raw.jpg")
@@ -303,6 +326,7 @@ def peek_frame(source: str | Path, ts: float, out_path: str | Path, mode: str = 
             try: tmp.unlink()
             except Exception: pass
         return dest.exists()
+    telemetry = {}
     if mode == "strip":
         t0 = max(0.0, ts)
         t1 = peak_ts if peak_ts is not None else t0 + 0.5
@@ -313,14 +337,16 @@ def peek_frame(source: str | Path, ts: float, out_path: str | Path, mode: str = 
             if grab(t,p): frames.append(p)
         if frames:
             _composite_strip(frames, out_path)
-        # cleanup
+            telemetry = _frame_telemetry(out_path)
         for p in out_path.parent.glob(out_path.stem + ".*.jpg"):
             try: p.unlink()
             except Exception: pass
-        return {"out": str(out_path), "mode": "strip", "timestamps": [t0,t1,t2]}
+        return {"out": str(out_path), "mode": "strip", "timestamps": [t0,t1,t2], **telemetry}
     else:
         ok = grab(ts, out_path)
-        return {"out": str(out_path), "mode": "single", "timestamp": ts, "ok": ok}
+        if ok and out_path.exists():
+            telemetry = _frame_telemetry(out_path)
+        return {"out": str(out_path), "mode": "single", "timestamp": ts, "ok": ok, **telemetry}
 
 def main():
     ap = argparse.ArgumentParser(description="Video DOM indexer/query/peek")

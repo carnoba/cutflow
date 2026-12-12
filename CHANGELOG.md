@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.2.0 ? 2026-12-12
+
+### Fixed
+- **Zero-repeat accurate seeking:** longform/vlog chunk extraction now uses hybrid pre-input seek + exact post-input `trim` + `setpts/asetpts` reset; adjacent segments <0.35s merged to prevent stutter/repeated words.
+- **Batched long-form assembly:** segments rendered in batches (default 25/pass) with single concat + audio mux; `--resolution source` supported; chunks auto-cleaned.
+- **Vlog compression controls:** `jumpcut --target-minutes` budget selection, silence-valley boundary snapping (?0.4s), and retake dedupe hook (drops earlier repeated takes when transcript segments are provided).
+- **Framing telemetry:** `peek_frame`/DOM tooling returns numeric `center_x_pct`, `center_y_pct`, `edge_clip_risk`, `subject_present_ratio` for text-only agents.
+- **Motion graphics fallback:** added PIL caption PNG helper (`render_caption_png`) for libass-independent overlays/title cards.
+
+
 ## v1.1.0 ? 2026-12-12
 
 ### Highlights
