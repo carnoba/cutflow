@@ -139,6 +139,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--workdir", type=Path, default=None)
     p.add_argument("--aspect", default="16:9")
     p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--resolution", default="1920x1080")
+    p.add_argument("--outro-title", default=None)
+    p.add_argument("--outro-subtitle", default="")
 
     p = sub.add_parser("index", help="Index video into Video DOM (video_dom.json)")
     p.add_argument("source", type=Path)
@@ -240,8 +243,10 @@ def main(argv: list[str] | None = None) -> None:
         print(r)
     elif args.cmd == "longform":
         from cutflow.longform import main as _m
-        sys.argv = ["longform", "--segments-json", str(args.segments_json), "--audio", str(args.audio), "--out", str(args.out), "--aspect", args.aspect, "--fps", str(args.fps)]
+        sys.argv = ["longform", "--segments-json", str(args.segments_json), "--audio", str(args.audio), "--out", str(args.out), "--aspect", args.aspect, "--fps", str(args.fps), "--resolution", args.resolution]
         if args.workdir: sys.argv += ["--workdir", str(args.workdir)]
+        if args.outro_title:
+            sys.argv += ["--outro-title", args.outro_title, "--outro-subtitle", args.outro_subtitle or ""]
         _m()
     elif args.cmd == "render":
         from cutflow.render_edit import main as _m

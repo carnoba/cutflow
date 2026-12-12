@@ -46,6 +46,23 @@ def separate_stems(audio: Path, out_dir: Path, model: str = "htdemucs", device: 
     return {"audio": str(audio), "model": model, "device": device, "out_dir": str(base if base.exists() else out_dir), "stems": stems}
 
 
+def separate_windows(audio: Path, windows: list[tuple[float, float]], out_dir: Path, model: str = "htdemucs", device: str = "cpu", two_stems: str = "vocals") -> list[dict]:
+    """Windowed-only Demucs: separate only flagged timestamp intervals (NOT full file)."""
+    from cutflow.utils import ffmpeg, run
+    ensure_dir(out_dir)
+    results = []
+    for i, (start, end) in enumerate(windows):
+        pad = 0.5
+        s = max(0.0, float(start) - pad)
+        e = float(end) + pad
+        dur = max(0.1, e - s)
+        clip = out_dir / f"win_{i:03d}.wav"
+        run([ffmpeg(), "-y", "-v", "error", "-ss", f"{s:.3f}", "-t", f"{dur:.3f}", "-i", str(audio), "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", str(clip)])
+        res = separate_stems(clip, out_dir / f"win_{i:03d}", model=model, device=device, two_stems=two_stems)
+        results.append({"window": [start, end], "clip": str(clip), "stems": res.get("stems", {})})
+    return results
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Separate audio stems with Demucs (vocals/drums/bass/other).")
     ap.add_argument("audio", type=Path)

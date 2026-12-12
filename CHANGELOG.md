@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.1 ? 2026-12-12
+
+### Fixed / Performance
+- **Whisper CPU default:** on CPU, videos >15 min default to `base` model (override with `CUTFLOW_WHISPER_MODEL`) for much faster transcription.
+- **Windowed Demucs rule:** added `separate_windows()` to separate only flagged short timestamp windows (never full long source) for copyright-music vocal salvage.
+- **Whisper decode:** decode audio via ffmpeg to numpy to avoid PyAV metadata_errors incompatibility.
+
+
 ## v1.4.0 ? 2026-12-12
 
 ### Added
