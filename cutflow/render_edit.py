@@ -408,8 +408,7 @@ def render_edit(
     if hook_title_path and hook_title_path.exists():
         ov = hook_title_path.as_posix().replace("\\", "/").replace(":", "\\:")
         filter_parts.append(f"movie='{ov}'[ht];{post}[ht]overlay=0:0:enable='between(t,0,2.5)'[vht]")
-        post = "[vht]" 
-        post = "[vout]"
+        post = "[vht]"
     if post != "[vout]":
         filter_parts.append(f"{post}null[vout]")
 
