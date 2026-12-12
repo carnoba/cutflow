@@ -106,8 +106,8 @@ def _speech_nodes(src: Path, dur: float) -> tuple[list[dict], str]:
             energy = "hype" if wps >= 3.2 else ("conversational" if wps >= 1.8 else "quiet")
             nodes.append({"start": round(float(seg.start),3), "end": round(float(seg.end),3), "text": text, "words_per_sec": round(wps,2), "energy_level": energy})
         return nodes, model_name
-    except Exception:
-        return [], "error"
+    except Exception as e:
+        return [], f"error:{type(e).__name__}" 
 
 def _thumb_paths(src: Path, out_dir: Path, times: list[float], prefix: str) -> list[str]:
     out = []
