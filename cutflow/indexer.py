@@ -96,7 +96,17 @@ def _speech_nodes(src: Path, dur: float) -> tuple[list[dict], str]:
     model_name = os.environ.get("CUTFLOW_WHISPER_MODEL", "small")
     try:
         model = WhisperModel(model_name, device="cpu", compute_type="int8")
-        segments, _info = model.transcribe(str(src), vad_filter=True)
+        # decode via ffmpeg to avoid PyAV version incompat issues
+        import numpy as _np, subprocess as _sp, tempfile as _tf, os as _os
+        tmpwav = _tf.NamedTemporaryFile(suffix='.wav', delete=False)
+        tmpwav.close()
+        try:
+            _sp.run([ffmpeg(), '-y', '-v', 'error', '-i', str(src), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', tmpwav.name], capture_output=True, text=True)
+            audio = _np.fromfile(tmpwav.name, dtype=_np.int16)[44:].astype(_np.float32) / 32768.0
+        finally:
+            try: _os.unlink(tmpwav.name)
+            except Exception: pass
+        segments, _info = model.transcribe(audio, vad_filter=True)
         nodes = []
         for seg in segments:
             text = (seg.text or "").strip()

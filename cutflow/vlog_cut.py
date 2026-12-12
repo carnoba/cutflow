@@ -121,7 +121,16 @@ def _auto_transcribe(input_path: Path) -> list[dict] | None:
         return None
     try:
         model = WhisperModel("small", device="cpu", compute_type="int8")
-        segs, _info = model.transcribe(str(input_path), vad_filter=True)
+        import numpy as _np, subprocess as _sp, tempfile as _tf, os as _os
+        from cutflow.utils import ffmpeg as _ff
+        tmpwav = _tf.NamedTemporaryFile(suffix='.wav', delete=False); tmpwav.close()
+        try:
+            _sp.run([_ff(), '-y','-v','error','-i',str(input_path),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',tmpwav.name], capture_output=True, text=True)
+            audio = _np.fromfile(tmpwav.name, dtype=_np.int16)[44:].astype(_np.float32)/32768.0
+        finally:
+            try: _os.unlink(tmpwav.name)
+            except Exception: pass
+        segs, _info = model.transcribe(audio, vad_filter=True)
         out = []
         for seg in segs:
             txt = (seg.text or "").strip()
