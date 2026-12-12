@@ -30,7 +30,7 @@ def fullscreen_chain(i: int, seg: Segment, W: int, H: int, fps: int, ref: dict, 
 
 def split_top_card_chain(main_idx: int, card_idx: int, seg: Segment, W: int, H: int, fps: int,
                          ref: dict, rot_filter: str) -> list[str]:
-    """Dark canvas + bordered top card (42%) + framed speaker bottom (58%)."""
+    """Dark studio canvas + bordered top card (42%) + framed speaker bottom (58%)."""
     top_h = int(H * 0.42)
     bot_y = top_h
     bot_h = H - top_h
@@ -55,9 +55,9 @@ def split_top_card_chain(main_idx: int, card_idx: int, seg: Segment, W: int, H: 
         f"scale={card_w}:{card_h}:force_original_aspect_ratio=increase,"
         f"crop={card_w}:{card_h},setsar=1,format=rgba[card{main_idx}]"
     )
-    bg = (f"color=c=0x101216:s={W}x{H}:r={fps},format=rgba,"
-          f"drawbox=x={card_x-4}:y={card_y-4}:w={card_w+8}:h={card_h+8}:color=0x2A7FFF@0.85:t=fill,"
-          f"drawbox=x={card_x+6}:y={card_y+10}:w={card_w}:h={card_h}:color=0x000000@0.35:t=fill[bg{main_idx}]")
+    bg = (f"color=c=0x0E121B:s={W}x{H}:r={fps},format=rgba,"
+          f"drawbox=x={card_x+8}:y={card_y+12}:w={card_w}:h={card_h}:color=0x000000@0.40:t=fill,"
+          f"drawbox=x={card_x-3}:y={card_y-3}:w={card_w+6}:h={card_h+6}:color=0x334466@0.85:t=fill[bg{main_idx}]")
     return [
         bg, main, card,
         f"[bg{main_idx}][card{main_idx}]overlay=x={card_x}:y={card_y}:shortest=1[tmp{main_idx}]",
@@ -68,29 +68,29 @@ def split_top_card_chain(main_idx: int, card_idx: int, seg: Segment, W: int, H: 
 
 def pip_bottom_left_chain(main_idx: int, pip_idx: int, seg: Segment, W: int, H: int, fps: int,
                           ref: dict, rot_filter: str) -> list[str]:
-    """Full-screen main media with bordered speaker PiP at bottom-left."""
+    """Full-screen B-roll (pip_src) with bordered speaker (src) PiP at bottom-left."""
     pip_w = int(W * 0.30)
     pip_h = int(H * 0.24) if H > W else int(pip_w * 4 / 3)
     margin = max(20, int(W * 0.04))
     pip_x = margin
     pip_y = H - pip_h - margin - int(H * 0.08)
 
-    main = (f"[{main_idx}:v]setpts=PTS-STARTPTS,fps={fps},"
-            f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,format=rgba[main{main_idx}]")
-    pip = f"[{pip_idx}:v]setpts=PTS-STARTPTS,fps={fps}"
+    bg = (f"[{pip_idx}:v]setpts=PTS-STARTPTS,fps={fps},"
+          f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,format=rgba[bg{main_idx}]")
+    spk = f"[{main_idx}:v]setpts=PTS-STARTPTS,fps={fps}"
     cx = 0.5 if rot_filter else ref["x"]
     cy = 0.5 if rot_filter else ref["y"]
     if rot_filter:
-        pip += "," + rot_filter
-    pip += (
+        spk += "," + rot_filter
+    spk += (
         f",scale={pip_w}:{pip_h}:force_original_aspect_ratio=increase,"
         f"crop={pip_w}:{pip_h}:x='min(max({cx:.5f}*iw-{pip_w}/2,0),iw-{pip_w})'"
-        f":y='min(max({cy:.5f}*ih-{pip_h}/2,0),ih-{pip_h})',setsar=1,format=rgba[pip{main_idx}]"
+        f":y='min(max({cy:.5f}*ih-{pip_h}/2,0),ih-{pip_h})',setsar=1,format=rgba[spk{main_idx}]"
     )
     return [
-        main, pip,
+        bg, spk,
         f"color=c=0xFFD400@0.95:s={pip_w+8}x{pip_h+8}:r={fps},format=rgba[bd{main_idx}]",
-        f"[main{main_idx}][bd{main_idx}]overlay=x={pip_x-4}:y={pip_y-4}:shortest=1[tmp{main_idx}]",
-        f"[tmp{main_idx}][pip{main_idx}]overlay=x={pip_x}:y={pip_y}:shortest=1,"
+        f"[bg{main_idx}][bd{main_idx}]overlay=x={pip_x-4}:y={pip_y-4}:shortest=1[tmp{main_idx}]",
+        f"[tmp{main_idx}][spk{main_idx}]overlay=x={pip_x}:y={pip_y}:shortest=1,"
         f"tpad=stop_mode=clone:stop_duration=1,trim=duration={seg.dur:.6f},setpts=PTS-STARTPTS,format=yuv420p[v{main_idx}]",
     ]

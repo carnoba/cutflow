@@ -55,6 +55,11 @@ def _db(x: float) -> float:
 
 
 def build_speech(tl: Timeline) -> tuple[np.ndarray, int]:
+    """Continuous speech: always sourced from the speaker (seg.src).
+
+    Layout changes (split/PiP/B-roll) affect video only. This prevents B-roll
+    visual switches from muting the speaker's voice.
+    """
     total = int(round(tl.duration * SR))
     speech = np.zeros((total, 2), dtype=np.float32)
     jl = 0
@@ -120,8 +125,9 @@ def _sfx_bed(tl: Timeline, total: int) -> np.ndarray:
         fn = generators[kind]
         dur = cue.get("duration")
         chunk = (fn(duration=float(dur), sr=SR) if dur else fn(sr=SR)).astype(np.float32)
-        if cue.get("gain_db"):
-            chunk = chunk * _db(float(cue["gain_db"]))
+        gain = cue.get("gain_db")
+        if gain is not None:
+            chunk = chunk * _db(float(gain))
         start = int(round(float(cue.get("t", 0.0)) * SR))
         end = min(total, start + len(chunk))
         if end <= start:
@@ -140,6 +146,38 @@ def _write_wav(path: Path, audio: np.ndarray) -> Path:
         w.setframerate(SR)
         w.writeframes((pcm * 32767.0).astype(np.int16).tobytes())
     return path
+
+
+def speech_continuity_audit(master_wav: Path, windows: list[tuple[float, float]],
+                            max_gap: float = 1.2, floor_db: float = -45.0) -> dict:
+    """Gate 9: fail if captioned/speech windows contain a long silent hole."""
+    with wave.open(str(master_wav), "rb") as w:
+        sr = w.getframerate()
+        n = w.getnframes()
+        raw = w.readframes(n)
+        ch = max(1, w.getnchannels())
+    audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32).reshape(-1, ch) / 32768.0
+    mono = audio.mean(axis=1)
+    hop = max(1, int(sr * 0.05))
+    frames = len(mono) // hop
+    if frames == 0:
+        return {"ok": True, "max_silent_gap": 0.0}
+    rms = np.sqrt(np.mean(mono[: frames * hop].reshape(frames, hop) ** 2, axis=1) + 1e-12)
+    db = 20.0 * np.log10(rms + 1e-9)
+    worst = 0.0
+    for start_s, end_s in windows:
+        s = max(0, int(start_s / 0.05))
+        e = min(frames, int(end_s / 0.05))
+        if e <= s:
+            continue
+        gap = 0.0
+        for i in range(s, e):
+            if db[i] < floor_db:
+                gap += 0.05
+                worst = max(worst, gap)
+            else:
+                gap = 0.0
+    return {"ok": worst <= max_gap, "max_silent_gap": round(worst, 3), "max_gap": max_gap}
 
 
 def measure_loudness(path: Path, target: float = -14.0, tp: float = -1.5) -> dict:

@@ -138,8 +138,11 @@ def _render_batch(tl: Timeline, idxs: list[int], out_path: Path, workdir: Path,
     inputs = []
     def add_input(src: Path, ss: float | None = None, t: float | None = None, loop: bool = False) -> int:
         idx = sum(1 for x in inputs if x == "-i")
-        if loop:
+        is_img = Path(src).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+        if loop and is_img:
             inputs.extend(["-loop", "1"])
+        elif loop:
+            inputs.extend(["-stream_loop", "-1"])
         if ss is not None:
             inputs.extend(["-ss", f"{ss:.3f}"])
         if t is not None:
@@ -155,7 +158,7 @@ def _render_batch(tl: Timeline, idxs: list[int], out_path: Path, workdir: Path,
         src2 = seg.card_src if seg.layout == "split_top_card" else (seg.pip_src if seg.layout == "pip_bottom_left" else None)
         if src2:
             is_img = Path(src2).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
-            extra[g] = add_input(Path(src2), ss=None if is_img else 0.0, t=seg.dur + 0.75, loop=is_img)
+            extra[g] = add_input(Path(src2), ss=None if is_img else 0.0, t=seg.dur + 0.75, loop=True)
 
     for g in idxs:
         seg = tl.segments[g]
@@ -315,6 +318,29 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
 
     _add_slates(tl, workdir)
     refs = reframe.plan(tl)
+    # smart face-vs-broll pairing for layouts
+    for i, seg in enumerate(tl.segments):
+        if seg.layout == "split_top_card" and seg.card_src:
+            if seg.card_src.resolve() == seg.src.resolve():
+                # allow same file only when clearly different time windows; otherwise reject
+                if abs(seg.src_in) < 0.01:
+                    raise SystemExit("split_top_card requires a distinct B-roll/card source or different src_in window")
+        if seg.layout == "pip_bottom_left" and seg.pip_src:
+            if seg.pip_src.resolve() == seg.src.resolve():
+                if abs(seg.src_in) < 0.01:
+                    raise SystemExit("pip_bottom_left requires a distinct B-roll source or different src_in window")
+        secondary = seg.card_src if seg.layout == "split_top_card" else (seg.pip_src if seg.layout == "pip_bottom_left" else None)
+        if secondary and seg.layout in {"split_top_card", "pip_bottom_left"}:
+            # if speaker source has no face but secondary does, swap so speaker is face-verified
+            if not refs[i].get("found"):
+                sec_ref = reframe._detect(secondary, 0.5, tl.width, tl.height)
+                if sec_ref.get("found"):
+                    if seg.layout == "split_top_card":
+                        seg.card_src, seg.src = seg.src, seg.card_src
+                    else:
+                        seg.pip_src, seg.src = seg.src, seg.pip_src
+                    refs[i] = sec_ref
+
     dims: dict[int, tuple[int, int, int]] = {}
     for i, seg in enumerate(tl.segments):
         if seg.label in {"intro", "outro"}:
@@ -338,6 +364,19 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
     for ov in tl.overlays:
         if ov.get("kind") and not ov.get("path"):
             kind = str(ov["kind"])
+            # CTA must not overlap PiP layout
+            if kind == "cta_overlay":
+                for seg in tl.segments:
+                    if seg.layout == "pip_bottom_left" and not (float(ov.get("end",0)) <= seg.start or float(ov.get("start",0)) >= seg.start + seg.dur):
+                        raise SystemExit("cta_overlay overlaps pip_bottom_left; place CTA on fullscreen only")
+                # enforce safe Y above captions
+                try:
+                    y = float(ov.get("y", 0))
+                    max_y = tl.height * 0.72
+                    if y > max_y:
+                        ov["y"] = str(int(max_y))
+                except Exception:
+                    pass
             dur = max(0.2, float(ov.get("end", 2.0)) - float(ov.get("start", 0.0)))
             mov = workdir / f"card_{kind}_{len(list(workdir.glob('card_*.mov')))}.mov"
             kw = {k: v for k, v in ov.items() if k not in {"kind", "path", "start", "end", "x", "y", "slide", "sfx"}}
@@ -356,7 +395,7 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
             ov["path"] = mov
             if ov.get("sfx", True):
                 sfx_kind = "tick" if kind == "checklist_card" else ("whoosh" if kind == "cta_overlay" else "pop")
-                tl.sfx.append({"kind": sfx_kind, "t": float(ov.get("start", 0.0)), "gain_db": -12.0})
+                tl.sfx.append({"kind": sfx_kind, "t": float(ov.get("start", 0.0))})
         if not ov.get("path"):
             continue
         if Path(ov["path"]).suffix.lower() in {".png", ".webp"}:
@@ -409,6 +448,13 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
 
     loud = _measure_final(master)
     face_count = sum(1 for r in refs if r["found"])
+    # Gate 9: speech continuity (no long silence during captioned speech)
+    speech_windows = [(float(e["start"]), float(e["end"])) for e in (tl.caption_events or []) if "start" in e and "end" in e]
+    if not speech_windows:
+        speech_windows = [(s.audio_start, s.audio_start + s.audio_dur) for s in tl.segments]
+    cont = audio_core.speech_continuity_audit(Path(audio_report["master"]), speech_windows)
+    if not cont["ok"]:
+        raise SystemExit(f"speech continuity gate failed: max silent gap {cont['max_silent_gap']}s > {cont['max_gap']}s")
     report = {
         "out": str(master), "duration": round(got, 3), "expected": round(expected, 3),
         "width": tl.width, "height": tl.height, "fps": tl.fps,
@@ -420,7 +466,7 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
         "caption_style": style if captions_path else None,
         "face_reframed": face_count,
         "audio": {"lufs": loud["i_lufs"], "true_peak_dbfs": loud["peak_dbfs"],
-                  "target": tl.loudness_target},
+                  "target": tl.loudness_target, "speech_continuity": cont},
         "batches_detail": batch_reports, "workdir": str(workdir),
     }
     (workdir / "render_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

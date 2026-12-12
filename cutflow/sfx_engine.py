@@ -16,6 +16,9 @@ from cutflow.utils import ensure_dir
 
 SFX_TYPES = ["whoosh", "sub_drop", "riser", "glitch_zap", "ui_pop", "pop", "click", "tick", "ding"]
 
+# subtle studio SFX: no harsh >600Hz beeps
+_DBFS = 10.0 ** (-24.0 / 20.0)  # ~0.063
+
 
 def _norm(x: np.ndarray) -> np.ndarray:
     m = float(np.max(np.abs(x))) if x.size else 1.0
@@ -31,6 +34,25 @@ def _env(n: int, attack: int, release: int) -> np.ndarray:
     return e
 
 
+def _one_pole_lowpass(x: np.ndarray, cutoff_hz: float, sr: int) -> np.ndarray:
+    a = math.exp(-2.0 * math.pi * cutoff_hz / sr)
+    y = np.zeros_like(x)
+    prev = 0.0
+    for i in range(len(x)):
+        prev = (1 - a) * x[i] + a * prev
+        y[i] = prev
+    return y.astype(np.float32)
+
+
+def _bandpass_noise(n: int, sr: int, lo: float, hi: float, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    x = rng.standard_normal(n).astype(np.float32)
+    # crude band-pass: lowpass(hi) - lowpass(lo)
+    hi_lp = _one_pole_lowpass(x, hi, sr)
+    lo_lp = _one_pole_lowpass(x, lo, sr)
+    return (hi_lp - lo_lp).astype(np.float32)
+
+
 def _write_wav(path: Path, audio: np.ndarray, sr: int = 44100) -> Path:
     ensure_dir(path.parent)
     audio = np.clip(audio, -1.0, 1.0)
@@ -43,83 +65,81 @@ def _write_wav(path: Path, audio: np.ndarray, sr: int = 44100) -> Path:
     return path
 
 
-def whoosh(duration: float = 0.45, sr: int = 44100) -> np.ndarray:
+def whoosh(duration: float = 0.35, sr: int = 44100) -> np.ndarray:
     n = int(duration * sr)
     t = np.arange(n) / sr
-    noise = np.random.default_rng(7).standard_normal(n).astype(np.float32)
-    # simple sweep by modulating sine carrier + filtered noise mix
-    sweep = np.sin(2 * math.pi * (200 + 1800 * (t / duration) ** 2) * t)
-    sig = 0.7 * noise * np.sin(math.pi * t / duration) + 0.3 * sweep * np.sin(math.pi * t / duration)
-    return _norm(sig) * _env(n, int(0.02 * sr), int(0.08 * sr))
+    noise = _bandpass_noise(n, sr, 180.0, 1100.0, 7)
+    env = np.sin(math.pi * t / max(duration, 1e-3)).astype(np.float32) ** 1.4
+    sig = noise * env
+    return _norm(sig) * _DBFS * 1.4
 
 
 def sub_drop(duration: float = 0.7, sr: int = 44100) -> np.ndarray:
     n = int(duration * sr)
     t = np.arange(n) / sr
-    freq = 90 * (0.35 ** (t / duration)) + 35
+    freq = 70 * (0.45 ** (t / max(duration, 1e-3))) + 38
     phase = 2 * math.pi * np.cumsum(freq) / sr
-    sig = np.sin(phase) + 0.25 * np.sin(2 * phase)
-    sig = np.tanh(2.2 * sig)  # saturation
-    return _norm(sig.astype(np.float32)) * np.exp(-4.5 * t).astype(np.float32)
+    sig = np.sin(phase).astype(np.float32) * np.exp(-4.0 * t).astype(np.float32)
+    return _norm(sig) * _DBFS * 1.2
 
 
-def riser(duration: float = 1.2, sr: int = 44100) -> np.ndarray:
+def riser(duration: float = 1.0, sr: int = 44100) -> np.ndarray:
     n = int(duration * sr)
     t = np.arange(n) / sr
-    freq = 120 * (8 ** (t / duration))
-    phase = 2 * math.pi * np.cumsum(freq) / sr
-    noise = np.random.default_rng(9).standard_normal(n).astype(np.float32) * (t / duration) * 0.35
-    sig = (0.6 * np.sin(phase) + noise).astype(np.float32)
-    return _norm(sig) * _env(n, int(0.02 * sr), int(0.02 * sr)) * (t / duration).astype(np.float32)
+    noise = _bandpass_noise(n, sr, 220.0, 1800.0, 9)
+    env = ((t / max(duration, 1e-3)) ** 2).astype(np.float32)
+    sig = noise * env
+    return _norm(sig) * _DBFS * 1.1
 
 
-def glitch_zap(duration: float = 0.18, sr: int = 44100) -> np.ndarray:
+def glitch_zap(duration: float = 0.12, sr: int = 44100) -> np.ndarray:
+    # soft digital blip, not a harsh zap
     n = int(duration * sr)
     t = np.arange(n) / sr
-    rng = np.random.default_rng(11)
-    steps = rng.choice([120, 220, 440, 880, 1600], size=n)
-    sig = np.sign(np.sin(2 * math.pi * steps * t))
-    crush = (np.round(sig * 4) / 4).astype(np.float32)
-    noise = rng.standard_normal(n).astype(np.float32) * 0.2
-    return _norm(crush + noise) * np.exp(-18 * t).astype(np.float32)
+    sig = np.sin(2 * math.pi * 220 * t) * np.exp(-28 * t)
+    sig += 0.3 * np.sin(2 * math.pi * 440 * t) * np.exp(-35 * t)
+    return _norm(sig.astype(np.float32)) * _DBFS
 
 
-def ui_pop(duration: float = 0.08, sr: int = 44100) -> np.ndarray:
+def ui_pop(duration: float = 0.09, sr: int = 44100) -> np.ndarray:
+    return pop(duration=duration, sr=sr)
+
+
+def pop(duration: float = 0.10, sr: int = 44100) -> np.ndarray:
+    """Warm low-frequency damped bubble/wood pop."""
     n = int(duration * sr)
     t = np.arange(n) / sr
-    sig = np.sin(2 * math.pi * 900 * t) * np.exp(-55 * t) + 0.3 * np.sin(2 * math.pi * 1800 * t) * np.exp(-90 * t)
-    return _norm(sig.astype(np.float32))
+    sig = np.sin(2 * math.pi * 140 * t) * np.exp(-42 * t)
+    sig += 0.35 * np.sin(2 * math.pi * 220 * t) * np.exp(-55 * t)
+    sig += 0.08 * _bandpass_noise(n, sr, 120, 500, 21) * np.exp(-50 * t)
+    return _norm(sig.astype(np.float32)) * _DBFS * 1.3
 
 
-def pop(duration: float = 0.09, sr: int = 44100) -> np.ndarray:
-    n = int(duration * sr)
-    t = np.arange(n) / sr
-    sig = np.sin(2 * math.pi * 700 * t) * np.exp(-45 * t) + 0.2 * np.sin(2 * math.pi * 1400 * t) * np.exp(-70 * t)
-    return _norm(sig.astype(np.float32))
-
-
-def click(duration: float = 0.035, sr: int = 44100) -> np.ndarray:
+def click(duration: float = 0.04, sr: int = 44100) -> np.ndarray:
+    """Soft mechanical tick/click."""
     n = max(1, int(duration * sr))
     t = np.arange(n) / sr
-    rng = np.random.default_rng(21)
-    noise = rng.standard_normal(n).astype(np.float32) * np.exp(-220 * t)
-    tone = np.sin(2 * math.pi * 2200 * t) * np.exp(-180 * t)
-    return _norm((0.6 * noise + 0.4 * tone).astype(np.float32))
+    sig = _bandpass_noise(n, sr, 180, 900, 31) * np.exp(-140 * t)
+    sig += 0.25 * np.sin(2 * math.pi * 180 * t) * np.exp(-120 * t)
+    return _norm(sig.astype(np.float32)) * _DBFS * 0.9
 
 
-def tick(duration: float = 0.045, sr: int = 44100) -> np.ndarray:
+def tick(duration: float = 0.05, sr: int = 44100) -> np.ndarray:
     n = max(1, int(duration * sr))
     t = np.arange(n) / sr
-    sig = np.sin(2 * math.pi * 1600 * t) * np.exp(-120 * t)
-    return _norm(sig.astype(np.float32))
+    sig = np.sin(2 * math.pi * 220 * t) * np.exp(-90 * t)
+    sig += 0.2 * _bandpass_noise(n, sr, 200, 800, 41) * np.exp(-110 * t)
+    return _norm(sig.astype(np.float32)) * _DBFS * 0.9
 
 
-def ding(duration: float = 0.22, sr: int = 44100) -> np.ndarray:
+def ding(duration: float = 0.18, sr: int = 44100) -> np.ndarray:
+    """Soft warm confirmation tone (no harsh high beep)."""
     n = max(1, int(duration * sr))
     t = np.arange(n) / sr
-    sig = (np.sin(2 * math.pi * 1320 * t) * np.exp(-10 * t)
-           + 0.35 * np.sin(2 * math.pi * 2640 * t) * np.exp(-16 * t))
-    return _norm(sig.astype(np.float32))
+    sig = np.sin(2 * math.pi * 330 * t) * np.exp(-12 * t)
+    sig += 0.35 * np.sin(2 * math.pi * 495 * t) * np.exp(-14 * t)
+    sig += 0.08 * np.sin(2 * math.pi * 660 * t) * np.exp(-18 * t)
+    return _norm(sig.astype(np.float32)) * _DBFS * 1.2
 
 
 GENERATORS = {
@@ -148,9 +168,9 @@ def build_sfx_timeline(cues: list[dict], total_dur: float, sr: int = 44100) -> n
     n = max(1, int(total_dur * sr))
     mix = np.zeros(n, dtype=np.float32)
     for cue in cues:
-        kind = cue.get("type")
+        kind = cue.get("type") or cue.get("kind")
         t = float(cue.get("t", 0.0))
-        vol = float(cue.get("volume", 0.7))
+        vol = float(cue.get("volume", 1.0))
         dur = cue.get("duration")
         if kind not in GENERATORS:
             continue

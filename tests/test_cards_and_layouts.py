@@ -20,7 +20,7 @@ def test_layout_chains_emit_expected_filters():
 
     split = layouts.split_top_card_chain(0, 1, _seg(layout="split_top_card"), 1080, 1920, 30, ref, "")
     joined = ";".join(split)
-    assert "overlay=x=0:y=" in joined and "[v0]" in joined and "color=c=0x101216" in joined
+    assert "overlay=x=0:y=" in joined and "[v0]" in joined and "color=c=0x0E121B" in joined
 
     pip = layouts.pip_bottom_left_chain(0, 1, _seg(layout="pip_bottom_left"), 1080, 1920, 30, ref, "")
     joined = ";".join(pip)

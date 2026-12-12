@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.3.0 - 2026-12-12
+
+### Fixes
+- **Continuous speech lock:** speech audio is always sourced from the speaker segment (`src`), so B-roll/PiP/split visual switches never mute voice. Added Gate 9 speech-continuity audit (fails on >1.2s silent gap during captioned speech windows).
+- **Soft Foley SFX:** replaced harsh sine beeps with low-frequency damped pops (95-220Hz), soft ticks/clicks, and band-pass filtered noise whooshes (180-1100Hz) at subtle levels.
+- **Distinct layout sources:** split/PiP layouts require a distinct secondary B-roll/card source; render swaps speaker/src when a face-verified source is detected in the secondary slot.
+- **Animated glass cards:** checklist/progress/counter/pill/CTA cards use slide+scale+alpha entry/exit animation with frosted dark-glass styling (qtrle/argb). CTA is blocked from overlapping `pip_bottom_left` and clamped to safe Y.
+
 ## v2.2.0 - 2026-12-12
 
 ### Layouts
