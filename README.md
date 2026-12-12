@@ -17,8 +17,6 @@ Vlogs. Explainers. Shorts. Montages. AMVs. â€” locally, for free.
 
 An **all-in-one autonomous video editing studio** for AI agents. Direct, cut, beat-sync, separate stems, synthesize SFX, grade with 3D LUTs, and render kinetic multilingual captions â€” with FFmpeg + Python. No CapCut. No Premiere. No paid APIs.
 
-> **Whatâ€™s an AMV?** An *Anime Music Video* (AMV) is a fan-edited music-synced video. This repo fully supports AMVs **and** every other genre: vlogs, talking-heads, explainers, SaaS demos, Shorts/Reels/TikTok, gaming/action montages.
-
 ## Universal Video-to-DOM (why agents read DOM, not raw MP4)
 Raw video is a binary playback format. cutflow indexes it into `video_dom.json` (bounded RAM) so agents query structure, not pixels.
 
