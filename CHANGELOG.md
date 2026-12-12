@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.5.0 - 2026-12-12
+
+### Explainer engine (speaking avatar + interactive stage)
+- **Audio-driven lip-sync:** `cutflow/explainer/mascot.py` now animates the mouth over 5 vector shapes (`closed_smile`, `small_o`, `mid_open`, `wide_ah`, `excited_grin`) from per-frame voice RMS + word-boundary pulses (`lip_levels`), with head bob/tilt, natural blinks every ~2.8s, presenter arm poses (point/cool/panic/happy), 1.22x scale and a soft spotlight.
+- **High-energy voiceover:** `en-US-AndrewMultilingualNeural` at `+9%` rate / `+6Hz` pitch (fallback `en-US-GuyNeural`), new 6-beat excited script.
+- **Timed sub-captions:** scenes support `captions: [{at, lines}]` so beat 6 switches from "Free on / every OS" to "Follow / for more" exactly when the word is spoken.
+- **Interactive stage:** live keycap lighting synced to typing speed (cyan/magenta), eased 100% -> 105% camera push-ins with a micro-shake on `5x SPEED`, and a live scrolling mini-terminal inside the WebAssembly browser card.
+- CLI: `cutflow explainer --config reel.json --out reel.mp4`.
+
 ## v2.3.1 - 2026-12-12
 
 ### Fixes

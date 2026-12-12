@@ -58,6 +58,7 @@ def fonts(cfg: dict) -> dict:
         "mono": _font([mono, r"C:\Windows\Fonts\consola.ttf"], 24),
         "mono_b": _font([mono_b, mono], 24),
         "mono_s": _font([mono], 20),
+        "mono_xs": _font([mono], 15),
         "title": _font([mono_b, mono], 22),
         "pill": _font([mont, r"C:\Windows\Fonts\arialbd.ttf"], 44),
         "card": _font([mont, r"C:\Windows\Fonts\arialbd.ttf"], 60),
@@ -96,6 +97,32 @@ def _terminal_rect(cfg: dict) -> tuple[int, int, int, int]:
             int(t.get("w", 920)), int(t.get("h", 760)))
 
 
+KB_ROWS = ("1234567890-=", "qwertyuiop[]", "asdfghjkl;'", "zxcvbnm,./")
+
+
+def keyboard_keys(w: int, h: int) -> list[dict]:
+    """Deterministic 2.5D key layout: char -> rounded rect (used for draw + glow)."""
+    cx = w // 2
+    top_y, bot_y = 930, 1200
+    top_w, bot_w = 950, 1015
+    keys: list[dict] = []
+    for row, chars in enumerate(KB_ROWS):
+        fr = row / 3
+        ty = top_y + 24 + row * 58
+        row_w = top_w - 34 + (bot_w - top_w + 24) * fr
+        gap = 7
+        kh = 38 + row * 3
+        units = len(chars) + (2.4 if row == 3 else 0)
+        unit = (row_w - gap * (units + 1)) / units
+        x = cx - row_w / 2 + gap
+        for ch in chars:
+            keys.append({"char": ch, "rect": (x, ty, x + unit, ty + kh)})
+            x += unit + gap
+        if row == 3:
+            keys.append({"char": " ", "rect": (x, ty, x + unit * 2.4, ty + kh)})
+    return keys
+
+
 def _draw_keyboard(d: ImageDraw.ImageDraw, w: int, h: int) -> None:
     cx = w // 2
     top_y, bot_y = 930, 1200
@@ -109,27 +136,62 @@ def _draw_keyboard(d: ImageDraw.ImageDraw, w: int, h: int) -> None:
         off = (i - 0.5) * 300
         d.rounded_rectangle([cx + off - 220, bot_y - 8, cx + off + 220, bot_y + 2],
                             radius=6, fill=col + (a,))
-    for row in range(4):
-        f = row / 3
-        ty = top_y + 24 + row * 58
-        row_w = top_w - 34 + (bot_w - top_w + 24) * f
-        n = 15 - row
-        gap = 7
-        kw = (row_w - gap * (n + 1)) / n
-        kh = 38 + row * 3
-        for i in range(n):
-            kx = cx - row_w / 2 + gap + i * (kw + gap)
-            d.rounded_rectangle([kx, ty, kx + kw, ty + kh], radius=6,
-                                fill=(45, 51, 78), outline=(58, 64, 96), width=1)
-            d.rounded_rectangle([kx + 2, ty + 2, kx + kw - 2, ty + 10], radius=4,
-                                fill=(62, 70, 106))
-            if row == 1 and i == 3:
-                d.rounded_rectangle([kx, ty, kx + kw, ty + kh], radius=6, fill=(120, 42, 78))
-            if row == 3 and i == 7:
-                d.rounded_rectangle([kx, ty, kx + kw, ty + kh], radius=6, fill=(38, 44, 70))
+    for k in keyboard_keys(w, h):
+        x0, y0, x1, y1 = [int(v) for v in k["rect"]]
+        d.rounded_rectangle([x0, y0, x1, y1], radius=6, fill=(45, 51, 78),
+                            outline=(58, 64, 96), width=1)
+        d.rounded_rectangle([x0 + 2, y0 + 2, x1 - 2, y0 + 10], radius=4, fill=(62, 70, 106))
+        if k["char"] in "fj":
+            d.rounded_rectangle([x0, y0, x1, y1], radius=6, fill=(120, 42, 78))
+        if k["char"] == " ":
+            d.rounded_rectangle([x0, y0, x1, y1], radius=6, fill=(38, 44, 70))
     # front lip
     d.rounded_rectangle([cx - bot_w / 2, bot_y - 18, cx + bot_w / 2, bot_y + 4],
                         radius=10, fill=(30, 35, 55))
+
+
+def typed_glow(cfg: dict, t: float) -> dict[str, float]:
+    """Characters currently being typed -> glow intensity (1 = just typed)."""
+    lit: dict[str, float] = {}
+    for ev in _events(cfg):
+        if ev.get("kind") != "cmd":
+            continue
+        elapsed = t - float(ev["t"])
+        if elapsed < 0:
+            continue
+        text = str(ev.get("text", ""))
+        cps = float(ev.get("cps", 14))
+        n = min(len(text), int(elapsed * cps))
+        if n <= 0:
+            continue
+        frac = elapsed * cps - n
+        inten = max(0.0, 1.0 - frac)
+        if inten <= 0:
+            continue
+        ch = text[n - 1].lower()
+        lit[ch] = max(lit.get(ch, 0.0), inten)
+        if n >= 2:
+            ch2 = text[n - 2].lower()
+            lit[ch2] = max(lit.get(ch2, 0.0), 0.45 * inten)
+    return lit
+
+
+def draw_key_glow(frame: Image.Image, cfg: dict, t: float) -> None:
+    lit = typed_glow(cfg, t)
+    if not lit:
+        return
+    d = ImageDraw.Draw(frame, "RGBA")
+    for k in keyboard_keys(*frame.size):
+        ch = k["char"].lower()
+        if ch not in lit:
+            continue
+        inten = lit[ch]
+        col = PINK if ch in "aeiou" else (86, 212, 221)
+        x0, y0, x1, y1 = [int(v) for v in k["rect"]]
+        d.rounded_rectangle([x0 - 2, y0 - 2, x1 + 2, y1 + 2], radius=7,
+                            fill=col + (int(50 + 110 * inten),))
+        d.rounded_rectangle([x0, y0, x1, y1], radius=6,
+                            outline=col + (int(120 + 130 * inten),), width=2)
 
 
 def _draw_terminal_shell(d: ImageDraw.ImageDraw, rect: tuple[int, int, int, int], f: dict) -> None:
@@ -288,9 +350,9 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                        fill=(255, 46, 126, 120 - i * 30), width=4)
         elif k == "browser":
             p = _spring(min(1.0, ov["local"] / 0.55))
-            cw, ch = 700, 300
+            cw, ch = 700, 330
             cx = w // 2
-            cy = y + th - 230 + int((1 - p) * 90)
+            cy = y + th - 330 + int((1 - p) * 90)
             alpha = _ease(min(1.0, ov["local"] / 0.3))
             tile = Image.new("RGBA", (cw + 40, ch + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
@@ -303,14 +365,27 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 td.ellipse([36 + i * 22, 32, 46 + i * 22, 42], fill=col)
             url = ov.get("url", "svenstaro.github.io/genact")
             td.text((110, 30), url, font=f["mono_s"], fill=(190, 198, 220))
-            td.text((70, 110), "genact", font=f["card"], fill=(255, 255, 255))
+            # live mini-terminal inside the preview card
+            td.rounded_rectangle([40, 84, cw - 16, 226], radius=10,
+                                 fill=(14, 18, 27, 255), outline=(48, 54, 80))
+            logs = ov.get("lines") or []
+            idx = int(max(0.0, ov["local"] - 0.15) * 2.6)
+            visible = [str(x) for x in logs[idx: idx + 5]]
+            for j, line in enumerate(visible):
+                col = (126, 231, 135) if line.startswith("[ok") else (
+                    (86, 212, 221) if line.startswith(("[web", "[wasm")) else (190, 198, 220))
+                td.text((56, 96 + j * 25), line[:56], font=f["mono_xs"], fill=col)
+            if int(ov["local"] * 3) % 2 == 0:
+                cy2 = 96 + len(visible) * 25
+                td.rectangle([56, cy2, 64, cy2 + 13], fill=(255, 123, 213))
             pill = ov.get("label", "WebAssembly")
             pw = td.textlength(pill, font=f["card_s"]) + 42
-            td.rounded_rectangle([70, 196, 70 + pw, 240], radius=22, fill=(86, 212, 221, 50),
+            td.rounded_rectangle([40, 248, 40 + pw, 292], radius=22, fill=(86, 212, 221, 50),
                                  outline=(86, 212, 221))
-            td.text((91, 204), pill, font=f["card_s"], fill=(86, 212, 221))
-            td.ellipse([cw - 84, 190, cw - 20, 254], fill=(46, 190, 110))
-            td.line([cw - 68, 222, cw - 56, 236, cw - 34, 208], fill=(255, 255, 255), width=6,
+            td.text((61, 256), pill, font=f["card_s"], fill=(86, 212, 221))
+            td.text((60 + pw, 260), "zero install", font=f["mono_s"], fill=DIM)
+            td.ellipse([cw - 84, 244, cw - 20, 308], fill=(46, 190, 110))
+            td.line([cw - 68, 276, cw - 56, 290, cw - 34, 262], fill=(255, 255, 255), width=6,
                     joint="curve")
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
@@ -331,6 +406,22 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
+def caption_at(scene: dict, rel: float) -> tuple[list, float]:
+    """Caption lines + appear time (absolute) for a scene-relative time.
+
+    Supports a single `caption` or timed sub-captions: `captions: [{at, lines}]`.
+    """
+    start = float(scene.get("start", 0))
+    entries = scene.get("captions")
+    if entries:
+        cur = entries[0]
+        for e in entries:
+            if rel >= float(e.get("at", 0)) - 1e-6:
+                cur = e
+        return cur.get("lines") or [], start + float(cur.get("at", 0))
+    return scene.get("caption") or [], start
+
+
 def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict | None) -> None:
     scenes = cfg.get("scenes", [])
     idx = 0
@@ -338,8 +429,7 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
         if t >= float(sc.get("start", 0)) - 1e-6:
             idx = i
     sc = scenes[idx]
-    start = float(sc.get("start", 0))
-    lines = sc.get("caption") or []
+    lines, appear = caption_at(sc, t - float(sc.get("start", 0)))
     if not lines:
         return
     w = frame.size[0]
@@ -347,7 +437,7 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
     base_y = int(sc.get("caption_y", 1470))
     for li, parts in enumerate(lines[:2]):
         delay = li * 0.09
-        p = _ease((t - start - delay) / 0.34)
+        p = _ease((t - appear - delay) / 0.34)
         if p <= 0:
             continue
         tile_h = 130
@@ -362,13 +452,13 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
             col = PINK if str(color) == "pink" else (255, 255, 255)
             pulse = 0.0
             if str(color) == "pink":
-                key = _norm(str(text))
+                keys = [_norm(x) for x in str(text).split() if _norm(x)]
                 for word, wt in words:
-                    if key and (key in _norm(word) or _norm(word) in key):
-                        d = abs(t - wt)
-                        if d < 0.45:
-                            pulse = max(pulse, 1.0 - d / 0.45)
-                        break
+                    nw = _norm(word)
+                    if any(k and (k in nw or nw in k) for k in keys):
+                        dd = abs(t - wt)
+                        if dd < 0.45:
+                            pulse = max(pulse, 1.0 - dd / 0.45)
             if pulse > 0:
                 for k in range(3):
                     td.text((xx + k, y - k), str(text), font=font,
@@ -447,21 +537,71 @@ def _place(track: np.ndarray, clip: np.ndarray, at: float, sr: int = SR) -> None
     track[s:e] += clip[: e - s]
 
 
-def build_audio(cfg: dict, workdir: Path) -> Path:
+def load_voice_meta(cfg: dict) -> list[dict]:
+    vdir = Path((cfg.get("voice") or {}).get("dir", ""))
+    p = vdir / "voice_meta.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+
+
+def build_voice_track(cfg: dict, sr: int = SR) -> np.ndarray:
+    dur = float(cfg.get("duration", 27.0))
+    starts = (cfg.get("voice") or {}).get("beat_starts", [])
+    track = np.zeros((int(dur * sr), 2), dtype=np.float32)
+    for i, beat in enumerate(load_voice_meta(cfg)):
+        if i >= len(starts):
+            break
+        _place(track, _decode(Path(beat["mp3"]), sr=sr), float(starts[i]), sr=sr)
+    return track
+
+
+def word_times(cfg: dict) -> list[float]:
+    starts = (cfg.get("voice") or {}).get("beat_starts", [])
+    out: list[float] = []
+    for i, b in enumerate(load_voice_meta(cfg)):
+        if i >= len(starts):
+            break
+        out += [float(starts[i]) + float(wd["start"]) for wd in b.get("words", [])]
+    return sorted(out)
+
+
+def lip_levels(voice_track: np.ndarray, words: list[float], fps: int, dur: float,
+               sr: int = SR) -> np.ndarray:
+    """Per-frame mouth openness (0..1) from voice RMS + word-boundary pulses."""
+    mono = voice_track.mean(axis=1) if voice_track.ndim > 1 else voice_track
+    hop = max(1, int(sr * 0.01))
+    n = len(mono) // hop
+    if n == 0:
+        return np.zeros(max(1, int(dur * fps)), dtype=np.float32)
+    rms = np.sqrt(np.mean(mono[: n * hop].reshape(n, hop) ** 2, axis=1) + 1e-12)
+    speech = rms[rms > 1e-4]
+    ref = float(np.percentile(speech, 90)) if speech.size else 1.0
+    norm = np.clip(rms / (ref + 1e-9), 0.0, 1.0)
+    pulse = np.zeros(n, dtype=np.float32)
+    for wt in words:
+        i0 = int(wt / 0.01)
+        for k in range(28):
+            idx = i0 + k
+            if 0 <= idx < n:
+                pulse[idx] = max(pulse[idx], 0.55 * math.exp(-k * 0.01 / 0.085))
+    val = np.clip(norm + 0.55 * pulse, 0.0, 1.0)
+    out = np.zeros(n, dtype=np.float32)
+    prev = 0.0
+    for i, v in enumerate(val):
+        prev += (float(v) - prev) * 0.38
+        out[i] = prev
+    tgrid = np.arange(max(1, int(dur * fps))) / fps
+    return np.interp(tgrid, np.arange(n) * 0.01, out).astype(np.float32)
+
+
+def build_audio(cfg: dict, workdir: Path, voice_track: np.ndarray | None = None) -> Path:
     dur = float(cfg.get("duration", 27.0))
     n = int(dur * SR)
     mix = np.zeros((n, 2), dtype=np.float32)
     voice_cfg = cfg.get("voice") or {}
-    vdir = Path(voice_cfg.get("dir", ""))
-    meta = vdir / "voice_meta.json"
-    starts = voice_cfg.get("beat_starts", [])
-    if meta.exists():
-        data = json.loads(meta.read_text(encoding="utf-8"))
-        for i, beat in enumerate(data):
-            if i >= len(starts):
-                break
-            clip = _decode(Path(beat["mp3"]))
-            _place(mix, clip, float(starts[i]))
+    vt = voice_track if voice_track is not None else build_voice_track(cfg)
+    if len(vt):
+        m = min(n, len(vt))
+        mix[:m] += vt[:m]
     mix += _bed(dur) * float(voice_cfg.get("bed_gain", 0.32))
 
     # foley: key clicks while typing + pops on UI events
@@ -523,6 +663,34 @@ def _loudnorm(src: Path, out: Path, target: float = -14.0, tp: float = -1.5) -> 
 
 
 # ---------------------------------------------------------------- render
+def camera_at(cfg: dict, t: float) -> tuple[float, int, int]:
+    """Eased 100% -> 105% push-in per scene, plus micro-shake on 5x SPEED."""
+    sc = _scene_at(cfg, t)
+    start = float(sc.get("start", 0))
+    zoom = 1.0 + 0.05 * _ease(min(1.0, max(0.0, t - start) / 2.2))
+    dx = dy = 0
+    shake_t = None
+    for ev in sc.get("events", []):
+        if ev.get("kind") == "speed_pill":
+            shake_t = start + float(ev.get("t", 0))
+    if shake_t is not None and t >= shake_t:
+        amp = 8.0 * math.exp(-(t - shake_t) * 3.5)
+        if amp > 0.2:
+            dx = int(math.sin(t * 90) * amp)
+            dy = int(math.cos(t * 77) * amp)
+    return zoom, dx, dy
+
+
+def apply_camera(frame: Image.Image, zoom: float, dx: int = 0, dy: int = 0) -> Image.Image:
+    if zoom <= 1.0001 and dx == 0 and dy == 0:
+        return frame
+    w, h = frame.size
+    cw, ch = int(round(w / zoom)), int(round(h / zoom))
+    x0 = max(0, min(w - cw, (w - cw) // 2 + dx))
+    y0 = max(0, min(h - ch, (h - ch) // 2 + dy))
+    return frame.crop((x0, y0, x0 + cw, y0 + ch)).resize((w, h), Image.BILINEAR)
+
+
 def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
     w, h = int(cfg.get("width", 1080)), int(cfg.get("height", 1920))
     fps = int(cfg.get("fps", 60))
@@ -538,6 +706,11 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
         data = json.loads(vmeta.read_text(encoding="utf-8"))
         voice = {"beats": [{"start": starts[i] if i < len(starts) else 0, **b}
                            for i, b in enumerate(data)]}
+    voice_track = build_voice_track(cfg)
+    mouths = lip_levels(voice_track, word_times(cfg), fps, dur)
+    mx = int(cfg.get("mascot_x", 900))
+    feet = int(cfg.get("mascot_feet", 1196))
+    mscale = float(cfg.get("mascot_scale", 1.22))
 
     video = workdir / "video.mp4"
     total = int(round(dur * fps))
@@ -551,13 +724,23 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
             frame = stage.copy()
             draw_terminal(frame, cfg, f, events, t)
             draw_overlays(frame, cfg, f, t)
+            draw_key_glow(frame, cfg, t)
             sc = _scene_at(cfg, t)
             state = "idle"
             for m in sc.get("mascot", []):
                 if t >= float(sc.get("start", 0)) + float(m.get("t", 0)):
                     state = str(m.get("state", "idle"))
-            mascot.draw_mascot(frame, int(cfg.get("mascot_x", 884)), int(cfg.get("mascot_feet", 1176)), t, state)
+            mouth = float(mouths[i]) if i < len(mouths) else 0.0
+            head_dy = -2.2 * math.sin(t * 7.5) * mouth
+            tilt = 1.6 * math.sin(t * 3.4) * mouth
+            if state == "cool":
+                tilt += 2.0 * math.sin(t * 4.0)
+            mascot.draw_spotlight(frame, mx, feet - int(150 * mscale))
+            mascot.draw_mascot(frame, mx, feet, t, state, mouth=mouth, scale=mscale,
+                               tilt=tilt, head_dy=head_dy)
             draw_captions(frame, cfg, f, t, voice)
+            zoom, cdx, cdy = camera_at(cfg, t)
+            frame = apply_camera(frame, zoom, cdx, cdy)
             proc.stdin.write(frame.tobytes())
     finally:
         if proc.stdin:
@@ -567,7 +750,7 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
         if rc != 0:
             raise SystemExit(f"ffmpeg encode failed: {err.decode('utf-8', 'replace')[-1200:]}")
 
-    master = build_audio(cfg, workdir)
+    master = build_audio(cfg, workdir, voice_track=voice_track)
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(video), "-i", str(master),
                     "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
