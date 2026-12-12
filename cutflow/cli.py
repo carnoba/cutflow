@@ -59,41 +59,36 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--bgm-volume", type=float, default=0.18)
     p.add_argument("--no-duck", action="store_true")
 
-    p = sub.add_parser("subtitles", help="Transcribe/SRT/text to styled ASS subtitles")
+    p = sub.add_parser("subtitles", help="Transcribe/SRT/text to libass ASS subtitles")
     p.add_argument("--media", type=Path, default=None)
     p.add_argument("--srt", type=Path, default=None)
     p.add_argument("--text-file", type=Path, default=None)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--json-out", type=Path, default=None)
     p.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "1:1"])
-    p.add_argument("--style", default="hormozi", choices=["hormozi", "karaoke", "clean"])
+    p.add_argument("--style", default="pop", choices=["pop", "clean", "hormozi", "karaoke"])
     p.add_argument("--model", default="small")
     p.add_argument("--language", default=None)
     p.add_argument("--duration", type=float, default=20.0)
 
-    p = sub.add_parser("render", help="Render beat-synced edit")
+    p = sub.add_parser("render", help="Render a beat-synced edit through the v2 core")
     p.add_argument("--clips", type=Path, required=True)
     p.add_argument("--audio", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--workdir", type=Path, default=None)
     p.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "1:1"])
-    p.add_argument("--fit", default="crop", choices=["crop", "pad"])
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--preset", default="phonk", choices=["phonk", "clean", "cinematic"])
-    p.add_argument("--stabilize", default="none", choices=["none", "deshake", "vidstab"])
     p.add_argument("--max-duration", type=float, default=None)
-    p.add_argument("--min-cut", type=float, default=0.25)
-    p.add_argument("--max-cut", type=float, default=1.2)
-    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--min-cut", type=float, default=None, help="override preset pacing")
+    p.add_argument("--max-cut", type=float, default=None, help="override preset pacing")
     p.add_argument("--color-preset", "--color", dest="color_preset", default="neutral")
     p.add_argument("--lut", default=None)
     p.add_argument("--subtitles", default=None)
     p.add_argument("--overlay", default=None)
     p.add_argument("--plan", default=None)
     p.add_argument("--auto-sfx", action="store_true")
-    p.add_argument("--vfx", default=None)
-    p.add_argument("--transition", default=None)
-    p.add_argument("--layout", default=None)
+    p.add_argument("--transition", default=None, help="real xfade name, e.g. fade")
 
     p = sub.add_parser("inspect", help="QA inspect rendered video")
     p.add_argument("video", type=Path)
@@ -132,17 +127,38 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--broll-every", type=float, default=8.0)
     p.add_argument("--broll-dur", type=float, default=3.0)
 
-    p = sub.add_parser("longform", help="Chunked long-form render (normalize+concat+mux) + chapters")
+    p = sub.add_parser("longform", help="Long-form renderer: timeline -> one encode -> chapters")
     p.add_argument("--segments-json", type=Path, required=True)
-    p.add_argument("--audio", type=Path, required=True)
+    p.add_argument("--audio", type=Path, default=None, help="pre-mixed master audio (mutes clip audio)")
+    p.add_argument("--music", type=Path, default=None, help="music bed, ducked under speech")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--workdir", type=Path, default=None)
-    p.add_argument("--aspect", default="16:9")
+    p.add_argument("--aspect", default="16:9", choices=["9:16", "16:9", "1:1"])
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--resolution", default="1920x1080")
+    p.add_argument("--batch-size", type=int, default=24)
     p.add_argument("--max-source-minutes", type=float, default=None)
+    p.add_argument("--transition", default=None, help="real xfade name at section changes")
+    p.add_argument("--jl", default="none", choices=["none", "auto"], help="J/L audio cuts")
+    p.add_argument("--punch-every", type=int, default=0)
+    p.add_argument("--captions", type=Path, default=None)
+    p.add_argument("--captions-json", type=Path, default=None)
+    p.add_argument("--intro-title", default=None)
+    p.add_argument("--intro-subtitle", default="")
     p.add_argument("--outro-title", default=None)
     p.add_argument("--outro-subtitle", default="")
+    p.add_argument("--lufs", type=float, default=-14.0)
+
+    p = sub.add_parser("render-timeline", help="Render a validated timeline v2 JSON")
+    p.add_argument("--timeline", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--workdir", type=Path, default=None)
+    p.add_argument("--preset", default="veryfast")
+    p.add_argument("--crf", type=int, default=20)
+    p.add_argument("--batch-size", type=int, default=24)
+    p.add_argument("--color-preset", default="neutral")
+    p.add_argument("--lut", default=None)
+    p.add_argument("--no-clean", action="store_true")
 
     p = sub.add_parser("index", help="Index video into Video DOM (video_dom.json)")
     p.add_argument("source", type=Path)
@@ -244,18 +260,34 @@ def main(argv: list[str] | None = None) -> None:
         print(r)
     elif args.cmd == "longform":
         from cutflow.longform import main as _m
-        sys.argv = ["longform", "--segments-json", str(args.segments_json), "--audio", str(args.audio), "--out", str(args.out), "--aspect", args.aspect, "--fps", str(args.fps), "--resolution", args.resolution]
+        sys.argv = ["longform", "--segments-json", str(args.segments_json), "--out", str(args.out),
+                    "--aspect", args.aspect, "--fps", str(args.fps), "--resolution", args.resolution,
+                    "--batch-size", str(args.batch_size), "--jl", args.jl,
+                    "--punch-every", str(args.punch_every), "--lufs", str(args.lufs)]
+        if args.audio: sys.argv += ["--audio", str(args.audio)]
+        if args.music: sys.argv += ["--music", str(args.music)]
         if args.max_source_minutes: sys.argv += ["--max-source-minutes", str(args.max_source_minutes)]
         if args.workdir: sys.argv += ["--workdir", str(args.workdir)]
+        if args.transition: sys.argv += ["--transition", args.transition]
+        if args.captions: sys.argv += ["--captions", str(args.captions)]
+        if args.captions_json: sys.argv += ["--captions-json", str(args.captions_json)]
+        if args.intro_title: sys.argv += ["--intro-title", args.intro_title, "--intro-subtitle", args.intro_subtitle or ""]
         if args.outro_title:
             sys.argv += ["--outro-title", args.outro_title, "--outro-subtitle", args.outro_subtitle or ""]
         _m()
+    elif args.cmd == "render-timeline":
+        from cutflow.core.render import render as _render
+        report = _render(args.timeline, args.out, workdir=args.workdir, preset=args.preset,
+                         crf=args.crf, batch_size=args.batch_size,
+                         color_preset=args.color_preset, lut=args.lut, clean=not args.no_clean)
+        print(f"rendered {report['segments']} segments in {report['encode_passes']} encode pass(es) -> {report['out']}")
     elif args.cmd == "render":
         from cutflow.render_edit import main as _m
         sys.argv = ["render_edit", "--clips", str(args.clips), "--audio", str(args.audio), "--out", str(args.out),
-                    "--aspect", args.aspect, "--fit", args.fit, "--fps", str(args.fps), "--preset", args.preset,
-                    "--stabilize", args.stabilize, "--min-cut", str(args.min_cut), "--max-cut", str(args.max_cut), "--seed", str(args.seed),
+                    "--aspect", args.aspect, "--fps", str(args.fps), "--preset", args.preset,
                     "--color-preset", args.color_preset]
+        if args.min_cut is not None: sys.argv += ["--min-cut", str(args.min_cut)]
+        if args.max_cut is not None: sys.argv += ["--max-cut", str(args.max_cut)]
         if args.workdir: sys.argv += ["--workdir", str(args.workdir)]
         if args.max_duration is not None: sys.argv += ["--max-duration", str(args.max_duration)]
         if args.lut: sys.argv += ["--lut", args.lut]
@@ -263,9 +295,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.overlay: sys.argv += ["--overlay", args.overlay]
         if args.plan: sys.argv += ["--plan", args.plan]
         if args.auto_sfx: sys.argv += ["--auto-sfx"]
-        if args.vfx: sys.argv += ["--vfx", args.vfx]
         if args.transition: sys.argv += ["--transition", args.transition]
-        if args.layout: sys.argv += ["--layout", args.layout]
         _m()
     elif args.cmd == "inspect":
         from cutflow.inspect_output import main as _m

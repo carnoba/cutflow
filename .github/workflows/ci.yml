@@ -35,18 +35,18 @@ jobs:
           python -m cutflow.cli sfx sub_drop --out demo_out/drop.wav
           python -m cutflow.cli curate demo_out/clips --out demo_out/curation.json --contact-sheet demo_out/sheet.png
           test -f demo_out/sheet.png
-      - name: Pipeline A (plan + auto-sfx + LUT + vfx)
+      - name: Pipeline A (plan + auto-sfx + real xfade)
         run: |
           python -m cutflow.cli beats demo_out/demo_beat.wav --out demo_out/beats.json
           python -m cutflow.cli plan --mode beat_sync --aspect 9:16 --beats-json demo_out/beats.json --curation-json demo_out/curation.json --out demo_out/plan.json
-          python -m cutflow.cli render --clips demo_out/clips --audio demo_out/demo_beat.wav --out demo_out/a.mp4 --aspect 9:16 --preset phonk --color-preset teal_orange --vfx halation_glow --plan demo_out/plan.json --auto-sfx --max-duration 4
+          python -m cutflow.cli render --clips demo_out/clips --audio demo_out/demo_beat.wav --out demo_out/a.mp4 --aspect 9:16 --preset phonk --color-preset teal_orange --plan demo_out/plan.json --auto-sfx --max-duration 4
           python -m cutflow.cli inspect demo_out/a.mp4 --expect-aspect 9:16 --strict
-      - name: Pipeline B (subs + overlay + ui_pop)
+      - name: Pipeline B (libass subs + true-alpha overlay + ui_pop)
         run: |
           printf "Demo line one. Kinetic subtitles and SFX.\n" > demo_out/script.txt
           python -m cutflow.cli sfx ui_pop --out demo_out/ui.wav
-          python -m cutflow.cli subtitles --text-file demo_out/script.txt --out demo_out/subs.ass --style hormozi --aspect 9:16 --duration 4
-          python -m cutflow.motion_graphics lower-third --text "CI Demo" --subtext "overlay" --out demo_out/lt.png --width 1080 --height 1920
+          python -m cutflow.cli subtitles --text-file demo_out/script.txt --out demo_out/subs.ass --style pop --aspect 9:16 --duration 4
+          python -c "from pathlib import Path; from cutflow.core.graphics import make_lower_third; make_lower_third('CI Demo', 'overlay', Path('demo_out/lt.png'), 1080, 1920)"
           python -m cutflow.cli render --clips demo_out/clips --audio demo_out/demo_beat.wav --out demo_out/b.mp4 --aspect 9:16 --preset clean --color-preset saas_crisp --subtitles demo_out/subs.ass --overlay demo_out/lt.png --max-duration 4
           python -m cutflow.cli inspect demo_out/b.mp4 --expect-aspect 9:16 --strict
 

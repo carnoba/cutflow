@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +29,7 @@ mcp = FastMCP("cutflow")
 
 @mcp.tool()
 def check_studio_environment() -> dict[str, Any]:
-    """Verify ffmpeg/ffprobe and optional deps (edge-tts, faster-whisper, playwright, pillow). Returns install hints."""
+    """Verify ffmpeg/ffprobe, real filters, working encoders and optional deps. Returns install hints."""
     return _doctor()
 
 
@@ -145,16 +146,67 @@ def parse_edit_brief(brief: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def render_beat_synced_edit(clips_path: str, audio_path: str, out_mp4: str, aspect: str = "9:16", preset: str = "phonk", fps: int = 30, stabilize: str = "none", fit: str = "crop", max_duration: float = 0.0, color_preset: str = "neutral", subtitles: str = "", overlay: str = "", plan_path: str = "", auto_sfx: bool = False, vfx: str = "", transition: str = "", layout: str = "") -> dict[str, Any]:
-    """Render edit with FFmpeg (beat FX, color, subs, overlay, plan, auto-sfx, vfx, transition, layout)."""
+def render_beat_synced_edit(clips_path: str, audio_path: str, out_mp4: str, aspect: str = "9:16", preset: str = "phonk", fps: int = 30, max_duration: float = 0.0, color_preset: str = "neutral", subtitles: str = "", overlay: str = "", plan_path: str = "", auto_sfx: bool = False, transition: str = "") -> dict[str, Any]:
+    """Render a beat-synced edit: real xfade, punch-ins, libass captions, true-alpha overlay, -14 LUFS."""
     return _render(
         clips=list_media(Path(clips_path)), audio=Path(audio_path), out=Path(out_mp4),
-        workdir=Path(out_mp4).with_suffix(".work"), aspect=aspect, fit=fit, fps=fps,
-        preset=preset, stabilize=stabilize, max_duration=(max_duration or None),
+        workdir=Path(out_mp4).with_suffix(".work"), aspect=aspect, fps=fps,
+        preset=preset, max_duration=(max_duration or None),
         color_preset=color_preset, subtitles=(subtitles or None), overlay=(overlay or None),
         plan_path=(plan_path or None), auto_sfx=auto_sfx,
-        vfx=(vfx or None), transition=(transition or None), layout=(layout or None),
+        transition=(transition or None),
     )
+
+
+@mcp.tool()
+def render_timeline(timeline_json: str, out_mp4: str, preset: str = "veryfast", crf: int = 20, batch_size: int = 24, color_preset: str = "neutral") -> dict[str, Any]:
+    """Render a validated timeline v2 JSON with exactly one video encode pass."""
+    from cutflow.core.render import render as _render_tl
+    return _render_tl(timeline_json, Path(out_mp4), preset=preset, crf=crf,
+                      batch_size=batch_size, color_preset=color_preset)
+
+
+@mcp.tool()
+def render_longform(segments_json: str, out_mp4: str, audio_path: str = "", music_path: str = "", aspect: str = "16:9", resolution: str = "1920x1080", fps: int = 30, jl: str = "none", captions_ass: str = "", captions_json: str = "", intro_title: str = "", outro_title: str = "") -> dict[str, Any]:
+    """Render a 5-12 minute talking-head timeline: single pass, J/L cuts, ducked music, loudnorm, chapters."""
+    import json as _json
+    from cutflow.core.render import render as _render_tl
+    from cutflow.longform import _dims, _rows, build_timeline
+    data = _json.loads(Path(segments_json).read_text(encoding="utf-8"))
+    rows, plan = _rows(data)
+    if not rows:
+        raise ValueError("no segments")
+    width, height = _dims(aspect, resolution, Path(rows[0]["src"]))
+    events = None
+    if captions_json:
+        raw = _json.loads(Path(captions_json).read_text(encoding="utf-8"))
+        events = raw.get("segments", []) if isinstance(raw, dict) else raw
+    tl = build_timeline(rows, width, height, fps, jl=jl, mute_segments=bool(audio_path),
+                        captions_ass=(Path(captions_ass) if captions_ass else None),
+                        caption_events=events,
+                        intro=({"title": intro_title} if intro_title else None),
+                        outro=({"title": outro_title} if outro_title else None))
+    if audio_path:
+        tl.music = {"path": Path(audio_path).resolve(), "gain_db": 0.0, "duck_db": 0.0}
+    elif music_path:
+        tl.music = {"path": Path(music_path).resolve(), "gain_db": -18.0, "duck_db": -12.0}
+    return _render_tl(tl, Path(out_mp4))
+
+
+@mcp.tool()
+def jumpcut_video(input_path: str, out_mp4: str, noise_db: float = -30.0, min_silence: float = 0.35, pad_ms: int = 120) -> dict[str, Any]:
+    """Remove dead air/silence from talking-head footage."""
+    from cutflow.vlog_cut import trim_silence
+    return trim_silence(Path(input_path), Path(out_mp4), noise_db=noise_db,
+                        min_silence=min_silence, pad_ms=pad_ms)
+
+
+@mcp.tool()
+def assemble_vlog(aroll_path: str, broll_dir: str, out_mp4: str, broll_every: float = 8.0, broll_dur: float = 3.0) -> dict[str, Any]:
+    """Assemble A-roll with B-roll cutaways."""
+    from cutflow.vlog_cut import assemble_aroll_broll
+    return assemble_aroll_broll(Path(aroll_path), Path(broll_dir), Path(out_mp4),
+                                broll_every=broll_every, broll_dur=broll_dur)
 
 
 @mcp.tool()

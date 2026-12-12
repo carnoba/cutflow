@@ -3,7 +3,7 @@ from pathlib import Path
 
 from cutflow.plan_edit import parse_brief
 from cutflow.privacy_blur import detect_sensitive_speech, apply_blur_regions
-from cutflow.motion_graphics import render_caption_png
+from cutflow.core.graphics import make_lower_third
 
 
 def run(cmd):
@@ -41,7 +41,9 @@ def test_blur_regions_gaussian_and_pixelate(tmp_path: Path):
     assert out2.exists() and out2.stat().st_size > 1000
 
 
-def test_intro_outro_caption_png(tmp_path: Path):
-    out = tmp_path / "cap.png"
-    render_caption_png("HELLO WORLD", out, width=640, height=360, style="hormozi")
+def test_lower_third_alpha_png(tmp_path: Path):
+    out = tmp_path / "lt.png"
+    make_lower_third("HELLO WORLD", "alpha overlay", out, width=640, height=360)
     assert out.exists() and out.stat().st_size > 1000
+    from PIL import Image
+    assert Image.open(out).mode == "RGBA"

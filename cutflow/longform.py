@@ -7,14 +7,16 @@ if __package__ in (None, ""):
 
 import argparse
 import json
-import subprocess
 from pathlib import Path
 
-from cutflow.utils import ensure_dir, ffmpeg, probe, duration_s, video_stream, safe_media_path, detect_best_encoder, display_size
+from cutflow.core import render as core_render
+from cutflow.core import timeline as tl_mod
+from cutflow.utils import display_size, dump_json, duration_s, probe, video_stream
+
+ASPECTS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080)}
 
 
 def export_chapters(plan: dict, out_path: Path) -> Path | None:
-    """Export YouTube-ready chapters from plan sections/acts."""
     sections = plan.get("sections") or []
     if not sections:
         tl = plan.get("timeline") or []
@@ -29,197 +31,152 @@ def export_chapters(plan: dict, out_path: Path) -> Path | None:
     lines = []
     for s in sections:
         t = max(0, int(float(s.get("t", 0))))
-        h = t // 3600
-        m = (t % 3600) // 60
-        sec = t % 60
+        h, m, sec = t // 3600, (t % 3600) // 60, t % 60
         stamp = f"{h:02d}:{m:02d}:{sec:02d}" if h else f"{m:02d}:{sec:02d}"
-        title = str(s.get("title") or "Section").strip()
-        lines.append(f"{stamp} {title}")
-    if not lines or not lines[0].startswith("00:00"):
+        lines.append(f"{stamp} {str(s.get('title') or 'Section').strip()}")
+    if not lines[0].startswith("00:00"):
         lines.insert(0, "00:00 Intro")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out_path
 
 
-def _merge_adjacent_segments(segments: list[dict], gap: float = 0.35) -> list[dict]:
-    if not segments:
-        return []
-    merged = [dict(segments[0])]
-    for s in segments[1:]:
-        a = merged[-1]
-        same_src = str(a.get("src")) == str(s.get("src"))
-        a_end = float(a.get("start", 0.0)) + float(a.get("dur", 0.0))
-        s_start = float(s.get("start", 0.0))
-        if same_src and 0 <= (s_start - a_end) <= gap:
-            a["dur"] = round(float(s_start) + float(s.get("dur", 0.0)) - float(a.get("start", 0.0)), 3)
+def _rows(data: dict | list) -> tuple[list[dict], dict | None]:
+    if isinstance(data, dict) and "timeline" in data:
+        rows = []
+        for row in data["timeline"]:
+            src = row.get("clip_path") or row.get("src")
+            if not src:
+                continue
+            src_in = float(row.get("src_in", 0.0))
+            dur = float(row.get("dur", 0.0))
+            if dur <= 0 and row.get("src_out") is not None:
+                dur = float(row["src_out"]) - src_in
+            rows.append({**row, "src": src, "src_in": src_in, "dur": dur})
+        return rows, data
+    return list(data or []), None
+
+
+def _dims(aspect: str, resolution: str, first_src: Path) -> tuple[int, int]:
+    if aspect in {"9:16", "1:1"}:
+        return ASPECTS[aspect]
+    if resolution == "source":
+        w, h = display_size(video_stream(probe(first_src)))
+        return w - w % 2, h - h % 2
+    try:
+        w, h = resolution.lower().split("x")
+        return int(w) - int(w) % 2, int(h) - int(h) % 2
+    except Exception:
+        raise SystemExit(f"--resolution must be WxH or 'source', got {resolution!r}")
+
+
+def build_timeline(rows: list[dict], width: int, height: int, fps: int,
+                   transition: str | None = None, transition_dur: float = 0.35,
+                   jl: str = "none", punch_every: int = 0, punch: float = 1.08,
+                   mute_segments: bool = False, captions_ass: Path | None = None,
+                   caption_events: list[dict] | None = None,
+                   intro: dict | None = None, outro: dict | None = None,
+                   lufs: float = -14.0) -> tl_mod.Timeline:
+    segs = []
+    for i, row in enumerate(rows):
+        tr = row.get("transition_in") or row.get("transition")
+        if isinstance(tr, str):
+            tr = {"type": tr, "dur": transition_dur}
+        if not isinstance(tr, dict):
+            tr = {"type": transition, "dur": transition_dur} if transition and i > 0 else None
+        row_punch = float(row.get("punch", 0.0) or 0.0)
+        if row_punch <= 1.0:
+            row_punch = punch if punch_every and i > 0 and i % punch_every == 0 else 1.0
+        if jl == "auto" and i > 0:
+            jl_mode = "j" if i % 2 else "l"
         else:
-            merged.append(dict(s))
-    return merged
-
-
-def render_chunked(segments: list[dict], clips: list[Path], audio: Path, out: Path, workdir: Path,
-                   aspect: str = "16:9", fps: int = 30, crf: int = 20, preset: str = "veryfast",
-                   resolution: str = "1920x1080", batch_size: int = 25) -> dict:
-    """Chunked render: accurate hybrid-seek segments, batched assembly, then mux audio."""
-    segments = _merge_adjacent_segments(segments, gap=0.35)
-    if not segments:
-        raise SystemExit("no segments to render")
-
-    if aspect == "9:16":
-        W, H = 1080, 1920
-    elif aspect == "1:1":
-        W, H = 1080, 1080
-    elif resolution == "source":
-        info0 = probe(Path(segments[0]["src"]))
-        W, H = display_size(video_stream(info0))
-        W -= W % 2; H -= H % 2
-    else:
-        W, H = 1920, 1080
-
-    ensure_dir(workdir)
-    chunks_dir = ensure_dir(workdir / "chunks")
-    enc_args = detect_best_encoder()
-    batch_files = []
-
-    for b, i0 in enumerate(range(0, len(segments), batch_size)):
-        batch = segments[i0:i0 + batch_size]
-        out_batch = chunks_dir / f"batch_{b:04d}.mp4"
-        cmd = [ffmpeg(), "-y"]
-        filter_parts = []
-        concat_inputs = []
-        for j, seg in enumerate(batch):
-            src = str(Path(seg["src"]).resolve())
-            start = float(seg.get("start", 0.0))
-            dur = max(0.05, float(seg["dur"]))
-            # hybrid seek: coarse pre-input, exact post-input trim + PTS reset (prevents repeat/stutter)
-            seek_base = max(0.0, start - 2.0)
-            in_ss = start - seek_base
-            cmd += ["-ss", f"{seek_base:.3f}", "-i", src]
-            filter_parts.append(
-                f"[{j}:v]trim=start={in_ss:.3f}:duration={dur:.3f},setpts=PTS-STARTPTS,"
-                f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{j}]"
-            )
-            filter_parts.append(f"[{j}:a]atrim=start={in_ss:.3f}:duration={dur:.3f},asetpts=PTS-STARTPTS[a{j}]")
-            concat_inputs.append(f"[v{j}][a{j}]")
-        filter_parts.append("".join(concat_inputs) + f"concat=n={len(batch)}:v=1:a=1[v][a]")
-        cmd += ["-filter_complex", ";".join(filter_parts), "-map", "[v]", "-map", "[a]"] + enc_args + ["-crf", str(crf), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out_batch)]
-        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if p.returncode != 0:
-            # fallback: per-segment render (more robust for mixed/problem inputs)
-            for j, seg in enumerate(batch):
-                src = str(Path(seg["src"]).resolve())
-                start = float(seg.get("start", 0.0)); dur = max(0.05, float(seg["dur"]))
-                seek_base = max(0.0, start - 2.0); in_ss = start - seek_base
-                chunk = chunks_dir / f"chunk_{i0+j:04d}.mp4"
-                vf = (f"trim=start={in_ss:.3f}:duration={dur:.3f},setpts=PTS-STARTPTS,"
-                      f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p")
-                af = f"atrim=start={in_ss:.3f}:duration={dur:.3f},asetpts=PTS-STARTPTS"
-                cmd2 = [ffmpeg(), "-y", "-ss", f"{seek_base:.3f}", "-i", src, "-vf", vf, "-af", af] + enc_args + ["-crf", str(crf), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(chunk)]
-                r2 = subprocess.run(cmd2, capture_output=True, text=True, encoding="utf-8", errors="replace")
-                if r2.returncode != 0:
-                    raise SystemExit(f"segment {i0+j} failed:\n{((r2.stderr or '')+(r2.stdout or ''))[-1200:]}")
-                batch_files.append(chunk)
-            continue
-        batch_files.append(out_batch)
-
-    # concat batches
-    concat_txt = workdir / "concat.txt"
-    concat_txt.write_text("\n".join([f"file '{c.as_posix()}'" for c in batch_files]) + "\n", encoding="utf-8")
-    assembled = workdir / "assembled.mp4"
-    cmd = [ffmpeg(), "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(assembled)]
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if p.returncode != 0:
-        cmd = [ffmpeg(), "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-c:a", "aac", "-b:a", "160k", str(assembled)]
-        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if p.returncode != 0:
-            raise SystemExit(f"concat failed:\n{((p.stderr or '')+(p.stdout or ''))[-1200:]}")
-
-    # final mux with supplied audio track (keeps A-roll / pre-mixed bed)
-    ensure_dir(out.parent)
-    cmd = [ffmpeg(), "-y", "-i", str(assembled), "-i", str(audio), "-map", "0:v", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out)]
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if p.returncode != 0:
-        raise SystemExit(f"mux failed:\n{((p.stderr or '')+(p.stdout or ''))[-1200:]}")
-
-    for c in batch_files:
-        try: c.unlink()
-        except Exception: pass
-    for pth in [concat_txt, assembled]:
-        try: pth.unlink()
-        except Exception: pass
-    return {"out": str(out), "chunks": len(batch_files), "segments": len(segments), "workdir": str(workdir)}
-
-
-def _append_slate(video: Path, slate: Path, out: Path) -> None:
-    cmd = [ffmpeg(), "-y", "-i", str(video), "-i", str(slate), "-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-b:a","160k","-movflags","+faststart", str(out)]
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if p.returncode != 0:
-        # fallback copy attempt
-        import shutil; shutil.copyfile(video, out)
+            jl_mode = str(row.get("jl", "cut")).lower()
+        segs.append({
+            "src": row["src"], "src_in": float(row.get("src_in", 0.0)),
+            "dur": float(row["dur"]),
+            "transition": tr,
+            "punch": row_punch,
+            "reframe": str(row.get("reframe", "face")),
+            "gain_db": -60.0 if mute_segments else float(row.get("gain_db", 0.0)),
+            "jl": jl_mode,
+            "label": str(row.get("act") or row.get("label") or ""),
+        })
+    data: dict = {
+        "version": 2, "width": width, "height": height, "fps": fps,
+        "segments": segs, "loudness": {"target": lufs, "true_peak": -1.5},
+    }
+    if captions_ass:
+        data["captions"] = {"path": captions_ass}
+    elif caption_events:
+        data["captions"] = {"source_events": caption_events}
+    if intro:
+        data["intro"] = intro
+    if outro:
+        data["outro"] = outro
+    return tl_mod.from_dict(data)
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Chunked long-form render (normalize segments + concat + mux).")
-    ap.add_argument("--segments-json", type=Path, required=True, help="JSON list [{src,start,dur}] or plan with timeline")
-    ap.add_argument("--audio", type=Path, required=True)
+    ap = argparse.ArgumentParser(description="Long-form renderer: timeline -> single-pass encode -> chapters.")
+    ap.add_argument("--segments-json", type=Path, required=True)
+    ap.add_argument("--audio", type=Path, default=None, help="pre-mixed master audio (mutes clip audio)")
+    ap.add_argument("--music", type=Path, default=None, help="music bed; ducked under clip speech")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--workdir", type=Path, default=None)
-    ap.add_argument("--aspect", default="16:9")
+    ap.add_argument("--aspect", default="16:9", choices=list(ASPECTS))
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--resolution", default="1920x1080", help="WxH or 'source'")
-    ap.add_argument("--batch-size", type=int, default=25)
-    ap.add_argument("--max-source-minutes", type=float, default=None, help="keep only segments whose start is within first N source minutes")
+    ap.add_argument("--batch-size", type=int, default=24)
+    ap.add_argument("--max-source-minutes", type=float, default=None)
+    ap.add_argument("--transition", default=None, help="real xfade name at section changes only")
+    ap.add_argument("--transition-dur", type=float, default=0.35)
+    ap.add_argument("--jl", default="none", choices=["none", "auto"], help="J/L audio cuts")
+    ap.add_argument("--punch-every", type=int, default=0)
+    ap.add_argument("--captions", type=Path, default=None, help="existing .ass file")
+    ap.add_argument("--captions-json", type=Path, default=None, help="transcript JSON with word timestamps")
     ap.add_argument("--intro-title", default=None)
     ap.add_argument("--intro-subtitle", default="")
     ap.add_argument("--outro-title", default=None)
     ap.add_argument("--outro-subtitle", default="")
+    ap.add_argument("--lufs", type=float, default=-14.0)
     args = ap.parse_args()
 
     data = json.loads(args.segments_json.read_text(encoding="utf-8"))
-    chapters = None
-    if isinstance(data, dict) and "timeline" in data:
-        plan = data
-        segments = []
-        for row in plan["timeline"]:
-            src = row.get("clip_path") or row.get("src")
-            if not src:
-                continue
-            segments.append({"src": src, "start": float(row.get("src_in", 0.0)), "dur": float(row.get("dur", 0.0))})
-        chapters = export_chapters(plan, args.out.with_suffix(".chapters.txt"))
-    else:
-        segments = data
-
-    if not segments:
+    rows, plan = _rows(data)
+    if args.max_source_minutes:
+        cap = args.max_source_minutes * 60.0
+        rows = [r for r in rows if float(r.get("src_in", 0.0)) < cap]
+    if not rows:
         raise SystemExit("no segments to render")
+    width, height = _dims(args.aspect, args.resolution, Path(rows[0]["src"]))
+
+    events = None
+    if args.captions_json:
+        raw = json.loads(args.captions_json.read_text(encoding="utf-8"))
+        events = raw.get("segments", []) if isinstance(raw, dict) else raw
+
+    tl = build_timeline(
+        rows, width, height, args.fps, transition=args.transition,
+        transition_dur=args.transition_dur, jl=args.jl, punch_every=args.punch_every,
+        mute_segments=bool(args.audio), captions_ass=args.captions, caption_events=events,
+        intro=({"title": args.intro_title, "subtitle": args.intro_subtitle} if args.intro_title else None),
+        outro=({"title": args.outro_title, "subtitle": args.outro_subtitle} if args.outro_title else None),
+        lufs=args.lufs,
+    )
+    if args.audio:
+        tl.music = {"path": args.audio.resolve(), "gain_db": 0.0, "duck_db": 0.0}
+    elif args.music:
+        tl.music = {"path": args.music.resolve(), "gain_db": -18.0, "duck_db": -12.0}
+
     workdir = args.workdir or args.out.with_suffix(".work")
-    res = render_chunked(segments, [Path(s["src"]) for s in segments], args.audio, args.out, workdir, aspect=args.aspect, fps=args.fps, resolution=args.resolution, batch_size=args.batch_size)
-    if chapters:
-        res["chapters"] = str(chapters)
-    # optional intro/outro slates
-    from cutflow.motion_graphics import render_title_slate_video
-    from cutflow.utils import probe, video_stream, display_size
-    final = Path(res["out"])
-    try:
-        _vs = video_stream(probe(final)); _W,_H = display_size(_vs)
-    except Exception:
-        _W,_H = (1920,1080)
-    if args.intro_title:
-        slate = workdir / "intro_slate.mp4"
-        render_title_slate_video(args.intro_title, args.intro_subtitle or "", slate, width=_W, height=_H, duration=3.5, fps=args.fps, kind="intro")
-        tmp = workdir / "with_intro.mp4"
-        cmd = [ffmpeg(), "-y", "-i", str(slate), "-i", str(final), "-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-b:a","160k","-movflags","+faststart", str(tmp)]
-        pr = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if pr.returncode == 0 and tmp.exists():
-            tmp.replace(final)
-    if args.outro_title:
-        slate = workdir / "outro_slate.mp4"
-        render_title_slate_video(args.outro_title, args.outro_subtitle or "", slate, width=_W, height=_H, duration=3.5, fps=args.fps, kind="outro")
-        tmp = workdir / "with_outro.mp4"
-        _append_slate(final, slate, tmp)
-        if tmp.exists() and tmp.stat().st_size > 1000:
-            tmp.replace(final)
-    print(json.dumps(res, ensure_ascii=False))
+    report = core_render.render(tl, args.out, workdir=workdir, batch_size=args.batch_size)
+    if plan:
+        chapters = export_chapters(plan, args.out.with_suffix(".chapters.txt"))
+        if chapters:
+            report["chapters"] = str(chapters)
+    dump_json(Path(workdir) / "render_report.json", report)
+    print(json.dumps({k: report[k] for k in ("out", "duration", "segments", "encode_passes",
+                                             "transitions", "jl_windows")}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

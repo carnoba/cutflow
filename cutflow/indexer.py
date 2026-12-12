@@ -30,17 +30,6 @@ def _parse_silences(text: str) -> list[dict]:
         out.append({"start": starts[-1], "end": None, "duration": None})
     return out
 
-def _parse_astats_rms(text: str) -> list[float]:
-    # astats per-frame/channel gives many RMS values; sample coarse by collecting and downsampling
-    vals = [float(x) for x in re.findall(r"RMS level dB:\s*(-?[0-9.inf]+)", text)]
-    clean = []
-    for v in vals:
-        if math.isinf(v) or math.isnan(v):
-            clean.append(-60.0)
-        else:
-            clean.append(v)
-    return clean
-
 def _parse_scene_times(text: str) -> list[float]:
     # scdet or showinfo pts_time with scene score; easier use select='gt(scene,0.25)',showinfo
     times = [float(x) for x in re.findall(r"pts_time:([0-9.]+)", text)]
@@ -122,16 +111,6 @@ def _speech_nodes(src: Path, dur: float) -> tuple[list[dict], str]:
         return nodes, model_name
     except Exception as e:
         return [], f"error:{type(e).__name__}" 
-
-def _thumb_paths(src: Path, out_dir: Path, times: list[float], prefix: str) -> list[str]:
-    out = []
-    for i,t in enumerate(times):
-        p = out_dir / f"{prefix}_{i}.jpg"
-        cmd = [ffmpeg(), "-y", "-v", "error", "-ss", f"{max(0,t-0.8):.3f}", "-i", str(src), "-ss", "0.8", "-frames:v", "1", "-vf", "scale=320:-2", str(p)]
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        if r.returncode == 0 and p.exists():
-            out.append(str(p))
-    return out
 
 def _safe_zone_grid(in_path: Path, out_path: Path) -> None:
     # subtle thirds + 9:16 safe-zone guide

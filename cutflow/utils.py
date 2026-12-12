@@ -3,16 +3,11 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
 _BAD_PROTO = ("http://", "https://", "file:", "pipe:", "concat:", "fd:", "tcp:", "udp:", "rtmp:", "rtsp:")
-
-
-def eprint(*a: object) -> None:
-    print(*a, file=sys.stderr)
 
 
 def which(name: str) -> str | None:
@@ -36,37 +31,6 @@ def ffmpeg() -> str:
 def ffprobe() -> str:
     return require_bin("ffprobe", "install FFmpeg (includes ffprobe) and ensure it is on PATH")
 
-_ENC_CACHE: list[str] | None = None
-
-def detect_best_encoder() -> list[str]:
-    """Return ffmpeg encoder args for best available working H264 encoder."""
-    global _ENC_CACHE
-    if _ENC_CACHE is not None:
-        return list(_ENC_CACHE)
-    try:
-        p = subprocess.run([ffmpeg(), "-hide_banner", "-encoders"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
-        out = (p.stdout or "") + (p.stderr or "")
-    except Exception:
-        out = ""
-    candidates = []
-    for enc in ("h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox"):
-        if enc in out:
-            candidates.append(["-c:v", enc])
-    candidates.append(["-c:v", "libx264", "-preset", "veryfast"])
-    for args in candidates:
-        try:
-            t = subprocess.run([ffmpeg(), "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1", "-frames:v", "1"] + args + ["-f", "null", "-"],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
-            if t.returncode == 0:
-                _ENC_CACHE = list(args)
-                return list(args)
-        except Exception:
-            continue
-    _ENC_CACHE = ["-c:v", "libx264", "-preset", "veryfast"]
-    return list(_ENC_CACHE)
-
-
-
 def safe_media_path(value: str | Path, must_exist: bool = True) -> Path:
     s = str(value).strip()
     low = s.lower()
@@ -89,16 +53,6 @@ def run(cmd: list[str], check: bool = True, capture: bool = True, timeout: int =
         tail = ((p.stderr or "") + "\n" + (p.stdout or ""))[-2000:]
         raise SystemExit(f"command failed ({p.returncode}): {' '.join(cmd[:8])}...\n{tail}")
     return p
-
-
-def run_ffmpeg(args: list[str], check: bool = True, timeout: int = 600) -> subprocess.CompletedProcess[str]:
-    cmd = [ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error"] + args
-    return run(cmd, check=check, capture=True, timeout=timeout)
-
-
-def run_ffprobe(args: list[str], check: bool = True, timeout: int = 120) -> subprocess.CompletedProcess[str]:
-    cmd = [ffprobe(), "-v", "error"] + args
-    return run(cmd, check=check, capture=True, timeout=timeout)
 
 
 def probe(path: Path) -> dict[str, Any]:
@@ -165,10 +119,6 @@ def load_json(path: Path) -> Any:
 def dump_json(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
-def clamp(x: float, lo: float, hi: float) -> float:
-    return max(lo, min(hi, x))
 
 
 def ensure_dir(path: Path) -> Path:

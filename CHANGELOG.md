@@ -1,5 +1,26 @@
 # Changelog
 
+## v2.0.0 - 2026-12-12
+
+### Re-architecture
+- **One timeline, one core:** every render path (`render`, `longform`, `render-timeline`, MCP) builds one validated timeline v2 and calls `cutflow/core/render.py`. Picture is encoded once per memory batch and stream-copied; audio is assembled separately and muxed with `-c:v copy`.
+- **A/V sync:** durations are frame-snapped; the mux is cut to the probed picture duration (stream-copied video is authoritative). Render fails loudly on duration mismatch or missing audio.
+- **Audio craft:** numpy speech assembly with 0.3 s J/L windows, ducked music, procedural SFX, two-pass `loudnorm` to -14 LUFS plus `alimiter`.
+- **Captions:** native libass ASS with boxed style, safe margins, word-pop timing, and source-event remapping for jump cuts. No colorkey, no PNG fallback.
+- **Overlays:** true alpha via PNG -> `qtrle -pix_fmt argb` MOV -> `overlay`. Verified with ffprobe; non-`argb` fails.
+- **Transitions:** real `xfade` with validated names; hard cut is the default. No fake `TRANSITION_ENTRY` effects.
+- **Reframe:** sampled YuNet face box with EMA damping and clean center fallback. No per-frame rotoscoping.
+- **Doctor:** fixed the 2-character FFmpeg filter-flag parser that falsely reported `ass`/`subtitles`/`xfade` missing; now reports working encoders truthfully.
+
+### Removed
+- `vision.py`, `vfx_engine.py`, `motion_graphics.py`; `make_pulse_bed`, `separate_windows`, unused utils/AST helpers, static "RAW GYM WORKOUT" title, colorkey caption path, and duplicated encoder blocks.
+- CLI/MCP flags that never had a real implementation: `--vfx`, `--layout`, `--fit`, `--stabilize`.
+- Phantom docs claiming 25+ VFX presets, speed ramps, multi-panel layouts, and a Playwright overlay bridge.
+
+### Tests / CI
+- New tests for timeline validation, J/L layout, ASS injection/margins, live libass + xfade execution, alpha `argb`, and full core render (single encode pass, -14 LUFS, A/V delta < 0.1 s).
+- CI exercises the real v2 CLI and generates its overlay PNG through `core.graphics`.
+
 ## v1.4.2 ? 2026-12-12
 
 ### Fixed

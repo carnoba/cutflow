@@ -1,25 +1,32 @@
-# Motion Graphics & Overlay Bridge
+# Overlays (true alpha)
 
-## Native (default, no browser)
-Use `cutflow/motion_graphics.py` to generate transparent PNG overlays (PIL):
+## Generate an RGBA PNG
+`cutflow.core.graphics` draws lower-thirds with Pillow. The render core converts
+each PNG to a `qtrle`/`argb` MOV and composites it with `overlay`; there is no
+`colorkey` and no chroma-key halo.
+
 ```bash
-python -m cutflow.motion_graphics lower-third --text "Product Demo" --subtext "Clean captions" --out work/lower.png
-python -m cutflow.motion_graphics title --text "Launch Day" --subtext "v2.0" --out work/title.png
-python -m cutflow.motion_graphics callout --text "Auto-ducked voiceover" --out work/callout.png --width 900 --height 220
+python -c "from pathlib import Path; from cutflow.core.graphics import make_lower_third; make_lower_third('Product Demo', 'Clean captions', Path('work/lower.png'), 1080, 1920)"
 ```
-Composite during render with `--overlay work/lower.png` or via ffmpeg overlay filters.
 
-## FFmpeg-native text/graphics
-- Lower third: `drawbox` + `drawtext` (font on system)
-- Progress bar: `drawbox` full + filled width by `t/duration`
-- Safe margins: keep text inside 8-10% frame margin (extra for 9:16)
+Any RGBA PNG works (logo, callout, title card). Transparent regions stay
+transparent.
 
-## Optional HTML/CSS/GSAP bridge (experimental)
-For complex kinetic typography or SaaS UI callouts:
-1. Install optional deps: `pip install playwright pillow && playwright install chromium`
-2. Render an HTML overlay to transparent PNG/WEBM frames (headless Chromium), then composite with FFmpeg.
-3. If Playwright/Chromium is not installed, skip cleanly and use native overlays.
+## Timeline usage
+```json
+{
+  "overlays": [
+    {"path": "work/lower.png", "start": 0.4, "end": 4.0,
+     "x": "left", "y": "bottom", "slide": true}
+  ]
+}
+```
+`x`: `left|center|right|<px>`. `y`: `top|center|bottom|<px>`.
 
-This bridge is optional; the canonical pipeline remains FFmpeg + Python.
+## Baked intro/outro cards
+Timeline `intro` / `outro` objects render a titled card from the first frame of
+the first clip. Captions use libass ASS, never PNG/colorkey.
 
-
+## Removed in v2
+The Playwright/HTML overlay bridge and `motion_graphics` CLI are gone. Bring your
+own RGBA PNG or use `core.graphics`.

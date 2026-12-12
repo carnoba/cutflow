@@ -107,24 +107,6 @@ def scan_sensitive_moments(video: Path, transcript_segments: list[dict] | None =
     return flags
 
 
-def _blur_filter(box: dict, W: int, H: int) -> str:
-    x = box.get("x", 0.0); y = box.get("y", 0.0); w = box.get("w", 0.2); h = box.get("h", 0.2)
-    # support normalized (0-1) or pixels
-    if 0 <= x <= 1 and 0 <= y <= 1 and 0 < w <= 1 and 0 < h <= 1:
-        px, py, pw, ph = int(x*W), int(y*H), int(w*W), int(h*H)
-    else:
-        px, py, pw, ph = int(x), int(y), int(w), int(h)
-    px = max(0, min(px, W-2)); py = max(0, min(py, H-2))
-    pw = max(2, min(pw, W-px)); ph = max(2, min(ph, H-py))
-    style = box.get("style", "gaussian")
-    start = float(box.get("start", 0.0)); end = float(box.get("end", 999999.0))
-    enable = f"between(t,{start:.3f},{end:.3f})"
-    if style == "pixelate":
-        return f"[0:v]split=2[base][tmp];[tmp]crop={pw}:{ph}:{px}:{py},scale=iw/20:ih/20:flags=neighbor,scale={pw}:{ph}:flags=neighbor[blurred];[base][blurred]overlay={px}:{py}:enable='{enable}'"
-    # gaussian blur
-    return f"[0:v]split=2[base][tmp];[tmp]crop={pw}:{ph}:{px}:{py},boxblur=20:2[blurred];[base][blurred]overlay={px}:{py}:enable='{enable}'"
-
-
 def apply_blur_regions(input_video: Path, out_video: Path, blur_regions: list[dict], width: int | None = None, height: int | None = None) -> dict:
     input_video = safe_media_path(input_video)
     out_video = Path(out_video); ensure_dir(out_video.parent)

@@ -1,0 +1,359 @@
+"""The only renderer. One timeline in, one encoded master out.
+
+Video is encoded exactly once (per memory batch), then stream-copied. Audio is
+assembled separately and muxed without re-encoding picture.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from cutflow.core import captions, graphics, reframe
+from cutflow.core import audio as audio_core
+from cutflow.core import timeline as tl_mod
+from cutflow.core.timeline import Segment, Timeline
+from cutflow.utils import duration_s, ffmpeg, probe, video_stream
+
+
+def _ff_path(p: Path) -> str:
+    return Path(p).resolve().as_posix().replace(":", "\\:")
+
+
+def _rotation_filter(rot: int) -> str:
+    r = rot % 360
+    return {90: "transpose=1,", 180: "transpose=1,transpose=1,", 270: "transpose=2,"}.get(r, "")
+
+
+def _source_dims(src: Path) -> tuple[int, int, int]:
+    info = probe(src)
+    vs = video_stream(info)
+    rot = 0
+    for sd in vs.get("side_data_list") or []:
+        if "rotation" in sd:
+            try:
+                rot = int(round(float(sd["rotation"]))) % 360
+            except Exception:
+                rot = 0
+    w, h = int(vs["width"]), int(vs["height"])
+    if abs(rot) in (90, 270):
+        w, h = h, w
+    return w, h, rot
+
+
+def _run(cmd: list[str], what: str) -> subprocess.CompletedProcess[str]:
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode != 0:
+        tail = ((p.stderr or "") + "\n" + (p.stdout or ""))[-1600:]
+        raise SystemExit(f"{what} failed:\n{tail}")
+    return p
+
+
+def _batch_ranges(tl: Timeline, batch_size: int) -> list[list[int]]:
+    batches: list[list[int]] = []
+    cur: list[int] = []
+    for i, seg in enumerate(tl.segments):
+        if cur and len(cur) >= max(1, batch_size) and not (seg.transition_type and seg.transition_dur > 0):
+            batches.append(cur)
+            cur = []
+        cur.append(i)
+    if cur:
+        batches.append(cur)
+    return batches
+
+
+def _overlay_pos(ov: dict, width: int, height: int) -> str:
+    x = str(ov.get("x", "center"))
+    y = str(ov.get("y", "bottom"))
+    return {
+        "center": "(W-w)/2", "left": str(int(width * 0.05)),
+        "right": f"W-w-{int(width * 0.05)}", "0": "0",
+    }.get(x, x) + ":" + {
+        "bottom": f"(H-h)-{int(height * 0.06)}", "top": str(int(height * 0.06)),
+        "center": "(H-h)/2", "0": "0",
+    }.get(y, y)
+
+
+def _segment_chain(i: int, seg: Segment, tl: Timeline, ref: dict, rot: int) -> str:
+    W, H = tl.width, tl.height
+    chain = f"[{i}:v]setpts=PTS-STARTPTS,fps={tl.fps}"
+    rot_f = _rotation_filter(rot)
+    if rot_f:
+        chain += "," + rot_f
+    cx = 0.5 if rot_f else ref["x"]
+    cy = 0.5 if rot_f else ref["y"]
+    chain += (
+        f",scale={W}:{H}:force_original_aspect_ratio=increase,"
+        f"crop={W}:{H}:x='min(max({cx:.5f}*iw-{W}/2,0),iw-{W})'"
+        f":y='min(max({cy:.5f}*ih-{H}/2,0),ih-{H})',setsar=1,format=yuv420p"
+    )
+    if seg.punch > 1.0001:
+        frames = max(1, int(round(seg.dur * tl.fps)) - 1)
+        z = f"min(1+{seg.punch - 1.0:.5f}*on/{frames},{seg.punch:.5f})"
+        chain += (f",zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+                  f":d=1:s={W}x{H}:fps={tl.fps}")
+    chain += f",tpad=stop_mode=clone:stop_duration=1,trim=duration={seg.dur:.6f},setpts=PTS-STARTPTS[v{i}]"
+    return chain
+
+
+def _render_batch(tl: Timeline, idxs: list[int], out_path: Path, workdir: Path,
+                  refs: list[dict], dims: dict[int, tuple[int, int, int]],
+                  captions_path: Path | None, preset: str, crf: int,
+                  color_filter: str | None) -> dict:
+    batch_start = tl.segments[idxs[0]].start
+    batch_end = tl.segments[idxs[-1]].start + tl.segments[idxs[-1]].dur
+    batch_dur = batch_end - batch_start
+    inputs: list[str] = []
+    graph: list[str] = []
+    local = {g: j for j, g in enumerate(idxs)}
+
+    for g in idxs:
+        seg = tl.segments[g]
+        w, h, rot = dims[g]
+        del w, h
+        inputs += ["-ss", f"{seg.src_in:.3f}", "-t", f"{seg.dur + 0.75:.3f}", "-i", str(seg.src)]
+        graph.append(_segment_chain(local[g], seg, tl, refs[g], rot))
+
+    # Runs of hard cuts are concatenated in one filter; xfade only where a
+    # transition was actually requested, so a two-hour vlog is not 400 xfades.
+    runs: list[list[int]] = [[idxs[0]]]
+    for g in idxs[1:]:
+        if tl.segments[g].transition_type and tl.segments[g].transition_dur > 0:
+            runs.append([g])
+        else:
+            runs[-1].append(g)
+
+    def run_label(j: int) -> str:
+        return f"[run{j}]"
+
+    def run_dur(j: int) -> float:
+        return sum(tl.segments[g].dur for g in runs[j])
+
+    for j, group in enumerate(runs):
+        if len(group) == 1:
+            graph.append(f"[v{local[group[0]]}]null,settb=1/{tl.fps}{run_label(j)}")
+        else:
+            graph.append("".join(f"[v{local[g]}]" for g in group) +
+                         f"concat=n={len(group)}:v=1:a=0,settb=1/{tl.fps}{run_label(j)}")
+
+    cur = run_label(0)
+    acc = run_dur(0)
+    for j in range(1, len(runs)):
+        seg = tl.segments[runs[j][0]]
+        t = seg.transition_dur
+        offset = max(0.0, acc - t)
+        graph.append(f"{cur}{run_label(j)}xfade=transition={seg.transition_type}"
+                     f":duration={t:.6f}:offset={offset:.6f}[x{j}]")
+        acc = acc + run_dur(j) - t
+        cur = f"[x{j}]"
+    graph.append(f"{cur}trim=duration={batch_dur:.6f},setpts=PTS-STARTPTS[pic]")
+    cur = "[pic]"
+    if color_filter:
+        graph.append(f"{cur}{color_filter}[vgrade]")
+        cur = "[vgrade]"
+
+    overlay_inputs = len(idxs)
+    used_overlays = 0
+    for ov in tl.overlays:
+        if ov["end"] <= batch_start or ov["start"] >= batch_end:
+            continue
+        inputs += ["-stream_loop", "-1", "-i", str(ov["path"])]
+        ls = max(0.0, ov["start"] - batch_start)
+        le = min(batch_dur, ov["end"] - batch_start)
+        pos = _overlay_pos(ov, tl.width, tl.height)
+        xexpr, yexpr = pos.split(":", 1)
+        if ov.get("slide", True) and xexpr not in ("0", "(W-w)/2"):
+            xexpr = (f"if(lt(t,{ls:.3f}),W,if(lt(t,{ls + 0.55:.3f}),"
+                     f"W+(({xexpr})-W)*(t-{ls:.3f})/0.55,({xexpr})))")
+        graph.append(f"{cur}[{overlay_inputs}:v]overlay=x='{xexpr}':y='{yexpr}'"
+                     f":enable='between(t,{ls:.3f},{le:.3f})'[vov{used_overlays}]")
+        cur = f"[vov{used_overlays}]"
+        overlay_inputs += 1
+        used_overlays += 1
+
+    if captions_path:
+        ass = (f"ass=filename='{_ff_path(captions_path)}':fontsdir='{_ff_path(captions.fonts_dir())}'")
+        if batch_start > 0.001:
+            graph.append(f"{cur}setpts=PTS+{batch_start:.6f}/TB,{ass},"
+                         f"setpts=PTS-{batch_start:.6f}/TB[vout]")
+        else:
+            graph.append(f"{cur}{ass}[vout]")
+        cur = "[vout]"
+    if cur != "[vout]":
+        graph.append(f"{cur}null[vout]")
+
+    script = workdir / f"filter_{out_path.stem}.txt"
+    script.write_text(";\n".join(graph), encoding="utf-8")
+    cmd = [ffmpeg(), "-nostdin", "-v", "error", "-y"] + inputs + [
+        "-/filter_complex", str(script), "-map", "[vout]", "-an",
+        "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
+        "-pix_fmt", "yuv420p", "-r", str(tl.fps), "-t", f"{batch_dur:.6f}",
+        "-movflags", "+faststart", str(out_path),
+    ]
+    _run(cmd, f"video batch {out_path.name}")
+    return {"segments": len(idxs), "seconds": round(batch_dur, 3), "overlays": used_overlays}
+
+
+def _concat(parts: list[Path], out: Path, workdir: Path) -> Path:
+    if len(parts) == 1:
+        return parts[0]
+    listing = workdir / "concat.txt"
+    listing.write_text("\n".join(f"file '{p.resolve().as_posix()}'" for p in parts) + "\n",
+                       encoding="utf-8")
+    _run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-f", "concat", "-safe", "0",
+          "-i", str(listing), "-c", "copy", str(out)], "concat")
+    return out
+
+
+def _measure_final(path: Path) -> dict:
+    p = subprocess.run(
+        [ffmpeg(), "-nostdin", "-hide_banner", "-i", str(path), "-filter_complex",
+         "ebur128=peak=true", "-f", "null", "-"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    text = (p.stderr or "")
+    integrated = re.findall(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", text)
+    peak = re.findall(r"Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", text)
+    return {"i_lufs": float(integrated[-1]) if integrated else None,
+            "peak_dbfs": float(peak[-1]) if peak else None}
+
+
+def _add_slates(tl: Timeline, workdir: Path) -> None:
+    W, H, fps = tl.width, tl.height, tl.fps
+    if tl.intro:
+        dur = max(1.0, float(tl.intro.get("dur", 3.0)))
+        bg = graphics.frame_at(tl.segments[0].src, tl.segments[0].src_in + 0.1,
+                               workdir / "intro_bg.png")
+        path = graphics.make_intro(str(tl.intro.get("title", "")), str(tl.intro.get("subtitle", "")),
+                                   bg, workdir / "intro.mp4", W, H, dur, fps)
+        tl.segments.insert(0, Segment(src=path, src_in=0.0, dur=round(dur * fps) / fps,
+                                      jl="cut", label="intro"))
+    if tl.outro:
+        dur = max(1.0, float(tl.outro.get("dur", 3.5)))
+        path = graphics.make_title(str(tl.outro.get("title", "")), str(tl.outro.get("subtitle", "")),
+                                   workdir / "outro.mp4", W, H, dur, fps)
+        tl.segments.append(Segment(src=path, src_in=0.0, dur=round(dur * fps) / fps,
+                                   jl="cut", label="outro"))
+    tl_mod.layout(tl)
+
+
+def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None = None,
+           preset: str = "veryfast", crf: int = 20, batch_size: int = 24,
+           color_preset: str = "neutral", lut: str | None = None,
+           clean: bool = True) -> dict:
+    if isinstance(tl_in, Timeline):
+        tl = tl_in
+    elif isinstance(tl_in, dict):
+        tl = tl_mod.from_dict(tl_in)
+    else:
+        tl = tl_mod.from_dict(tl_mod.load(tl_in))
+    out = Path(out).resolve()
+    protected = {Path(s.src).resolve() for s in tl.segments}
+    if tl.music:
+        protected.add(Path(tl.music["path"]).resolve())
+    if out in protected:
+        raise SystemExit(f"refusing to overwrite a source file: {out}")
+    workdir = Path(workdir or out.with_suffix(".work")).resolve()
+    workdir.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    _add_slates(tl, workdir)
+    refs = reframe.plan(tl)
+    dims: dict[int, tuple[int, int, int]] = {}
+    for i, seg in enumerate(tl.segments):
+        if seg.label in {"intro", "outro"}:
+            dims[i] = (tl.width, tl.height, 0)
+        else:
+            try:
+                dims[i] = _source_dims(seg.src)
+            except SystemExit:
+                dims[i] = (tl.width, tl.height, 0)
+
+    captions_path = tl.captions_path
+    if not captions_path and tl.caption_source_events:
+        tl.caption_events = captions.remap_source_events(tl, tl.caption_source_events)
+    if not captions_path and tl.caption_events:
+        captions_path = captions.write_ass(tl.caption_events, workdir / "captions.ass",
+                                           tl.width, tl.height, "pop" if tl.height > tl.width else "clean")
+
+    for ov in tl.overlays:
+        if Path(ov["path"]).suffix.lower() in {".png", ".webp"}:
+            dur = max(0.2, ov["end"] - ov["start"])
+            mov = workdir / f"overlay_{len(list(workdir.glob('overlay_*.mov')))}.mov"
+            graphics.make_alpha_mov(Path(ov["path"]), mov, dur, tl.fps)
+            info = probe(mov)
+            pix = str(video_stream(info).get("pix_fmt", ""))
+            if pix != "argb":
+                raise SystemExit(f"alpha overlay is not argb: {mov} -> {pix}")
+            ov["path"] = mov
+
+    if color_preset and color_preset != "neutral":
+        from cutflow.color_grade import grade_filter
+        color_filter = grade_filter(color_preset, lut)
+    elif lut:
+        from cutflow.color_grade import grade_filter
+        color_filter = grade_filter("neutral", lut)
+    else:
+        color_filter = None
+
+    ranges = _batch_ranges(tl, batch_size)
+    parts: list[Path] = []
+    batch_reports = []
+    for b, idxs in enumerate(ranges):
+        part = workdir / f"batch_{b:03d}.mp4"
+        batch_reports.append(_render_batch(tl, idxs, part, workdir, refs, dims,
+                                           captions_path, preset, crf, color_filter))
+        parts.append(part)
+    assembled = _concat(parts, workdir / "assembled.mp4", workdir)
+
+    audio_report = audio_core.build(tl, workdir)
+
+    master = out
+    # `-shortest` undercounts a stream-copied video and drops its tail frames,
+    # so cut the mux to the probed picture duration instead (video is authoritative).
+    pic_dur = duration_s(probe(assembled), video_stream(probe(assembled)))
+    _run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(assembled),
+          "-i", audio_report["master"], "-map", "0:v:0", "-map", "1:a:0",
+          "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "44100",
+          "-movflags", "+faststart", "-t", f"{pic_dur:.6f}", str(master)], "mux")
+
+    info = probe(master)
+    got = duration_s(info, video_stream(info))
+    expected = tl.duration
+    if abs(got - expected) > max(0.15, 2.0 / tl.fps):
+        raise SystemExit(f"duration mismatch: expected {expected:.3f}s, got {got:.3f}s")
+    if not any(s.get("codec_type") == "audio" for s in info.get("streams", [])):
+        raise SystemExit("final master has no audio stream")
+
+    loud = _measure_final(master)
+    face_count = sum(1 for r in refs if r["found"])
+    report = {
+        "out": str(master), "duration": round(got, 3), "expected": round(expected, 3),
+        "width": tl.width, "height": tl.height, "fps": tl.fps,
+        "segments": len(tl.segments), "batches": len(parts),
+        "encode_passes": len(parts), "transitions": sum(1 for s in tl.segments if s.transition_type),
+        "punch_ins": sum(1 for s in tl.segments if s.punch > 1.0001),
+        "jl_windows": audio_report["jl_windows"],
+        "captions": str(captions_path) if captions_path else None,
+        "face_reframed": face_count,
+        "audio": {"lufs": loud["i_lufs"], "true_peak_dbfs": loud["peak_dbfs"],
+                  "target": tl.loudness_target},
+        "batches_detail": batch_reports, "workdir": str(workdir),
+    }
+    (workdir / "render_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    if clean:
+        for p in parts:
+            p.unlink(missing_ok=True)
+        if assembled != parts[0]:
+            assembled.unlink(missing_ok=True)
+        (workdir / "concat.txt").unlink(missing_ok=True)
+        for p in workdir.glob("mix_raw.wav"):
+            p.unlink(missing_ok=True)
+        for p in workdir.glob("master.wav"):
+            p.unlink(missing_ok=True)
+        shutil.rmtree(workdir / "chunks", ignore_errors=True)
+    return report

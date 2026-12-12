@@ -8,10 +8,10 @@ metadata:
 
 # Cutflow ? Studio Director
 
-All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels/TikTok, AMVs/action montages). Measure, render, verify.
+All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels/TikTok, AMVs/action montages). Measure, render, verify. v2 renders every path through one validated timeline and one encode core.
 
 ## Mandatory loop (ANY raw footage: 5s to 5h)
-1. `index` raw media -> `video_dom.json` (bounded RAM, includes `sensitive_flags[]`). 2. `query` DOM nodes (type/keyword/motion/energy/time). 3. `peek` only shortlisted frames (fast-seek strip + safe-zone grid). 4. `plan` (use `--dom`/`--brief`) & `render` / `longform`. 5. `inspect --visual-qa` (+ fix max 2).
+1. `index` raw media -> `video_dom.json` (bounded RAM, includes `sensitive_flags[]`). 2. `query` DOM nodes (type/keyword/motion/energy/time). 3. `peek` only shortlisted frames (fast-seek strip + safe-zone grid). 4. `plan` & `render` / `longform` / `render-timeline`. 5. `inspect --visual-qa` (+ fix max 2).
 
 ## Pre-Edit Client Discovery Gate (when user gives footage but not full instructions)
 - First run `index` silently, then act like a hired human editor and ask a crisp checklist (user may reply "you decide"):
@@ -22,22 +22,23 @@ All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels
 
 ## Safety / engine
 - Explicit invocation only. Never overwrite user media; write only to user-named job/output dirs. No copyrighted assets in repo.
-- Canonical: **Python + FFmpeg/ffprobe + NumPy**. Optional: `edge-tts`, `faster-whisper`, `Pillow`, `demucs`, `mediapipe/rembg`.
+- Canonical: **Python + FFmpeg/ffprobe + NumPy**. Optional: `edge-tts`, `faster-whisper`, `Pillow`, `demucs`, `opencv-python-headless` (face-box reframe; center crop without it).
 - **If MCP tools are available, use MCP tools; otherwise run `cutflow` / `python -m cutflow.cli` commands.** QA retry max 2; if no vision, use JSON/text DOM summary.
 
 ## Unified interface
-- CLI: `python -m cutflow.cli <doctor|index|query|peek|plan|beats|curate|voice|subtitles|sfx|stems|jumpcut|vlog|longform|render|inspect|demo>`
-- MCP: `check_studio_environment`, `index_video_dom`, `query_video_dom`, `peek_frame`, `create_edit_plan`, `analyze_beat_grid`, `curate_and_dedupe_clips`, `generate_voiceover`, `generate_kinetic_subtitles`, `generate_procedural_sfx`, `separate_audio_stems`, `render_beat_synced_edit`, `inspect_output_video`
+- CLI: `python -m cutflow.cli <doctor|index|query|peek|plan|beats|curate|voice|subtitles|sfx|stems|jumpcut|vlog|longform|render|render-timeline|inspect|demo>`
+- MCP: `check_studio_environment`, `index_video_dom`, `query_video_dom`, `peek_frame`, `create_edit_plan`, `analyze_beat_grid`, `curate_and_dedupe_clips`, `generate_voiceover`, `generate_kinetic_subtitles`, `generate_procedural_sfx`, `separate_audio_stems`, `render_beat_synced_edit`, `render_timeline`, `render_longform`, `inspect_output_video`
 
 ## Workflow by genre
-- **Short/AMV/Action (5s+):** index (fine 100ms peaks) -> query impact_shot/highlight -> peek strip -> plan `--dom` (lock cuts to `peak_impact_ts`) -> render (beats/ramps/LUT/SFX).
-- **Vlog/Talking-head (long):** index (scdet/silence/energy/VAD) -> query dead_air/dialogue/highlight -> jumpcut/longform chunked render + `chapters.txt` -> inspect `--visual-qa`.
-- **Explainer/SaaS:** voiceover -> kinetic `.ass` -> render/lower-thirds -> inspect. **Shorts/Reels:** 9:16 smart crop + Hormozi captions.
+- **Short/AMV/Action (5s+):** index (fine 100ms peaks) -> query impact_shot/highlight -> peek strip -> plan (lock cuts to beat grid) -> render (punch-ins/LUT/SFX).
+- **Vlog/Talking-head (long):** index (scdet/silence/energy/VAD) -> query dead_air/dialogue/highlight -> jumpcut/longform single-pass batches + `chapters.txt` -> inspect `--visual-qa`.
+- **Explainer/SaaS:** voiceover -> libass `.ass` -> render/lower-thirds -> inspect. **Shorts/Reels:** 9:16 face-box crop + pop captions.
 
 ## Core guards
-- Bounded RAM/indexing (<~250MB target), hybrid pre-input fast seek, auto HW encoder detect (nvenc/qsv/amf/vtb -> libx264). Chunks auto-cleaned.
-- Rotation/aspect normalized; perceptual dedup; beat sync via onset envelope+snap; jump-cuts keep speech padding.
-- Unknown VFX/transition/layout names raise errors (no silent ignore).
+- Bounded RAM/indexing (<~250MB target), hybrid pre-input fast seek. Picture is encoded once per batch and stream-copied; audio is assembled separately and muxed with `-c:v copy`.
+- Rotation/aspect normalized; perceptual dedup; beat sync via onset envelope+snap; J/L cuts keep speech padding.
+- Captions are libass; overlay alpha is `qtrle`/`argb` + `overlay` (never colorkey). Unknown transition/color names raise errors (no silent ignore).
+- Audio masters to -14 LUFS with a limiter; render fails loudly on A/V duration mismatch.
 
 ## References (load only when needed)
 - `references/editor-brain.md` ? `references/vfx-library.md` ? `references/presets.md` ? `references/overlays.md` ? `references/mcp.md`

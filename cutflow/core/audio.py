@@ -1,0 +1,210 @@
+"""Audio craft: J/L cuts, ducked music, two-pass loudnorm, limiter.
+
+Speech is assembled in numpy from per-segment source windows so audio cuts can
+sit ahead of or behind picture cuts. The video pass never touches audio.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import subprocess
+import wave
+from pathlib import Path
+
+import numpy as np
+
+from cutflow.core.timeline import Timeline
+from cutflow.utils import ffmpeg
+
+SR = 44100
+_FADE = int(SR * 0.006)
+
+
+def _decode(path: Path, start: float, dur: float, sr: int = SR) -> np.ndarray:
+    cmd = [ffmpeg(), "-nostdin", "-v", "error",
+           "-ss", f"{max(0.0, start):.3f}", "-t", f"{max(0.01, dur):.3f}",
+           "-i", str(path), "-vn", "-ac", "2", "-ar", str(sr),
+           "-f", "s16le", "pipe:1"]
+    p = subprocess.run(cmd, capture_output=True)
+    if p.returncode != 0 or not p.stdout:
+        return np.zeros((0, 2), dtype=np.float32)
+    raw = p.stdout[: len(p.stdout) - (len(p.stdout) % 4)]
+    return np.frombuffer(raw, dtype=np.int16).astype(np.float32).reshape(-1, 2) / 32768.0
+
+
+def _fit(a: np.ndarray, n: int) -> np.ndarray:
+    if len(a) >= n:
+        return a[:n].copy()
+    out = np.zeros((n, 2), dtype=np.float32)
+    out[: len(a)] = a
+    return out
+
+
+def _fade_edges(a: np.ndarray) -> np.ndarray:
+    n = min(_FADE, len(a) // 2)
+    if n > 0:
+        ramp = np.linspace(0.0, 1.0, n, dtype=np.float32)[:, None]
+        a[:n] *= ramp
+        a[-n:] *= ramp[::-1]
+    return a
+
+
+def _db(x: float) -> float:
+    return 10.0 ** (x / 20.0)
+
+
+def build_speech(tl: Timeline) -> tuple[np.ndarray, int]:
+    total = int(round(tl.duration * SR))
+    speech = np.zeros((total, 2), dtype=np.float32)
+    jl = 0
+    for seg in tl.segments:
+        n = int(round(seg.audio_dur * SR))
+        if n <= 0:
+            continue
+        chunk = _decode(seg.src, seg.src_audio_in, seg.audio_dur + 0.02)
+        chunk = _fit(chunk, n)
+        if seg.gain_db:
+            chunk *= _db(seg.gain_db)
+        if abs(seg.audio_start - seg.start) > 0.01:
+            jl += 1
+        start = int(round(seg.audio_start * SR))
+        end = min(total, start + n)
+        if end > start:
+            speech[start:end] += _fade_edges(chunk[: end - start])
+    return speech, jl
+
+
+def _music_bed(tl: Timeline, total: int) -> np.ndarray:
+    if not tl.music:
+        return np.zeros((total, 2), dtype=np.float32)
+    bed = _decode(Path(tl.music["path"]), 0.0, tl.duration + 0.1)
+    if len(bed) == 0:
+        raise SystemExit(f"music has no decodable audio: {tl.music['path']}")
+    reps = int(math.ceil(total / len(bed)))
+    bed = np.tile(bed, (reps, 1))[:total]
+    return bed * _db(float(tl.music.get("gain_db", -18.0)))
+
+
+def _duck(music: np.ndarray, speech: np.ndarray, duck_db: float) -> np.ndarray:
+    """Frame-wise speech activity -> smoothed gain curve, applied per sample."""
+    hop = int(SR * 0.05)
+    mono = speech.mean(axis=1)
+    frames = max(1, len(mono) // hop)
+    rms = np.sqrt(np.mean(mono[: frames * hop].reshape(frames, hop) ** 2, axis=1) + 1e-12)
+    db = 20.0 * np.log10(rms + 1e-9)
+    target = np.where(db > -38.0, _db(duck_db), 1.0).astype(np.float32)
+    gain = np.ones(frames, dtype=np.float32)
+    attack = 1.0 - math.exp(-0.05 / 0.08)
+    release = 1.0 - math.exp(-0.05 / 0.35)
+    for i in range(1, frames):
+        coef = attack if target[i] < gain[i - 1] else release
+        gain[i] = gain[i - 1] + (target[i] - gain[i - 1]) * coef
+    curve = np.repeat(gain, hop)
+    if len(curve) < len(music):
+        curve = np.pad(curve, (0, len(music) - len(curve)), mode="edge")
+    return music * curve[: len(music), None]
+
+
+def _sfx_bed(tl: Timeline, total: int) -> np.ndarray:
+    bed = np.zeros((total, 2), dtype=np.float32)
+    if not tl.sfx:
+        return bed
+    from cutflow import sfx_engine
+    generators = {
+        "whoosh": sfx_engine.whoosh, "sub_drop": sfx_engine.sub_drop,
+        "riser": sfx_engine.riser, "glitch_zap": sfx_engine.glitch_zap,
+        "ui_pop": sfx_engine.ui_pop,
+    }
+    for cue in tl.sfx:
+        kind = str(cue.get("kind", "")).lower()
+        if kind not in generators:
+            raise SystemExit(f"unknown sfx kind: {kind}")
+        chunk = generators[kind]().astype(np.float32)
+        if cue.get("gain_db"):
+            chunk *= _db(float(cue["gain_db"]))
+        start = int(round(float(cue.get("t", 0.0)) * SR))
+        end = min(total, start + len(chunk))
+        if end <= start:
+            continue
+        bed[start:end, 0] += chunk[: end - start]
+        bed[start:end, 1] += chunk[: end - start]
+    return bed
+
+
+def _write_wav(path: Path, audio: np.ndarray) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pcm = np.clip(audio, -1.0, 1.0)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((pcm * 32767.0).astype(np.int16).tobytes())
+    return path
+
+
+def measure_loudness(path: Path, target: float = -14.0, tp: float = -1.5) -> dict:
+    p = subprocess.run(
+        [ffmpeg(), "-nostdin", "-hide_banner", "-i", str(path), "-af",
+         f"loudnorm=I={target}:TP={tp}:LRA=11:print_format=json", "-f", "null", "-"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if p.returncode != 0:
+        raise SystemExit(f"loudnorm analysis failed: {(p.stderr or '')[-800:]}")
+    for block in re.findall(r"\{[^{}]*\}", p.stderr or ""):
+        try:
+            data = json.loads(block)
+        except json.JSONDecodeError:
+            continue
+        if "input_i" in data:
+            return data
+    raise SystemExit("loudnorm analysis produced no JSON")
+
+
+def loudnorm(src: Path, out: Path, target: float = -14.0, tp: float = -1.5) -> dict:
+    """Two-pass loudnorm + alimiter. No silent bypass: measurement must parse.
+
+    A linear loudnorm pass to the exact target then a peak limiter lands ~0.5 LU
+    quiet, because the limiter shaves the loudest transients. Aim the linear pass
+    hot so the delivered master lands on target; the limiter ceiling keeps true
+    peak under the requested ceiling (with AAC margin).
+    """
+    aim = target + 0.7
+    m = measure_loudness(src, aim, tp)
+    limit = min(1.0, 10.0 ** ((tp - 0.25) / 20.0))
+    af = (
+        f"loudnorm=I={aim}:TP={tp}:LRA=11:"
+        f"measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+        f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:"
+        f"offset={m.get('target_offset', '0.0')}:linear=true,"
+        f"alimiter=limit={limit:.4f}:level=false"
+    )
+    p = subprocess.run(
+        [ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(src), "-af", af,
+         "-ar", str(SR), "-ac", "2", "-c:a", "pcm_s16le", str(out)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if p.returncode != 0:
+        raise SystemExit(f"loudnorm apply failed: {(p.stderr or '')[-800:]}")
+    return m
+
+
+def build(tl: Timeline, workdir: Path) -> dict:
+    workdir.mkdir(parents=True, exist_ok=True)
+    total = int(round(tl.duration * SR))
+    speech, jl = build_speech(tl)
+    speech = speech[:total]
+    music = _music_bed(tl, total)
+    if tl.music:
+        music = _duck(music, speech, float(tl.music.get("duck_db", -12.0)))
+    sfx = _sfx_bed(tl, total)
+    mix = speech + music + sfx
+    mix = mix[:total]
+    raw = _write_wav(workdir / "mix_raw.wav", mix)
+    master = workdir / "master.wav"
+    stats = loudnorm(raw, master, tl.loudness_target, tl.true_peak)
+    return {
+        "master": str(master), "seconds": round(total / SR, 3),
+        "jl_windows": jl, "music": bool(tl.music), "sfx": len(tl.sfx),
+        "measured_input": stats,
+    }

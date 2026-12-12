@@ -1,29 +1,33 @@
 # Editor Brain (Director Logic)
 
 ## 4-Act Pacing Curve
-- **Hook (0Ã¢â‚¬â€œ1.5s):** highest-motion/hero shot, immediate punch (flash/zoom/rgb split), optional `sub_drop`.
-- **Build-Up:** accelerating cadence, alternate wide/close, rising energy; whoosh on motion cuts.
-- **Pre-Drop Breath:** brief hold or slow-mo (0.4Ã¢â‚¬â€œ1.2s), tension riser; reduce cuts, let viewer anticipate.
-- **Climax Drop:** beat-locked rapid cuts, strongest motion shots, heavy FX (`flash_white`, `rgb_glitch`, `zoom_crash_in`), `sub_drop`/`whoosh` SFX.
-- **Outro:** clean resolve, slower cadence, `dissolve`/`ken_burns`, logo/callout.
+- **Hook (0-1.5s):** highest-motion/hero shot, immediate punch (held zoom, sub_drop).
+- **Build-Up:** accelerating cadence, alternate wide/close; whoosh on motion cuts.
+- **Pre-Drop Breath:** brief hold (0.4-1.2s), fewer cuts, tension riser.
+- **Climax Drop:** beat-locked rapid cuts, strongest motion shots, punch-ins, sub_drop/whoosh.
+- **Outro:** slower cadence, dissolve at the section boundary, logo/callout.
 
 ## Shot Contrast Rule
 - Alternate **wide/establishing** with **tight close-up/detail**.
-- Match motion direction across cuts (left-to-right momentum continuity; avoid random reversals).
+- Match motion direction across cuts; avoid random reversals.
 - Never place two similar-angle, similar-brightness shots back-to-back.
 - Use `energy` tags from curation: `calm` for breath/outro, `high_action` for hook/drop.
 
-## Director's Cut JSON
-`plan_edit.py` outputs `timeline[]` rows with: `t,dur,act,shot_role,clip_path,energy,speed_ramp,transition_in,vfx_stack,sfx_cue`.
-Agent may edit this JSON (reorder clips, change ramps/VFX/SFX) then pass to:
+## Director's Cut JSON (timeline v2 rows)
+`plan_edit.py` emits rows with:
+`t, dur, act, shot_role, clip_path, src_in, punch, transition_in, jl`.
+
+Agents may edit the JSON (reorder clips, change `src_in`, set a real xfade name,
+raise/lower `punch`) and render it:
 ```bash
 python -m cutflow.cli render --clips clips/ --audio track.mp3 --out out.mp4 --plan work/plan.json --auto-sfx
 ```
+Or bypass the adapter and render the timeline directly:
+```bash
+python -m cutflow.cli render-timeline --timeline work/timeline.json --out out.mp4
+```
 
-## Speed ramps
-- `slow_mo` (1.35x pts) for breath/impact
-- `ramp_in` (fast then snap) for drop entries
-- `ramp_out` (snap then settle) for hook
-- `ken_burns` for outro/stills
-
-
+## Removed in v2
+`speed_ramp`, `vfx_stack`, and `sfx_cue` plan fields were never implemented;
+they are no longer emitted. Pacing comes from cut duration, held punch-ins, and
+real transitions at act boundaries.

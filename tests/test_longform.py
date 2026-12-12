@@ -22,7 +22,7 @@ def test_chunked_longform_and_chapters(tmp_path: Path):
     plan_path = tmp_path/"plan.json"
     plan_path.write_text(json.dumps(plan), encoding="utf-8")
     out = tmp_path/"out.mp4"
-    r = run(["python","-m","cutflow.cli","longform","--segments-json",str(plan_path),"--audio",str(audio),"--out",str(out),"--aspect","16:9","--fps","30"])
+    r = run(["python","-m","cutflow.cli","longform","--segments-json",str(plan_path),"--audio",str(audio),"--out",str(out),"--aspect","16:9","--resolution","320x180","--fps","30"])
     assert out.exists() and out.stat().st_size > 1000
     chapters = out.with_suffix('.chapters.txt')
     assert chapters.exists()
