@@ -324,6 +324,10 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
         if secondary and secondary.resolve() == seg.src.resolve():
             raise SystemExit(f"{seg.layout} requires a distinct secondary source (got same file as speaker)")
 
+    dims: dict[int, tuple[int, int, int]] = {}
+    for i, seg in enumerate(tl.segments):
+        if seg.label in {"intro", "outro"}:
+            dims[i] = (tl.width, tl.height, 0)
         else:
             try:
                 dims[i] = _source_dims(seg.src)
