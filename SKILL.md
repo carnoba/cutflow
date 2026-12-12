@@ -31,13 +31,16 @@ All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels
 
 ## Plain-language control
 - Parse a brief: `python -m cutflow.cli brief "clean text without black box, warm cinematic, tight cuts, keep voice untouched"`
+- Examples map to timeline: "split screen top card", "PiP corner mode", "add sweeping checklist card", "active pill captions", "UI pop sound effects".
 - Show options menu: `python -m cutflow.cli brief --menu`
 
 ## Workflow by genre
 - **Short/AMV/Action (5s+):** index (fine 100ms peaks) -> query impact_shot/highlight -> peek strip -> plan (lock cuts to beat grid) -> render (punch-ins/LUT/SFX).
 - **Vlog/Talking-head (long):** index (scdet/silence/energy/VAD) -> query dead_air/dialogue/highlight -> jumpcut/longform single-pass batches + `chapters.txt` -> inspect `--visual-qa`.
 - **Explainer/SaaS:** voiceover -> libass `.ass` -> render/lower-thirds -> inspect. **Shorts/Reels:** 9:16 face-box crop + captions (default `clean_outline`, no black box).
-- **Caption styles (pick by name):** `clean_outline` (default), `minimal_shadow`, `tiktok_pop`, `hormozi_bold`, `karaoke_glow`, `cinematic_serif`, `soft_pill`, `boxed_classic`. Use `--whisper-prompt "Name, Name"` to spell proper nouns correctly.
+- **Caption styles (pick by name):** `clean_outline` (default), `minimal_shadow`, `tiktok_pop`, `hormozi_bold`, `karaoke_glow`, `cinematic_serif`, `soft_pill`, `boxed_classic`, `active_pill`. Use `--whisper-prompt "Name, Name"` to spell proper nouns correctly.
+- **Layouts (timeline.json per-segment `layout`):** `fullscreen` (default), `split_top_card` (top UI/screen card + speaker bottom), `pip_bottom_left` (full B-roll/screen + speaker PiP).
+- **Motion cards (true-alpha qtrle overlays):** `checklist_card`, `progress_bar`, `counter_pop`, `floating_pill`, `cta_overlay`. UI SFX (`pop/click/tick/whoosh/ding`) can be timed in `sfx` cues.
 
 ## Core guards
 - Bounded RAM/indexing (<~250MB target), hybrid pre-input fast seek. Picture is encoded once per batch and stream-copied; audio is assembled separately and muxed with `-c:v copy`.

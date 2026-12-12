@@ -82,6 +82,11 @@ STYLES: dict[str, CaptionStyle] = {
         name="Boxed", font=FONT, bold=True, border=3, outline=12, shadow=0,
         primary=_c("FFFFFF"), secondary=_c("FFFFFF"), outline_color=_c("000000"),
         back_color=_c("000000", 0x00), spacing=0.0, effect="line"),
+    "active_pill": CaptionStyle(
+        name="ActivePill", font=FONT, bold=True, border=4, outline=10, shadow=0,
+        primary=_c("1A1A1A"), secondary=_c("1A1A1A"), outline_color=_c("FFFFFF"),
+        back_color=_c("FFFFFF", 0x00), spacing=0.0, effect="word_pop",
+        active=_c("2A7FFF"), words_v=3, words_h=5),
 }
 
 STYLE_NAMES: tuple[str, ...] = tuple(STYLES)

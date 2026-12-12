@@ -14,6 +14,7 @@ from pathlib import Path
 
 from cutflow.core import captions, graphics, reframe
 from cutflow.core import audio as audio_core
+from cutflow.core import layouts as layouts_core
 from cutflow.core import timeline as tl_mod
 from cutflow.core.timeline import Segment, Timeline
 from cutflow.utils import duration_s, ffmpeg, probe, video_stream
@@ -110,12 +111,62 @@ def _render_batch(tl: Timeline, idxs: list[int], out_path: Path, workdir: Path,
     graph: list[str] = []
     local = {g: j for j, g in enumerate(idxs)}
 
+    # main inputs
     for g in idxs:
         seg = tl.segments[g]
-        w, h, rot = dims[g]
-        del w, h
         inputs += ["-ss", f"{seg.src_in:.3f}", "-t", f"{seg.dur + 0.75:.3f}", "-i", str(seg.src)]
-        graph.append(_segment_chain(local[g], seg, tl, refs[g], rot))
+
+    # extra inputs for layouts (card/pip sources), indexed after mains
+    extra: dict[int, int] = {}
+    for g in idxs:
+        seg = tl.segments[g]
+        src2 = seg.card_src if seg.layout == "split_top_card" else (seg.pip_src if seg.layout == "pip_bottom_left" else None)
+        if src2:
+            extra[g] = len(inputs) // 2  # next input index (each input is 2 tokens before -i? no)
+    # rebuild with correct indices
+    inputs = []
+    for g in idxs:
+        seg = tl.segments[g]
+        inputs += ["-ss", f"{seg.src_in:.3f}", "-t", f"{seg.dur + 0.75:.3f}", "-i", str(seg.src)]
+    extra = {}
+    for g in idxs:
+        seg = tl.segments[g]
+        src2 = seg.card_src if seg.layout == "split_top_card" else (seg.pip_src if seg.layout == "pip_bottom_left" else None)
+        if src2:
+            extra[g] = len(inputs) // 6 + len(extra)  # wrong; compute directly
+    # simpler: count inputs by -i occurrences
+    inputs = []
+    def add_input(src: Path, ss: float | None = None, t: float | None = None, loop: bool = False) -> int:
+        idx = sum(1 for x in inputs if x == "-i")
+        if loop:
+            inputs.extend(["-loop", "1"])
+        if ss is not None:
+            inputs.extend(["-ss", f"{ss:.3f}"])
+        if t is not None:
+            inputs.extend(["-t", f"{t:.3f}"])
+        inputs.extend(["-i", str(src)])
+        return idx
+
+    for g in idxs:
+        seg = tl.segments[g]
+        local[g] = add_input(seg.src, ss=seg.src_in, t=seg.dur + 0.75)
+    for g in idxs:
+        seg = tl.segments[g]
+        src2 = seg.card_src if seg.layout == "split_top_card" else (seg.pip_src if seg.layout == "pip_bottom_left" else None)
+        if src2:
+            is_img = Path(src2).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+            extra[g] = add_input(Path(src2), ss=None if is_img else 0.0, t=seg.dur + 0.75, loop=is_img)
+
+    for g in idxs:
+        seg = tl.segments[g]
+        _w, _h, rot = dims[g]
+        rot_f = _rotation_filter(rot)
+        if seg.layout == "split_top_card" and g in extra:
+            graph.extend(layouts_core.split_top_card_chain(local[g], extra[g], seg, tl.width, tl.height, tl.fps, refs[g], rot_f))
+        elif seg.layout == "pip_bottom_left" and g in extra:
+            graph.extend(layouts_core.pip_bottom_left_chain(local[g], extra[g], seg, tl.width, tl.height, tl.fps, refs[g], rot_f))
+        else:
+            graph.append(layouts_core.fullscreen_chain(local[g], seg, tl.width, tl.height, tl.fps, refs[g], rot_f))
 
     # Runs of hard cuts are concatenated in one filter; xfade only where a
     # transition was actually requested, so a two-hour vlog is not 400 xfades.
@@ -155,12 +206,13 @@ def _render_batch(tl: Timeline, idxs: list[int], out_path: Path, workdir: Path,
         graph.append(f"{cur}{color_filter}[vgrade]")
         cur = "[vgrade]"
 
-    overlay_inputs = len(idxs)
+    overlay_input_count = sum(1 for x in inputs if x == "-i")
     used_overlays = 0
     for ov in tl.overlays:
         if ov["end"] <= batch_start or ov["start"] >= batch_end:
             continue
         inputs += ["-stream_loop", "-1", "-i", str(ov["path"])]
+        ov_idx = sum(1 for x in inputs if x == "-i") - 1
         ls = max(0.0, ov["start"] - batch_start)
         le = min(batch_dur, ov["end"] - batch_start)
         pos = _overlay_pos(ov, tl.width, tl.height)
@@ -168,11 +220,11 @@ def _render_batch(tl: Timeline, idxs: list[int], out_path: Path, workdir: Path,
         if ov.get("slide", True) and xexpr not in ("0", "(W-w)/2"):
             xexpr = (f"if(lt(t,{ls:.3f}),W,if(lt(t,{ls + 0.55:.3f}),"
                      f"W+(({xexpr})-W)*(t-{ls:.3f})/0.55,({xexpr})))")
-        graph.append(f"{cur}[{overlay_inputs}:v]overlay=x='{xexpr}':y='{yexpr}'"
+        graph.append(f"{cur}[{ov_idx}:v]overlay=x='{xexpr}':y='{yexpr}'"
                      f":enable='between(t,{ls:.3f},{le:.3f})'[vov{used_overlays}]")
         cur = f"[vov{used_overlays}]"
-        overlay_inputs += 1
         used_overlays += 1
+    del overlay_input_count
 
     if captions_path:
         ass = (f"ass=filename='{_ff_path(captions_path)}':fontsdir='{_ff_path(captions.fonts_dir())}'")
@@ -281,7 +333,32 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
         captions_path = captions.write_ass(tl.caption_events, workdir / "captions.ass",
                                            tl.width, tl.height, style)
 
+    # materialize generated motion cards (true-alpha qtrle)
+    from cutflow.core import cards as cards_core
     for ov in tl.overlays:
+        if ov.get("kind") and not ov.get("path"):
+            kind = str(ov["kind"])
+            dur = max(0.2, float(ov.get("end", 2.0)) - float(ov.get("start", 0.0)))
+            mov = workdir / f"card_{kind}_{len(list(workdir.glob('card_*.mov')))}.mov"
+            kw = {k: v for k, v in ov.items() if k not in {"kind", "path", "start", "end", "x", "y", "slide", "sfx"}}
+            # avoid collision with overlay time window
+            if "start_value" in kw:
+                kw["start"] = kw.pop("start_value")
+            if "end_value" in kw:
+                kw["end"] = kw.pop("end_value")
+            kw.setdefault("dur", dur)
+            kw.setdefault("fps", tl.fps)
+            if "width" not in kw:
+                kw["width"] = min(tl.width - 120, 900) if tl.width <= 1200 else 900
+            if "height" not in kw:
+                kw["height"] = 520 if kind == "checklist_card" else (220 if kind == "counter_pop" else 160)
+            cards_core.make_card(kind, mov, **kw)
+            ov["path"] = mov
+            if ov.get("sfx", True):
+                sfx_kind = "tick" if kind == "checklist_card" else ("whoosh" if kind == "cta_overlay" else "pop")
+                tl.sfx.append({"kind": sfx_kind, "t": float(ov.get("start", 0.0)), "gain_db": -12.0})
+        if not ov.get("path"):
+            continue
         if Path(ov["path"]).suffix.lower() in {".png", ".webp"}:
             dur = max(0.2, ov["end"] - ov["start"])
             mov = workdir / f"overlay_{len(list(workdir.glob('overlay_*.mov')))}.mov"

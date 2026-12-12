@@ -16,13 +16,13 @@ def test_default_clean_outline_is_boxless():
     assert "Dialogue:" in ass
 
 
-def test_eight_caption_styles_render():
+def test_nine_caption_styles_render():
     segs = [{"start": 0.0, "end": 1.2, "text": "hello there world now",
              "words": [{"word": "hello", "start": 0.0, "end": 0.3},
                        {"word": "there", "start": 0.3, "end": 0.6},
                        {"word": "world", "start": 0.6, "end": 0.9},
                        {"word": "now", "start": 0.9, "end": 1.2}]}]
-    assert len(STYLE_NAMES) == 8
+    assert len(STYLE_NAMES) == 9
     for name in STYLE_NAMES:
         ass = segments_to_ass(segs, 1920, 1080, name)
         assert "Dialogue:" in ass
@@ -31,6 +31,9 @@ def test_eight_caption_styles_render():
     assert ",3," in next(line for line in boxed.splitlines() if line.startswith("Style:"))
     pill = segments_to_ass(segs, 1920, 1080, "soft_pill")
     assert ",4," in next(line for line in pill.splitlines() if line.startswith("Style:"))
+    active = segments_to_ass(segs, 1920, 1080, "active_pill")
+    assert ",4," in next(line for line in active.splitlines() if line.startswith("Style:"))
+    assert "Dialogue:" in active
 
 
 def test_ass_escapes_injection_and_keeps_safe_margins():

@@ -111,18 +111,17 @@ def _sfx_bed(tl: Timeline, total: int) -> np.ndarray:
     if not tl.sfx:
         return bed
     from cutflow import sfx_engine
-    generators = {
-        "whoosh": sfx_engine.whoosh, "sub_drop": sfx_engine.sub_drop,
-        "riser": sfx_engine.riser, "glitch_zap": sfx_engine.glitch_zap,
-        "ui_pop": sfx_engine.ui_pop,
-    }
+    generators = dict(getattr(sfx_engine, "GENERATORS", {}))
+    generators.setdefault("pop", generators.get("ui_pop"))
     for cue in tl.sfx:
-        kind = str(cue.get("kind", "")).lower()
-        if kind not in generators:
+        kind = str(cue.get("kind") or cue.get("type") or "").lower()
+        if kind not in generators or generators[kind] is None:
             raise SystemExit(f"unknown sfx kind: {kind}")
-        chunk = generators[kind]().astype(np.float32)
+        fn = generators[kind]
+        dur = cue.get("duration")
+        chunk = (fn(duration=float(dur), sr=SR) if dur else fn(sr=SR)).astype(np.float32)
         if cue.get("gain_db"):
-            chunk *= _db(float(cue["gain_db"]))
+            chunk = chunk * _db(float(cue["gain_db"]))
         start = int(round(float(cue.get("t", 0.0)) * SR))
         end = min(total, start + len(chunk))
         if end <= start:

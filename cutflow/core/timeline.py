@@ -31,6 +31,9 @@ class TimelineError(ValueError):
     pass
 
 
+LAYOUTS = frozenset({"fullscreen", "split_top_card", "pip_bottom_left"})
+
+
 @dataclass
 class Segment:
     src: Path
@@ -43,6 +46,9 @@ class Segment:
     gain_db: float = 0.0
     jl: str = "cut"
     label: str = ""
+    layout: str = "fullscreen"
+    card_src: Path | None = None   # split_top_card: top card media
+    pip_src: Path | None = None    # pip_bottom_left: speaker inset
     start: float = 0.0       # filled by layout()
     audio_start: float = 0.0  # filled by layout()
     src_audio_in: float = 0.0
@@ -54,7 +60,9 @@ class Segment:
             "transition": ({"type": self.transition_type, "dur": self.transition_dur}
                            if self.transition_type and self.transition_dur > 0 else None),
             "punch": self.punch, "reframe": self.reframe, "gain_db": self.gain_db,
-            "jl": self.jl, "label": self.label,
+            "jl": self.jl, "label": self.label, "layout": self.layout,
+            "card_src": str(self.card_src) if self.card_src else None,
+            "pip_src": str(self.pip_src) if self.pip_src else None,
             "start": round(self.start, 3), "audio_start": round(self.audio_start, 3),
         }
 
@@ -184,11 +192,20 @@ def from_dict(data: dict[str, Any], base_dir: str | Path | None = None) -> Timel
         jl = str(row.get("jl", "cut")).upper()
         if jl not in {"CUT", "J", "L"}:
             raise TimelineError(f"segments[{i}].jl must be cut, J or L")
+        layout_mode = str(row.get("layout", "fullscreen")).lower()
+        if layout_mode not in LAYOUTS:
+            raise TimelineError(f"segments[{i}].layout must be one of {sorted(LAYOUTS)}")
+        card_src = _resolve(row["card_src"], base) if row.get("card_src") else None
+        pip_src = _resolve(row["pip_src"], base) if row.get("pip_src") else None
+        for name, p in (("card_src", card_src), ("pip_src", pip_src)):
+            if p and not p.exists():
+                raise TimelineError(f"segment {i} {name} not found: {p}")
         segs.append(Segment(
             src=src, src_in=src_in, dur=dur, transition_type=tr_type,
             transition_dur=tr_dur, punch=punch, reframe=reframe,
             gain_db=_f(row.get("gain_db", 0.0), f"segments[{i}].gain_db", -60.0, 24.0),
-            jl=jl.lower(), label=str(row.get("label") or ""),
+            jl=jl.lower(), label=str(row.get("label") or ""), layout=layout_mode,
+            card_src=card_src, pip_src=pip_src,
         ))
 
     # Transitions may not eat more than half of either neighbour.
@@ -218,17 +235,23 @@ def from_dict(data: dict[str, Any], base_dir: str | Path | None = None) -> Timel
 
     overlays = []
     for i, ov in enumerate(data.get("overlays") or []):
-        if not isinstance(ov, dict) or not ov.get("path"):
-            raise TimelineError(f"overlays[{i}] needs a path")
-        p = _resolve(ov["path"], base)
-        if not p.exists():
+        if not isinstance(ov, dict) or (not ov.get("path") and not ov.get("kind")):
+            raise TimelineError(f"overlays[{i}] needs a path or kind")
+        p = _resolve(ov["path"], base) if ov.get("path") else None
+        if p and not p.exists():
             raise TimelineError(f"overlays[{i}] file not found: {p}")
-        overlays.append({
+        row = {
             "path": p, "start": max(0.0, _f(ov.get("start", 0), f"overlays[{i}].start", 0.0)),
             "end": _f(ov.get("end", 3.0), f"overlays[{i}].end", 0.05),
             "x": str(ov.get("x", "center")), "y": str(ov.get("y", "bottom")),
             "slide": bool(ov.get("slide", True)),
-        })
+        }
+        # pass through motion-card fields
+        for k in ("kind", "items", "text", "subtext", "label", "header", "start_value", "end_value",
+                  "row_times", "width", "height", "sfx"):
+            if k in ov:
+                row[k] = ov[k]
+        overlays.append(row)
 
     tl = Timeline(
         segments=segs, width=width, height=height, fps=fps,

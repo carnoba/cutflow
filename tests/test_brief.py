@@ -26,6 +26,14 @@ def test_parse_user_brief_urdu_and_menu():
     assert menu["intro"]["enabled"] is True
 
 
+def test_parse_user_brief_maps_v22_features():
+    b = parse_user_brief('split screen top card, add sweeping checklist card, active pill captions, UI pop sound effects, PiP corner mode')
+    assert b["layout"] in {"split_top_card", "pip_bottom_left"}
+    assert any(c["kind"] == "checklist_card" for c in b["cards"])
+    assert b["caption_style"] == "active_pill"
+    assert b["ui_sfx"] is True
+
+
 def test_transcribe_accepts_initial_prompt_kwarg():
     # signature/kwarg contract only; we don't run the model here
     assert "initial_prompt" in transcribe.__code__.co_varnames

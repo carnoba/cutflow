@@ -14,7 +14,7 @@ import numpy as np
 
 from cutflow.utils import ensure_dir
 
-SFX_TYPES = ["whoosh", "sub_drop", "riser", "glitch_zap", "ui_pop"]
+SFX_TYPES = ["whoosh", "sub_drop", "riser", "glitch_zap", "ui_pop", "pop", "click", "tick", "ding"]
 
 
 def _norm(x: np.ndarray) -> np.ndarray:
@@ -91,12 +91,47 @@ def ui_pop(duration: float = 0.08, sr: int = 44100) -> np.ndarray:
     return _norm(sig.astype(np.float32))
 
 
+def pop(duration: float = 0.09, sr: int = 44100) -> np.ndarray:
+    n = int(duration * sr)
+    t = np.arange(n) / sr
+    sig = np.sin(2 * math.pi * 700 * t) * np.exp(-45 * t) + 0.2 * np.sin(2 * math.pi * 1400 * t) * np.exp(-70 * t)
+    return _norm(sig.astype(np.float32))
+
+
+def click(duration: float = 0.035, sr: int = 44100) -> np.ndarray:
+    n = max(1, int(duration * sr))
+    t = np.arange(n) / sr
+    rng = np.random.default_rng(21)
+    noise = rng.standard_normal(n).astype(np.float32) * np.exp(-220 * t)
+    tone = np.sin(2 * math.pi * 2200 * t) * np.exp(-180 * t)
+    return _norm((0.6 * noise + 0.4 * tone).astype(np.float32))
+
+
+def tick(duration: float = 0.045, sr: int = 44100) -> np.ndarray:
+    n = max(1, int(duration * sr))
+    t = np.arange(n) / sr
+    sig = np.sin(2 * math.pi * 1600 * t) * np.exp(-120 * t)
+    return _norm(sig.astype(np.float32))
+
+
+def ding(duration: float = 0.22, sr: int = 44100) -> np.ndarray:
+    n = max(1, int(duration * sr))
+    t = np.arange(n) / sr
+    sig = (np.sin(2 * math.pi * 1320 * t) * np.exp(-10 * t)
+           + 0.35 * np.sin(2 * math.pi * 2640 * t) * np.exp(-16 * t))
+    return _norm(sig.astype(np.float32))
+
+
 GENERATORS = {
     "whoosh": whoosh,
     "sub_drop": sub_drop,
     "riser": riser,
     "glitch_zap": glitch_zap,
     "ui_pop": ui_pop,
+    "pop": pop,
+    "click": click,
+    "tick": tick,
+    "ding": ding,
 }
 
 

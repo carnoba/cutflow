@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.2.0 - 2026-12-12
+
+### Layouts
+- Per-segment `layout` modes in timeline v2: `fullscreen` (default), `split_top_card` (bordered top screen/UI card + speaker bottom), `pip_bottom_left` (full-screen main + speaker PiP).
+
+### Motion cards + UI SFX
+- True-alpha animated motion cards (`qtrle`/`argb` MOV, no colorkey): `checklist_card` (sweeping highlight rows + counter), `progress_bar`, `counter_pop`, `floating_pill`, `cta_overlay`.
+- New caption preset `active_pill` (white rounded pill with active-word highlight). Total 9 caption styles.
+- Procedural UI micro-SFX: `pop`, `click`, `tick`, `ding` (plus existing whoosh/riser/sub_drop/glitch_zap/ui_pop), mixed into the -14 LUFS master.
+
+### Brief
+- `parse_user_brief` maps "split screen top card", "PiP corner mode", "sweeping checklist card", "active pill captions", "UI pop sound effects" to timeline settings.
+
 ## v2.1.0 - 2026-12-12
 
 ### Captions

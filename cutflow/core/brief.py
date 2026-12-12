@@ -27,6 +27,7 @@ COLOR_ALIASES = {
 }
 
 CAPTION_ALIASES = {
+    "active pill": "active_pill", "active_pill": "active_pill",
     "clean text": "clean_outline", "no box": "clean_outline", "without black box": "clean_outline",
     "boxless": "clean_outline", "clean": "clean_outline", "outline": "clean_outline",
     "minimal": "minimal_shadow", "shadow only": "minimal_shadow",
@@ -174,6 +175,9 @@ def parse_user_brief(text: str) -> dict[str, Any]:
         "blur_regions": [],
         "aspect": None,
         "target_seconds": None,
+        "layout": "fullscreen",
+        "cards": [],
+        "ui_sfx": False,
         "notes": [],
     }
 
@@ -245,6 +249,24 @@ def parse_user_brief(text: str) -> dict[str, Any]:
     out["blur_regions"] = _parse_blur_regions(b)
     if _has(b, "blur") and not out["blur_regions"]:
         out["notes"].append("blur requested but no timestamp found; add e.g. 'blur screen at 01:20'")
+
+    # layouts / motion cards / UI SFX
+    if _has(b, "split screen top card", "split-screen top card", "split top card", "top card layout"):
+        out["layout"] = "split_top_card"
+    elif _has(b, "pip", "picture in picture", "picture-in-picture", "corner mode", "pip bottom left"):
+        out["layout"] = "pip_bottom_left"
+    if _has(b, "checklist", "sweeping checklist"):
+        out["cards"].append({"kind": "checklist_card"})
+    if _has(b, "progress bar"):
+        out["cards"].append({"kind": "progress_bar"})
+    if _has(b, "counter pop", "counter"):
+        out["cards"].append({"kind": "counter_pop"})
+    if _has(b, "floating pill", "callout pill"):
+        out["cards"].append({"kind": "floating_pill"})
+    if _has(b, "cta overlay", "end card", "comment keyword"):
+        out["cards"].append({"kind": "cta_overlay"})
+    if _has(b, "ui pop sound", "ui sfx", "micro-sfx", "micro sfx", "sound effect", "pop sound", "click sound"):
+        out["ui_sfx"] = True
 
     # numbered menu shortcuts when the user replies with choices like "1,3,a"
     tokens = set(re.findall(r"\b([1-9]|[a-d])\b", b))
