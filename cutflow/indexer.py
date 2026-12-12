@@ -261,8 +261,16 @@ def index_media(source: str | Path, out_json: str | Path, thumbs_dir: str | Path
             _composite_strip(frames, strip)
             if strip.exists(): filmstrip = [str(strip)]
 
+    # sensitive flags (speech + visual heuristics)
+    try:
+        from cutflow.privacy_blur import scan_sensitive_moments
+        sensitive_flags = scan_sensitive_moments(src, transcript_segments=speech)
+    except Exception:
+        sensitive_flags = []
+
     dom = {
-        "version": "1.1",
+        "version": "1.2",
+        "sensitive_flags": sensitive_flags,
         "source": {"path": str(src), "duration_s": round(dur,3), "width": display_size(vs)[0], "height": display_size(vs)[1], "mode": mode},
         "summary": {"nodes": len(nodes), "scene_cuts": len(scene_times), "silences": len(silences), "speech_segments": len(speech), "whisper_model": whisper_model, "avg_audio_db": round(energy_avg,3)},
         "filmstrip": filmstrip,

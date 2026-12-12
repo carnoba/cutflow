@@ -11,7 +11,14 @@ metadata:
 All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels/TikTok, AMVs/action montages). Measure, render, verify.
 
 ## Mandatory loop (ANY raw footage: 5s to 5h)
-1. `index` raw media -> `video_dom.json` (bounded RAM). 2. `query` DOM nodes (type/keyword/motion/energy/time). 3. `peek` only shortlisted frames (fast-seek, `start/peak/end` strip + safe-zone grid). 4. `plan` (use `--dom`) & `render` / `longform`. 5. `inspect --visual-qa` (+ fix max 2).
+1. `index` raw media -> `video_dom.json` (bounded RAM, includes `sensitive_flags[]`). 2. `query` DOM nodes (type/keyword/motion/energy/time). 3. `peek` only shortlisted frames (fast-seek strip + safe-zone grid). 4. `plan` (use `--dom`/`--brief`) & `render` / `longform`. 5. `inspect --visual-qa` (+ fix max 2).
+
+## Pre-Edit Client Discovery Gate (when user gives footage but not full instructions)
+- First run `index` silently, then act like a hired human editor and ask a crisp checklist (user may reply "you decide"):
+  1. **Target runtime & format:** state raw duration (e.g. "45 min raw") and ask final length (2-min highlight / 12-min YouTube / 30s 9:16 Reel).
+  2. **Keep vs cut:** list main detected scenes/topics; ask what MUST stay, what to cut (boring/retakes/walking), keep voice untouched?
+  3. **Style:** transitions (clean cuts/dissolve/whip), intro/outro, captions on/off, color mood.
+  4. **Privacy/secret alert:** if `sensitive_flags[]` found screen/card/ID/address/spoken secret, list timestamps and ask "blur these? anything else?" before render.
 
 ## Safety / engine
 - Explicit invocation only. Never overwrite user media; write only to user-named job/output dirs. No copyrighted assets in repo.

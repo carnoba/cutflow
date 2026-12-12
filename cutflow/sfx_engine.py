@@ -181,5 +181,5 @@ def make_pulse_bed(duration: float, out: Path, bpm: float = 120.0, volume_db: fl
     # low volume
     gain = 10 ** (volume_db / 20.0)
     sig = (sig * gain).astype(np.float32)
-    write_wav(out, sig, sr)
+    _write_wav(out, sig, sr)
     return out

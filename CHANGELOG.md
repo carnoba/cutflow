@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.3.0 ? 2026-12-12
+
+### Added
+- **Sensitive-moment scanner:** `index` now emits `sensitive_flags[]` (speech keyword cues + lightweight visual screen/card heuristics) in `video_dom.json`.
+- **Privacy blur engine:** `cutflow blur` / `privacy_blur.py` applies timestamped gaussian/pixelate region blur (ffmpeg crop+overlay) for screen/card/face regions.
+- **Client Discovery Gate:** `SKILL.md` requires pre-edit intake (runtime/target, keep-vs-cut, style/intro-outro/captions, proactive privacy alert).
+- **Brief parser:** `parse_brief()` maps plain-language instructions to deterministic flags (target, transitions, captions, intro/outro, color, blur regions).
+- **MCP/CLI:** added scan/blur/brief tools and commands.
+
+
 ## v1.2.1 ? 2026-12-12
 
 ### Fixed / Wired

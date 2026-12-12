@@ -20,6 +20,8 @@ from cutflow.sfx_engine import generate_sfx as _sfx
 from cutflow.stems import separate_stems as _stems
 from cutflow.utils import dump_json, ensure_dir
 from cutflow.indexer import index_media as _index, query_dom as _query, peek_frame as _peek
+from cutflow.privacy_blur import scan_sensitive_moments as _scan_sensitive, apply_blur_regions as _apply_blur
+from cutflow.plan_edit import parse_brief as _parse_brief
 
 mcp = FastMCP("cutflow")
 
@@ -122,6 +124,24 @@ def query_video_dom(dom_path: str, node_type: str = "", keyword: str = "", min_m
 def peek_frame(source_path: str, ts: float, out_path: str, mode: str = "single", peak_ts: float = -1.0) -> dict[str, Any]:
     """Fast-seek frame peek (hybrid keyframe seek). mode=single|strip (start/peak/end) with safe-zone grid."""
     return _peek(source_path, ts, out_path, mode=mode, peak_ts=(None if peak_ts < 0 else peak_ts))
+
+@mcp.tool()
+def scan_sensitive_moments_tool(video_path: str) -> dict[str, Any]:
+    """Scan video for sensitive speech/visual leaks. Returns flags with timestamps/suggested boxes."""
+    flags = _scan_sensitive(Path(video_path))
+    return {"count": len(flags), "flags": flags}
+
+@mcp.tool()
+def apply_privacy_blur(video_path: str, out_path: str, blur_regions_json: str) -> dict[str, Any]:
+    """Apply timestamped blur/pixelate regions. blur_regions_json is JSON list of {start,end,x,y,w,h,style}."""
+    regions = json.loads(blur_regions_json)
+    return _apply_blur(Path(video_path), Path(out_path), regions)
+
+@mcp.tool()
+def parse_edit_brief(brief: str) -> dict[str, Any]:
+    """Parse plain-language edit brief into deterministic flags."""
+    return _parse_brief(brief)
+
 
 
 @mcp.tool()

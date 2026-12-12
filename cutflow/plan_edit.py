@@ -179,3 +179,35 @@ if __name__ == "__main__":
     main()
 
 
+
+
+def parse_brief(brief: str) -> dict:
+    b = (brief or "").lower()
+    import re as _re
+    out = {"target_seconds": None, "preserve_voice": True, "dedupe_retakes": True,
+           "transition_style": "clean_cuts", "subtitles": False, "intro": False, "outro": False,
+           "blur_regions": [], "color_preset": "neutral"}
+    m = _re.search(r"(\d+)\s*(?:s|sec|secs|seconds)\b", b)
+    if m: out["target_seconds"] = int(m.group(1))
+    m = _re.search(r"(?:down to|to|into)\s+(\d+)\s*(?:m|min|mins|minutes)\b", b)
+    if m:
+        out["target_seconds"] = int(m.group(1)) * 60
+    else:
+        mins = _re.findall(r"(\d+)\s*(?:m|min|mins|minutes)\b", b)
+        if mins:
+            out["target_seconds"] = int(min(mins, key=lambda x:int(x))) * 60
+    if any(x in b for x in ["9:16","vertical","reel","shorts","tiktok"]): out["aspect"] = "9:16"
+    if any(x in b for x in ["16:9","horizontal","youtube","landscape"]): out.setdefault("aspect","16:9")
+    if "smooth" in b or "dissolve" in b: out["transition_style"] = "dissolve"
+    if "whip" in b: out["transition_style"] = "whip"
+    if "hard cut" in b or "clean cut" in b: out["transition_style"] = "clean_cuts"
+    if "caption" in b or "subtitle" in b: out["subtitles"] = True
+    if "intro" in b: out["intro"] = True
+    if "outro" in b or "end screen" in b: out["outro"] = True
+    if "warm" in b: out["color_preset"] = "warm"
+    if "moody" in b or "cinema" in b: out["color_preset"] = "cinema_moody"
+    for bm in _re.finditer(r"blur\s+(?:card|screen|phone|face|region)\s+at\s+(\d+):(\d+)(?:\s*-\s*(\d+):(\d+))?", b):
+        st = int(bm.group(1))*60 + int(bm.group(2))
+        en = (int(bm.group(3))*60 + int(bm.group(4))) if bm.group(3) else st + 6
+        out["blur_regions"].append({"start": st, "end": en, "x":0.35, "y":0.45, "w":0.3, "h":0.2, "style":"pixelate"})
+    return out

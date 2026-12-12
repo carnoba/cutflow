@@ -162,6 +162,15 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--mode", choices=["single","strip"], default="single")
     p.add_argument("--peak-ts", type=float, default=None)
 
+    p = sub.add_parser("blur", help="Apply timestamped privacy blur/pixelate regions")
+    p.add_argument("video", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--blur", action="append", default=[], help="start=..,end=..,x=..,y=..,w=..,h=..,style=gaussian|pixelate")
+
+    p = sub.add_parser("scan-sensitive", help="Scan video for sensitive speech/visual leaks")
+    p.add_argument("video", type=Path)
+    p.add_argument("--out", type=Path, default=None)
+
     p = sub.add_parser("demo", help="Generate synthetic demo assets")
     p.add_argument("--out", type=Path, default=Path("demo_assets"))
     p.add_argument("--duration", type=float, default=20.0)
@@ -280,6 +289,17 @@ def main(argv: list[str] | None = None) -> None:
         from cutflow.indexer import main as _m
         sys.argv = ["indexer", "peek", str(args.source), "--ts", str(args.ts), "--out", str(args.out), "--mode", args.mode]
         if args.peak_ts is not None: sys.argv += ["--peak-ts", str(args.peak_ts)]
+        _m()
+    elif args.cmd == "blur":
+        from cutflow.privacy_blur import main as _m
+        sys.argv = ["privacy_blur", "blur", str(args.video), "--out", str(args.out)]
+        for b in (args.blur or []):
+            sys.argv += ["--blur", b]
+        _m()
+    elif args.cmd == "scan-sensitive":
+        from cutflow.privacy_blur import main as _m
+        sys.argv = ["privacy_blur", "scan", str(args.video)]
+        if args.out: sys.argv += ["--out", str(args.out)]
         _m()
     elif args.cmd == "demo":
         from cutflow.generate_demo_assets import main as _m
