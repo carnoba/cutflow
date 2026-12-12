@@ -6,6 +6,7 @@ if __package__ in (None, ""):
     _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent))
 
 import argparse
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -120,7 +121,7 @@ def _auto_transcribe(input_path: Path) -> list[dict] | None:
     except Exception:
         return None
     try:
-        model = WhisperModel("small", device="cpu", compute_type="int8")
+        model = WhisperModel(os.environ.get("CUTFLOW_WHISPER_MODEL","base"), device="cpu", compute_type="int8")
         import numpy as _np, subprocess as _sp, tempfile as _tf, os as _os
         from cutflow.utils import ffmpeg as _ff
         tmpwav = _tf.NamedTemporaryFile(suffix='.wav', delete=False); tmpwav.close()

@@ -93,7 +93,11 @@ def _speech_nodes(src: Path, dur: float) -> tuple[list[dict], str]:
         from faster_whisper import WhisperModel  # type: ignore
     except Exception:
         return [], "none"
-    model_name = os.environ.get("CUTFLOW_WHISPER_MODEL", "small")
+    # fast CPU default: base for long videos (>15 min) unless overridden
+    default_model = "small"
+    if dur > 900:
+        default_model = "base"
+    model_name = os.environ.get("CUTFLOW_WHISPER_MODEL", default_model)
     try:
         model = WhisperModel(model_name, device="cpu", compute_type="int8")
         # decode via ffmpeg to avoid PyAV version incompat issues
