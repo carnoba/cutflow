@@ -18,7 +18,11 @@ Vlogs. Explainers. Shorts. Montages. AMVs. — locally, for free.
 
 
 
-https://github.com/user-attachments/assets/1f4ad136-52fb-476d-8acb-251e921f4f55
+
+
+https://github.com/user-attachments/assets/1d5138bc-579c-484d-afaa-9500e5813dad
+
+
 
 
 
