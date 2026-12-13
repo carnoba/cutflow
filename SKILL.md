@@ -1,12 +1,12 @@
 ---
 name: cutflow
-description: "Manual invocation only ? load ONLY when the user explicitly runs /cutflow or asks to load cutflow. All-in-one video studio: vlogs, talking-heads, explainers, Shorts/Reels, AMVs/montages. Uses Video DOM for any raw footage."
+description: "Manual invocation only - load ONLY when the user explicitly runs /cutflow or asks to load cutflow. All-in-one video studio: vlogs, talking-heads, explainers, Shorts/Reels, AMVs/montages. Uses Video DOM for any raw footage."
 disable-model-invocation: true
 metadata:
   opencode/autoinvoke: false
 ---
 
-# Cutflow ? Studio Director
+# Cutflow - Studio Director
 
 All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels/TikTok, AMVs/action montages). Measure, render, verify. v2 renders every path through one validated timeline and one encode core.
 
@@ -22,11 +22,11 @@ All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels
 
 ## Safety / engine
 - Explicit invocation only. Never overwrite user media; write only to user-named job/output dirs. No copyrighted assets in repo.
-- Canonical: **Python + FFmpeg/ffprobe + NumPy**. Optional: `edge-tts`, `faster-whisper`, `Pillow`, `demucs`, `opencv-python-headless` (face-box reframe; center crop without it).
+- Canonical: **Python + FFmpeg/ffprobe + NumPy**. Optional: `edge-tts`, `faster-whisper`, `Pillow`, `demucs`, `opencv-python-headless` (face-box reframe; center crop without it). Rendering, Whisper transcription and QA run locally; `edge-tts` narration is Microsoft's online TTS (pre-recorded local audio works offline).
 - **If MCP tools are available, use MCP tools; otherwise run `cutflow` / `python -m cutflow.cli` commands.** QA retry max 2; if no vision, use JSON/text DOM summary.
 
 ## Unified interface
-- CLI: `python -m cutflow.cli <doctor|index|query|peek|plan|brief|beats|curate|voice|subtitles|sfx|stems|jumpcut|vlog|longform|render|render-timeline|inspect|demo>`
+- CLI: `python -m cutflow.cli <doctor|index|query|peek|plan|brief|beats|curate|voice|subtitles|captions|sfx|stems|jumpcut|vlog|longform|render|render-timeline|explainer|qa|inspect|demo>`
 - MCP: `check_studio_environment`, `index_video_dom`, `query_video_dom`, `peek_frame`, `create_edit_plan`, `analyze_beat_grid`, `curate_and_dedupe_clips`, `generate_voiceover`, `generate_kinetic_subtitles`, `generate_procedural_sfx`, `separate_audio_stems`, `render_beat_synced_edit`, `render_timeline`, `render_longform`, `inspect_output_video`
 
 ## Plain-language control
@@ -41,6 +41,7 @@ All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels
 - **Caption styles (pick by name):** `clean_outline` (default), `minimal_shadow`, `tiktok_pop`, `hormozi_bold`, `karaoke_glow`, `cinematic_serif`, `soft_pill`, `boxed_classic`, `active_pill`. Use `--whisper-prompt "Name, Name"` to spell proper nouns correctly.
 - **Layouts (timeline.json per-segment `layout`):** `fullscreen` (default), `split_top_card` (top UI/screen card + speaker bottom), `pip_bottom_left` (full B-roll/screen + speaker PiP).
 - **Motion cards (true-alpha qtrle overlays):** `checklist_card`, `progress_bar`, `counter_pop`, `floating_pill`, `cta_overlay`. UI SFX (`pop/click/tick/whoosh/ding`) can be timed in `sfx` cues.
+- **Explainer presets:** `cutflow themes` lists 5 themes (`keynote_light`, `emerald_gold`, `obsidian_indigo`, `sunset_graphite`, `monochrome_pro`) and 4 mascots (`director_bot`, `cyber_orb`, `pixel_fox`, `keycap_classic`). Reproducible demo: `examples/cutflow_demo_reel/`.
 
 ## Core guards
 - Bounded RAM/indexing (<~250MB target), hybrid pre-input fast seek. Picture is encoded once per batch and stream-copied; audio is assembled separately and muxed with `-c:v copy`.
@@ -49,7 +50,7 @@ All-in-one autonomous video editing studio (vlogs, explainers/SaaS, Shorts/Reels
 - Audio masters to -14 LUFS with a limiter; render fails loudly on A/V duration mismatch.
 
 ## References (load only when needed)
-- `references/editor-brain.md` ? `references/vfx-library.md` ? `references/presets.md` ? `references/overlays.md` ? `references/mcp.md`
+- `references/editor-brain.md` · `references/vfx-library.md` · `references/presets.md` · `references/overlays.md` · `references/mcp.md`
 
 ## 10s demo
 ```bash

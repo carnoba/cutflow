@@ -32,6 +32,68 @@ def check_ass_overlaps(ass_path: Path, gap: float = 0.0) -> dict:
     return {"ok": overlaps == 0, "overlaps": overlaps}
 
 
+def av_sync(path: Path) -> dict:
+    """Container A/V alignment: |video stream duration - audio stream duration|."""
+    info = probe(Path(path))
+    vs = video_stream(info)
+    fmt_dur = float(info.get("format", {}).get("duration") or 0.0)
+    vdur = float(vs.get("duration") or fmt_dur)
+    adur = fmt_dur
+    for st in info.get("streams", []):
+        if st.get("codec_type") == "audio":
+            adur = float(st.get("duration") or fmt_dur)
+    return {"video": round(vdur, 3), "audio": round(adur, 3),
+            "delta_ms": round(abs(vdur - adur) * 1000.0, 1)}
+
+
+def audit_video(video: Path, ass_path: Path | None = None,
+                samples: int = 7) -> dict:
+    """Measured export audit used by `cutflow qa` (and strict mode).
+
+    Checks: ASS cue overlaps, loudness (-14.0 +/- 0.5 LUFS), true peak
+    (<= -1.5 dBTP), blank keyframes, A/V drift (<= 100 ms) and long silent gaps.
+    """
+    import tempfile
+    video = Path(video)
+    info = probe(video)
+    vs = video_stream(info)
+    duration = float(vs.get("duration") or info.get("format", {}).get("duration") or 0.0)
+    fps = vs.get("r_frame_rate") or info.get("format", {}).get("duration")
+    loud = _measure_loudness(video)
+    loud_ok = loud["i"] is not None and abs(loud["i"] + 14.0) <= 0.5
+    tp_ok = loud["tp"] is not None and loud["tp"] <= -1.5
+    ass = check_ass_overlaps(Path(ass_path)) if ass_path else {"ok": True, "overlaps": 0}
+    sync = av_sync(video)
+    sync_ok = sync["delta_ms"] <= 100.0
+    wd = Path(tempfile.mkdtemp(prefix="cutflow_qa_"))
+    try:
+        times = [round(min(max(0.1, duration * (i + 0.5) / samples), max(0.1, duration - 0.1)), 2)
+                 for i in range(samples)]
+        frames = extract_keyframes(video, times, wd / "frames")
+        fcheck = check_frames(frames)
+        wav = wd / "a.wav"
+        subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(video), "-vn",
+                        "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", str(wav)],
+                       capture_output=True)
+        cont = (speech_continuity_audit(wav, [(0.0, duration)], max_gap=0.8)
+                if wav.exists() else {"ok": True, "max_silent_gap": 0.0})
+    finally:
+        import shutil
+        shutil.rmtree(wd, ignore_errors=True)
+    checks = {
+        "loudness": {"ok": bool(loud_ok), "measured": loud["i"], "target": -14.0, "tol": 0.5},
+        "true_peak": {"ok": bool(tp_ok), "measured": loud["tp"], "limit": -1.5},
+        "subtitle_overlaps": {"ok": bool(ass["ok"]), "measured": ass["overlaps"]},
+        "blank_frames": {"ok": bool(fcheck["ok"]), "measured": fcheck.get("blank", 0),
+                         "duplicate_adjacent": fcheck.get("duplicate_adjacent", 0)},
+        "av_sync": {"ok": bool(sync_ok), **sync, "limit_ms": 100.0},
+        "silence": {"ok": bool(cont["ok"]), "max_gap_s": cont.get("max_silent_gap", 0.0),
+                    "limit_s": cont.get("max_gap", 0.8)},
+    }
+    return {"video": str(video), "duration": round(duration, 3), "fps": fps,
+            "checks": checks, "ok": all(c["ok"] for c in checks.values())}
+
+
 def _measure_loudness(path: Path) -> dict:
     p = subprocess.run(
         [ffmpeg(), "-nostdin", "-hide_banner", "-i", str(path), "-af",

@@ -267,6 +267,298 @@ def _tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
     return out
 
 
+# ---------------------------------------------------------------- director_bot
+TITAN_TOP = (246, 248, 252)
+TITAN_BOT = (150, 159, 175)
+TITAN_EDGE = (104, 113, 131)
+COBALT = (37, 99, 235)
+LED_CYAN = (56, 189, 248)
+CORAL = (249, 115, 22)
+VISOR = (13, 20, 36)
+
+
+def _titan(img: Image.Image, box, radius: float) -> None:
+    s = SS
+    x0, y0, x1, y1 = [int(v * s) for v in box]
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle([x0, y0, x1, y1], radius=int(radius * s), fill=255)
+    grad = Image.new("RGBA", img.size)
+    gd = ImageDraw.Draw(grad)
+    for yy in range(y0, y1):
+        tt = (yy - y0) / max(1, y1 - y0)
+        gd.line([(0, yy), (img.width, yy)], fill=_lerp(TITAN_TOP, TITAN_BOT, tt) + (255,))
+    img.paste(grad, (0, 0), mask)
+
+
+def _led_eye(d: ImageDraw.ImageDraw, s: int, ex: float, ey: float, col, state: str,
+             blink: bool, t: float) -> None:
+    if state in ("happy", "proud"):
+        d.arc([(ex - 13) * s, (ey - 9) * s, (ex + 13) * s, (ey + 9) * s], 200, 340,
+              fill=col + (255,), width=3 * s)
+        return
+    if state == "cool":
+        d.rounded_rectangle([(ex - 13) * s, (ey - 4) * s, (ex + 13) * s, (ey + 2) * s],
+                            radius=3 * s, fill=col + (255,))
+        return
+    if blink:
+        d.line([(ex - 11) * s, ey * s, (ex + 11) * s, ey * s], fill=col + (255,), width=3 * s)
+        return
+    r = 11 if state == "panic" else 9
+    d.ellipse([(ex - r - 6) * s, (ey - r - 6) * s, (ex + r + 6) * s, (ey + r + 6) * s],
+              fill=col + (40,))
+    d.ellipse([(ex - r) * s, (ey - r) * s, (ex + r) * s, (ey + r) * s], fill=col + (255,))
+    look = math.sin(t * 0.9) * 2.0
+    if state == "panic":
+        d.ellipse([(ex - 4) * s, (ey - 4) * s, (ex + 4) * s, (ey + 4) * s], fill=(10, 14, 24, 255))
+    else:
+        d.ellipse([(ex - 2 + look) * s, (ey - 3) * s, (ex + 2 + look) * s, (ey + 1) * s],
+                  fill=(255, 255, 255, 235))
+
+
+def _led_mouth(d: ImageDraw.ImageDraw, s: int, cx: float, cy: float, level: float, col) -> None:
+    shape = mouth_shape(level)
+    if shape == "closed_smile":
+        d.arc([(cx - 12) * s, (cy - 6) * s, (cx + 12) * s, (cy + 8) * s], 10, 170,
+              fill=col + (255,), width=3 * s)
+    elif shape == "small_o":
+        r = (3 + 2 * level) * s
+        d.ellipse([cx * s - r, cy * s - r, cx * s + r, cy * s + r], fill=col + (255,))
+    elif shape == "mid_open":
+        h = (6 + 4 * level) * s
+        d.ellipse([(cx - 7) * s, cy * s - h, (cx + 7) * s, cy * s + h], fill=col + (255,))
+        d.ellipse([(cx - 3) * s, (cy + 2) * s, (cx + 3) * s, cy * s + h - 1], fill=(10, 14, 24, 255))
+    elif shape == "wide_ah":
+        h = (9 + 4 * level) * s
+        d.ellipse([(cx - 10) * s, cy * s - h, (cx + 10) * s, cy * s + h], fill=col + (255,))
+        d.ellipse([(cx - 5) * s, (cy + 2) * s, (cx + 5) * s, cy * s + h - 1], fill=(10, 14, 24, 255))
+    else:
+        d.rounded_rectangle([(cx - 14) * s, (cy - 7) * s, (cx + 14) * s, (cy + 9) * s],
+                            radius=5 * s, fill=col + (255,))
+        d.rectangle([(cx - 11) * s, (cy - 5) * s, (cx + 11) * s, (cy - 1) * s],
+                    fill=(255, 255, 255, 235))
+
+
+def _clapper_crest(d: ImageDraw.ImageDraw, s: int, bounce: float, hd: float,
+                   open_amt: float) -> None:
+    base_y = 34 * s + bounce + hd
+    # top bar (hinged left, tilts open)
+    ang = -0.10 - 0.22 * open_amt
+    cx0, cy0 = 46 * s, base_y
+    ln, ht = 108 * s, 15 * s
+    dx, dy = math.cos(ang) * ln, math.sin(ang) * ln
+    d.polygon([(cx0, cy0), (cx0 + dx, cy0 + dy), (cx0 + dx, cy0 + dy + ht), (cx0, cy0 + ht)],
+              fill=(30, 38, 52, 255))
+    for i in range(4):
+        f0 = (i + 0.15) / 4.2
+        f1 = (i + 0.55) / 4.2
+        p0 = (cx0 + dx * f0, cy0 + dy * f0)
+        p1 = (cx0 + dx * f1, cy0 + dy * f1)
+        d.polygon([p0, p1, (p1[0], p1[1] + ht), (p0[0], p0[1] + ht)], fill=(240, 242, 246, 255))
+    # bottom bar
+    d.rounded_rectangle([44 * s, (base_y / s + 15) * s, 156 * s, (base_y / s + 30) * s],
+                        radius=3 * s, fill=(30, 38, 52, 255))
+    for i in range(4):
+        x0 = (52 + i * 26) * s
+        d.polygon([(x0, base_y + 15 * s), (x0 + 12 * s, base_y + 15 * s),
+                   (x0 + 6 * s, base_y + 30 * s), (x0 - 6 * s, base_y + 30 * s)],
+                  fill=(240, 242, 246, 255))
+
+
+def _director_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+                   blink_period: float = BLINK_PERIOD) -> Image.Image:
+    W, H = TW * SS, TH * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    s = SS
+    bounce = -abs(math.sin(t * 2.6)) * 5 * s
+    if state == "happy":
+        bounce = -abs(math.sin(t * 4.0)) * 13 * s
+    if state == "panic":
+        bounce = -abs(math.sin(t * 8.0)) * 4 * s
+    if state == "amazed":
+        bounce = -abs(math.sin(t * 4.6)) * 7 * s
+    if state == "proud":
+        bounce = -abs(math.sin(t * 1.7)) * 3 * s
+    hd = head_dy * s
+    blink = _blink(t, blink_period)
+
+    # studio shadow
+    d.ellipse([46 * s, 210 * s, 154 * s, 232 * s], fill=(10, 12, 20, 80))
+    # feet
+    for fx in (72, 104):
+        _titan(img, (fx, 196, fx + 26, 222), 10)
+        d.rounded_rectangle([fx * s, 196 * s, (fx + 26) * s, 222 * s], radius=10 * s,
+                            outline=TITAN_EDGE + (255,), width=2 * s)
+        d.rounded_rectangle([(fx + 6) * s, 214 * s, (fx + 20) * s, 219 * s], radius=2 * s,
+                            fill=COBALT + (200,))
+
+    # arms behind torso
+    def arm(pts, wdt=9):
+        d.line(pts, fill=TITAN_BOT + (255,), width=wdt * s, joint="curve")
+        d.line(pts, fill=TITAN_TOP + (200,), width=(wdt - 4) * s, joint="curve")
+        hx, hy = pts[-1]
+        d.ellipse([hx - 6 * s, hy - 6 * s, hx + 6 * s, hy + 6 * s], fill=TITAN_TOP + (255,),
+                  outline=TITAN_EDGE + (255,), width=2 * s)
+
+    if state == "happy":
+        arm([(64, 150), (40, 110), (30, 84)])
+        arm([(136, 150), (160, 110), (170, 84)])
+    elif state == "panic":
+        arm([(64, 148), (40, 128), (30, 108)])
+        arm([(136, 148), (160, 128), (170, 108)])
+    elif state == "amazed":
+        arm([(64, 148), (44, 126), (36, 108)])
+        arm([(136, 148), (156, 126), (164, 108)])
+    elif state == "point":
+        arm([(64, 150), (42, 160), (46, 176)])
+        arm([(136, 146), (158, 118), (166, 88)])
+    elif state == "proud":
+        arm([(64, 150), (44, 158), (46, 176)])
+        arm([(136, 150), (156, 158), (154, 176)])
+    else:
+        arm([(64, 150), (44, 134)])
+        arm([(136, 150), (156, 134)])
+
+    # torso
+    _titan(img, (62, 120, 138, 204), 20)
+    d.rounded_rectangle([62 * s, 120 * s, 138 * s, 204 * s], radius=20 * s,
+                        outline=TITAN_EDGE + (255,), width=2 * s)
+    d.rounded_rectangle([70 * s, 128 * s, 130 * s, 134 * s], radius=3 * s, fill=COBALT + (220,))
+    for i in range(3):
+        d.rounded_rectangle([74 * s, (148 + i * 10) * s, 126 * s, (152 + i * 10) * s], radius=2 * s,
+                            fill=TITAN_EDGE + (110,))
+    d.ellipse([92 * s, 182 * s, 108 * s, 198 * s], fill=COBALT + (230,),
+              outline=(255, 255, 255, 120), width=2 * s)
+
+    # neck
+    _titan(img, (92, 108, 108, 128), 6)
+    # head bezel + visor
+    _titan(img, (46, 50, 154, 116), 22)
+    d.rounded_rectangle([46 * s, 50 * s, 154 * s, 116 * s], radius=22 * s,
+                        outline=TITAN_EDGE + (255,), width=2 * s)
+    d.rounded_rectangle([52 * s, (56 + head_dy) * s, 148 * s, (110 + head_dy) * s], radius=16 * s,
+                        fill=VISOR + (255,), outline=(40, 52, 74, 255), width=2 * s)
+    # bezel rim highlight
+    d.arc([48 * s, 52 * s, 152 * s, 114 * s], 200, 340, fill=(255, 255, 255, 110), width=2 * s)
+
+    # clapper crest
+    open_amt = 1.0 if state == "happy" else 0.0
+    _clapper_crest(d, s, bounce, hd, open_amt)
+    # antenna
+    ax = 168 * s
+    d.line([(156 * s, (58 + head_dy) * s), (ax, (36 + head_dy) * s + bounce)],
+           fill=TITAN_EDGE + (255,), width=3 * s)
+    pr = (4 + 1.5 * math.sin(t * 6)) * s
+    d.ellipse([ax - pr, (36 + head_dy) * s + bounce - pr, ax + pr, (36 + head_dy) * s + bounce + pr],
+              fill=CORAL + (240,))
+
+    # LED eyes + mouth (inside visor)
+    ey = 82 + head_dy
+    for ex in (78, 122):
+        _led_eye(d, s, ex, ey, LED_CYAN, state, blink, t)
+    col = CORAL if state in ("panic", "happy") else LED_CYAN
+    _led_mouth(d, s, 100, 100 + head_dy, mouth, col)
+
+    if state == "panic":
+        sx = 158 * s + math.sin(t * 12) * 3 * s
+        sy = 74 * s + bounce
+        d.ellipse([sx, sy, sx + 13 * s, sy + 18 * s], fill=(92, 200, 255, 235))
+        d.polygon([(sx + 6 * s, sy - 8 * s), (sx + 1 * s, sy + 5 * s), (sx + 12 * s, sy + 5 * s)],
+                  fill=(92, 200, 255, 235))
+    if state == "amazed":
+        for (sx, sy, ph) in ((172, 60, 0.0), (28, 70, 1.6)):
+            a = 140 + int(90 * (0.5 + 0.5 * math.sin(t * 5 + ph)))
+            r = (6 + 2 * math.sin(t * 5 + ph)) * s
+            cx, cy = sx * s, sy * s + bounce
+            d.polygon([(cx, cy - r), (cx + r * 0.3, cy - r * 0.3), (cx + r, cy),
+                       (cx + r * 0.3, cy + r * 0.3), (cx, cy + r),
+                       (cx - r * 0.3, cy + r * 0.3), (cx - r, cy),
+                       (cx - r * 0.3, cy - r * 0.3)], fill=(250, 204, 21, a))
+
+    return img.resize((TW, TH), Image.LANCZOS)
+
+
+# ---------------------------------------------------------------- other presets
+def _orb_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+              blink_period: float = BLINK_PERIOD) -> Image.Image:
+    W, H = TW * SS, TH * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    s = SS
+    bounce = -abs(math.sin(t * 2.4)) * 6 * s
+    cy = 120 * s + bounce
+    r = 58 * s
+    for k, a in ((26, 26), (14, 40)):
+        d.ellipse([100 * s - r - k * s, cy - r - k * s, 100 * s + r + k * s, cy + r + k * s],
+                  fill=(56, 189, 248, a))
+    for yy in range(-int(r), int(r)):
+        f = (yy + r) / (2 * r)
+        col = _lerp((96, 165, 250), (30, 64, 175), f)
+        hw = int(math.sqrt(max(0, r * r - yy * yy)))
+        d.line([(100 * s - hw, cy + yy), (100 * s + hw, cy + yy)], fill=col + (255,))
+    d.ellipse([(100 - r) * s, cy - r, (100 + r) * s, cy + r], outline=(186, 230, 253, 200), width=2 * s)
+    d.arc([(100 - r - 12) * s, cy - 30 * s, (100 + r + 12) * s, cy + 30 * s], 190, 350,
+          fill=(255, 255, 255, 120), width=3 * s)
+    blink = _blink(t, blink_period)
+    for ex in (80, 120):
+        if blink:
+            d.line([(ex - 8) * s, cy - 10 * s, (ex + 8) * s, cy - 10 * s], fill=(8, 15, 30, 255), width=3 * s)
+        else:
+            d.ellipse([(ex - 8) * s, cy - 18 * s, (ex + 8) * s, cy - 2 * s], fill=(240, 249, 255, 255))
+            d.ellipse([(ex - 3) * s, cy - 13 * s, (ex + 3) * s, cy - 7 * s], fill=(12, 22, 44, 255))
+    _led_mouth(d, s, 100, 128, mouth, (125, 211, 252))
+    return img.resize((TW, TH), Image.LANCZOS)
+
+
+def _fox_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+              blink_period: float = BLINK_PERIOD) -> Image.Image:
+    W, H = TW * SS, TH * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    s = SS
+    bounce = -abs(math.sin(t * 3.2)) * 8 * s
+    ox, oy = 40 * s, 52 * s + bounce
+    cell = 10 * s
+    fur, dark, cream, pink = (232, 120, 44), (120, 52, 20), (255, 236, 210), (255, 130, 160)
+
+    def px(gs, gx, gy, col):
+        d.rectangle([ox + gx * cell, oy + gy * cell, ox + (gx + gs) * cell, oy + (gy + gs) * cell], fill=col + (255,))
+
+    # ears
+    for ex in (1, 9):
+        px(3, ex, 0, fur)
+        px(2, ex + 0.5, 1.5, dark)
+    # head
+    px(12, 0, 3, fur)
+    px(12, 0, 4, fur)
+    px(10, 1, 5, fur)
+    px(10, 1, 6, fur)
+    px(8, 2, 7, fur)
+    px(8, 2, 8, fur)
+    # muzzle
+    px(8, 2, 6, cream)
+    px(6, 3, 7.5, cream)
+    px(2, 5, 8, dark)
+    # eyes
+    blink = _blink(t, blink_period)
+    for ex in (3, 8):
+        if blink:
+            px(2, ex, 5, dark)
+        else:
+            px(2, ex, 4.6, (20, 20, 28))
+            px(0.6, ex + 0.2, 4.7, (255, 255, 255))
+    # mouth from lip-sync level
+    mh = max(0.5, mouth * 3)
+    px(3, 4, 7, dark)
+    px(max(1, 3), 4.5, 7.4, pink)
+    if mouth > 0.3:
+        px(2, 4.8, 7.2, pink)
+    return img.resize((TW, TH), Image.LANCZOS)
+
+
+MASCOT_STYLES = ("director_bot", "cyber_orb", "pixel_fox", "keycap_classic")
+
+
 _GLOW: Image.Image | None = None
 
 
@@ -288,10 +580,24 @@ def draw_spotlight(frame: Image.Image, cx: int, cy: int) -> None:
     frame.paste(g, (int(cx - g.width / 2), int(cy - g.height / 2)), g)
 
 
+def mascot_tile(style: str, t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+                blink_period: float = BLINK_PERIOD) -> Image.Image:
+    style = (style or "keycap_classic").lower()
+    if style == "director_bot":
+        return _director_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
+    if style == "cyber_orb":
+        return _orb_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
+    if style == "pixel_fox":
+        return _fox_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
+    return _tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
+
+
 def draw_mascot(frame: Image.Image, cx: int, feet_y: int, t: float, state: str = "idle",
                 mouth: float = 0.0, scale: float = 1.0, tilt: float = 0.0,
-                head_dy: float = 0.0, blink_period: float = BLINK_PERIOD) -> None:
-    tile = _tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
+                head_dy: float = 0.0, blink_period: float = BLINK_PERIOD,
+                style: str = "keycap_classic") -> None:
+    tile = mascot_tile(style, t, state, mouth=mouth, head_dy=head_dy,
+                       blink_period=blink_period)
     if abs(scale - 1.0) > 1e-3:
         tile = tile.resize((max(1, int(tile.width * scale)), max(1, int(tile.height * scale))),
                            Image.LANCZOS)

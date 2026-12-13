@@ -1,0 +1,538 @@
+{
+  "width": 1080,
+  "height": 1920,
+  "fps": 60,
+  "duration": 45.3,
+  "theme": "keynote_light",
+  "caption_y": 1470,
+  "terminal_font_size": 28,
+  "camera_max_zoom": 1.12,
+  "camera_push_secs": 2.4,
+  "mascot_style": "director_bot",
+  "mascot_x": 880,
+  "mascot_feet": 1196,
+  "mascot_scale": 1.25,
+  "blink_period": 2.6,
+  "voice": {
+    "dir": "media",
+    "beat_starts": [
+      0.25,
+      8.531,
+      12.787,
+      19.925,
+      25.481,
+      36.25
+    ],
+    "bed_gain": 0.55,
+    "duck_db": -9.0
+  },
+  "scenes": [
+    {
+      "start": 0.25,
+      "caption": [
+        [
+          [
+            "Built 100%",
+            "white"
+          ]
+        ],
+        [
+          [
+            "by cutflow",
+            "pink"
+          ]
+        ]
+      ],
+      "mascot": [
+        {
+          "t": 0,
+          "state": "idle"
+        },
+        {
+          "t": 1.0,
+          "state": "cool"
+        }
+      ],
+      "events": [
+        {
+          "t": 0.15,
+          "kind": "cmd",
+          "text": "cutflow --version",
+          "cps": 12
+        },
+        {
+          "t": 1.1,
+          "kind": "out",
+          "rate": 3,
+          "lines": [
+            [
+              "cutflow 2.6.0",
+              "green"
+            ],
+            [
+              "engine: timeline v2 • 1 encode pass",
+              "dim"
+            ],
+            [
+              "captions: libass • argb overlays",
+              "dim"
+            ]
+          ]
+        },
+        {
+          "t": 0.4,
+          "kind": "meta_pill",
+          "dur": 4.0,
+          "y": 78,
+          "text": "META PROOF • 100% Built by cutflow"
+        }
+      ]
+    },
+    {
+      "start": 8.531,
+      "caption": [
+        [
+          [
+            "Real CLI",
+            "white"
+          ]
+        ],
+        [
+          [
+            "real flags",
+            "pink"
+          ]
+        ]
+      ],
+      "mascot": [
+        {
+          "t": 0,
+          "state": "idle"
+        },
+        {
+          "t": 0.4,
+          "state": "point"
+        }
+      ],
+      "events": [
+        {
+          "t": 0.05,
+          "kind": "clear"
+        },
+        {
+          "t": 0.15,
+          "kind": "cmd",
+          "text": "cutflow captions --style tiktok_pop",
+          "cps": 26
+        },
+        {
+          "t": 1.8,
+          "kind": "out",
+          "rate": 3,
+          "lines": [
+            [
+              "[tiktok_pop] boxless • word pop • border=1",
+              "green"
+            ],
+            [
+              "ASS preview -> captions.ass",
+              "dim"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "start": 12.787,
+      "caption": [
+        [
+          [
+            "Measured",
+            "white"
+          ]
+        ],
+        [
+          [
+            "not faked",
+            "pink"
+          ]
+        ]
+      ],
+      "mascot": [
+        {
+          "t": 0,
+          "state": "idle"
+        },
+        {
+          "t": 0.8,
+          "state": "proud"
+        }
+      ],
+      "events": [
+        {
+          "t": 0.05,
+          "kind": "clear"
+        },
+        {
+          "t": 0.15,
+          "kind": "cmd",
+          "text": "cutflow qa demo.mp4 --strict",
+          "cps": 24
+        },
+        {
+          "t": 1.6,
+          "kind": "out",
+          "rate": 2,
+          "lines": [
+            [
+              "QA demo.mp4 (41.3s, 60 fps)",
+              "dim"
+            ],
+            [
+              "loudness   -14.06 LUFS  PASS",
+              "green"
+            ],
+            [
+              "true peak  -1.98 dBTP   PASS",
+              "green"
+            ],
+            [
+              "overlaps   0           PASS",
+              "green"
+            ],
+            [
+              "A/V sync   0.00 ms    PASS",
+              "green"
+            ],
+            [
+              "RESULT: PASS",
+              "cyan"
+            ]
+          ]
+        },
+        {
+          "t": 5.0,
+          "kind": "qa_card",
+          "dur": 1.5,
+          "x": 60,
+          "y": 420,
+          "rows": [
+            {
+              "text": "0 Overlaps",
+              "at": 0.15
+            },
+            {
+              "text": "-14.06 LUFS",
+              "at": 0.45
+            },
+            {
+              "text": "-1.98 dBTP",
+              "at": 0.75
+            },
+            {
+              "text": "A/V Sync 0.00ms",
+              "at": 1.05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "start": 19.925,
+      "caption": [
+        [
+          [
+            "Five themes",
+            "white"
+          ]
+        ],
+        [
+          [
+            "four mascots",
+            "pink"
+          ]
+        ]
+      ],
+      "mascot": [
+        {
+          "t": 0,
+          "state": "idle"
+        },
+        {
+          "t": 0.5,
+          "state": "point"
+        }
+      ],
+      "events": [
+        {
+          "t": 0.05,
+          "kind": "clear"
+        },
+        {
+          "t": 0.15,
+          "kind": "cmd",
+          "text": "cutflow themes",
+          "cps": 14
+        },
+        {
+          "t": 1.0,
+          "kind": "out",
+          "rate": 3,
+          "lines": [
+            [
+              "themes: keynote_light emerald_gold",
+              "cyan"
+            ],
+            [
+              "        obsidian_indigo sunset_graphite",
+              "cyan"
+            ],
+            [
+              "        monochrome_pro",
+              "cyan"
+            ],
+            [
+              "mascots: director_bot cyber_orb pixel_fox",
+              "magenta"
+            ],
+            [
+              "         keycap_classic",
+              "magenta"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "start": 25.481,
+      "caption": [
+        [
+          [
+            "Raw vs",
+            "white"
+          ]
+        ],
+        [
+          [
+            "graded + captioned",
+            "pink"
+          ]
+        ]
+      ],
+      "mascot": [
+        {
+          "t": 0,
+          "state": "idle"
+        },
+        {
+          "t": 0.3,
+          "state": "point"
+        }
+      ],
+      "events": [
+        {
+          "t": 0.05,
+          "kind": "clear"
+        },
+        {
+          "t": 0.2,
+          "kind": "cmd",
+          "text": "cutflow render --plan timeline.json",
+          "cps": 26
+        },
+        {
+          "t": 1.4,
+          "kind": "progress",
+          "prefix": "[render] ",
+          "from": 0,
+          "to": 100,
+          "dur": 4.0
+        },
+        {
+          "t": 0.3,
+          "kind": "compare",
+          "dur": 10.4,
+          "x": 48,
+          "y": 300,
+          "w": 720,
+          "h": 640,
+          "fps": 30,
+          "title": "BEFORE → AFTER • split-wipe",
+          "live_text": "real moving footage • same window",
+          "left": {
+            "src": "media/before.mp4",
+            "ss": 8.0,
+            "fps": 30,
+            "label": "BEFORE • Raw"
+          },
+          "right": {
+            "src": "media/after.mp4",
+            "ss": 8.0,
+            "fps": 30,
+            "label": "AFTER • cutflow"
+          }
+        }
+      ]
+    },
+    {
+      "start": 36.25,
+      "captions": [
+        {
+          "at": 0.0,
+          "lines": [
+            [
+              [
+                "Free on",
+                "white"
+              ]
+            ],
+            [
+              [
+                "GitHub",
+                "pink"
+              ]
+            ]
+          ]
+        },
+        {
+          "at": 5.683,
+          "lines": [
+            [
+              [
+                "Star & follow",
+                "pink"
+              ]
+            ],
+            [
+              [
+                "for more",
+                "white"
+              ]
+            ]
+          ]
+        }
+      ],
+      "mascot": [
+        {
+          "t": 0,
+          "state": "idle"
+        },
+        {
+          "t": 1.2,
+          "state": "happy"
+        }
+      ],
+      "events": [
+        {
+          "t": 0.05,
+          "kind": "clear"
+        },
+        {
+          "t": 0.1,
+          "kind": "cmd",
+          "text": "cutflow --version",
+          "cps": 16
+        },
+        {
+          "t": 0.9,
+          "kind": "out",
+          "rate": 3,
+          "lines": [
+            [
+              "cutflow 2.6.0",
+              "green"
+            ],
+            [
+              "MIT • v2.6.0 • CLI + MCP",
+              "dim"
+            ]
+          ]
+        },
+        {
+          "t": 0.8,
+          "kind": "github_card",
+          "dur": 5.0,
+          "x": 60,
+          "y": 430,
+          "pills": [
+            "MIT",
+            "v2.6.0",
+            "CLI + MCP"
+          ]
+        },
+        {
+          "t": 1.0,
+          "kind": "star",
+          "dur": 2.6,
+          "x": 870,
+          "y": 570,
+          "scale": 0.8
+        },
+        {
+          "t": 0.6,
+          "kind": "meta_pill",
+          "dur": 4.5,
+          "y": 78,
+          "text": "META PROOF • 100% Built by cutflow"
+        }
+      ]
+    }
+  ],
+  "sfx": [
+    {
+      "kind": "whoosh",
+      "t": 0.3,
+      "gain": 0.35
+    },
+    {
+      "kind": "whoosh",
+      "t": 8.581,
+      "gain": 0.35
+    },
+    {
+      "kind": "whoosh",
+      "t": 12.837,
+      "gain": 0.35
+    },
+    {
+      "kind": "whoosh",
+      "t": 19.975,
+      "gain": 0.35
+    },
+    {
+      "kind": "whoosh",
+      "t": 25.531,
+      "gain": 0.35
+    },
+    {
+      "kind": "whoosh",
+      "t": 36.3,
+      "gain": 0.35
+    },
+    {
+      "kind": "pop",
+      "t": 0.65,
+      "gain": 0.45
+    },
+    {
+      "kind": "pop",
+      "t": 36.85,
+      "gain": 0.45
+    },
+    {
+      "kind": "ding",
+      "t": 17.787,
+      "gain": 0.45
+    },
+    {
+      "kind": "pop",
+      "t": 37.05,
+      "gain": 0.45
+    },
+    {
+      "kind": "ding",
+      "t": 37.25,
+      "gain": 0.45
+    }
+  ]
+}

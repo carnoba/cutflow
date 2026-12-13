@@ -49,20 +49,54 @@ def _font(candidates: list[str], size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
+def package_font(name: str) -> Path:
+    """Font bundled inside the installed package (wheel/sdist safe)."""
+    return Path(__file__).resolve().parents[1] / "assets" / "fonts" / name
+
+
+def _mono_candidates(bold: bool = False) -> list[str]:
+    win = "C:/Windows/Fonts"
+    mac = "/System/Library/Fonts"
+    linux = "/usr/share/fonts/truetype"
+    out = []
+    if bold:
+        out += [f"{win}/consolab.ttf", f"{win}/consola.ttf"]
+        out += [f"{mac}/Menlo.ttc", f"{mac}/Monaco.ttf"]
+        out += [f"{linux}/dejavu/DejaVuSansMono-Bold.ttf", f"{linux}/liberation/LiberationMono-Bold.ttf",
+                f"{linux}/ubuntu/UbuntuMono-B.ttf"]
+    else:
+        out += [f"{win}/consola.ttf", f"{mac}/Menlo.ttc", f"{mac}/Monaco.ttf",
+                f"{linux}/dejavu/DejaVuSansMono.ttf", f"{linux}/liberation/LiberationMono-Regular.ttf",
+                f"{linux}/ubuntu/UbuntuMono-R.ttf"]
+    return out
+
+
+def _sans_bold_candidates() -> list[str]:
+    return [
+        "C:/Windows/Fonts/arialbd.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    ]
+
+
 def fonts(cfg: dict) -> dict:
-    mont = cfg.get("caption_font", r"F:\amv-studio-team-repo\assets\fonts\Montserrat-Bold.ttf")
-    mono = cfg.get("mono_font", r"C:\Windows\Fonts\consola.ttf")
-    mono_b = cfg.get("mono_bold_font", r"C:\Windows\Fonts\consolab.ttf")
+    mont = str(cfg.get("caption_font") or package_font("Montserrat-Bold.ttf"))
+    mono_all = ([str(cfg["mono_font"])] if cfg.get("mono_font") else []) + _mono_candidates()
+    mono_b_all = ([str(cfg["mono_bold_font"])] if cfg.get("mono_bold_font") else []) \
+        + _mono_candidates(bold=True) + mono_all
+    sans = [mont] + _sans_bold_candidates()
+    tsize = int(cfg.get("terminal_font_size", 24))
     return {
-        "caption": _font([mont, r"C:\Windows\Fonts\arialbd.ttf"], 86),
-        "mono": _font([mono, r"C:\Windows\Fonts\consola.ttf"], 24),
-        "mono_b": _font([mono_b, mono], 24),
-        "mono_s": _font([mono], 20),
-        "mono_xs": _font([mono], 15),
-        "title": _font([mono_b, mono], 22),
-        "pill": _font([mont, r"C:\Windows\Fonts\arialbd.ttf"], 44),
-        "card": _font([mont, r"C:\Windows\Fonts\arialbd.ttf"], 60),
-        "card_s": _font([mont, r"C:\Windows\Fonts\arialbd.ttf"], 26),
+        "caption": _font(sans, 86),
+        "mono": _font(mono_all, tsize),
+        "mono_b": _font(mono_b_all, tsize),
+        "mono_s": _font(mono_all, max(14, int(tsize * 0.83))),
+        "mono_xs": _font(mono_all, max(12, int(tsize * 0.63))),
+        "title": _font(mono_b_all, 22),
+        "pill": _font(sans, 44),
+        "card": _font(sans, 60),
+        "card_s": _font(sans, 26),
     }
 
 
@@ -78,39 +112,128 @@ def _spring(x: float) -> float:
     return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2
 
 
+THEMES: dict[str, dict[str, str]] = {
+    # Warm alabaster studio, dark carbon terminal, silver keyboard, cobalt/coral.
+    "keynote_light": {
+        "bg": "#E6E2D6", "center": "#F5F3ED", "dot": "#D5D0C2",
+        "ink": "#111827", "caption_hi": "#2563EB", "accent2": "#F97316",
+        "term_bg": "#131722", "term_head": "#1E2433", "term_edge": "#2C3448",
+        "term_text": "#E7ECF6", "term_dim": "#8A93A8",
+        "key_deck": "#D9D7CF", "key_deck_edge": "#B9B6AB", "key_cap": "#EFEEE8",
+        "key_cap_top": "#FBFBF7", "key_front": "#C9C6BC",
+        "glow_a": "#2563EB", "glow_b": "#F97316",
+        "card_a": "#FFFFFF", "card_b": "#F1EFE8", "card_text": "#111827",
+        "card_dim": "#5F6675", "card_border": "#B9BEC9",
+        "gold": "#D97706", "cyan": "#2563EB", "pink": "#2563EB",
+    },
+    # Deep forest studio with warm gold.
+    "emerald_gold": {
+        "bg": "#07110D", "center": "#0F241C", "dot": None,
+        "ink": "#F2F5EF", "caption_hi": "#F2C14E", "accent2": "#7BE0A8",
+        "term_bg": "#0C1A14", "term_head": "#14291F", "term_edge": "#24402F",
+        "term_text": "#E8F2EA", "term_dim": "#8CA697",
+        "key_deck": "#10251B", "key_deck_edge": "#1E3B2A", "key_cap": "#1B3627",
+        "key_cap_top": "#274A35", "key_front": "#0D2017",
+        "glow_a": "#F2C14E", "glow_b": "#4ADE80",
+        "card_a": "#122A1E", "card_b": "#1A3A28", "card_text": "#F2F5EF",
+        "card_dim": "#9DB8A8", "card_border": "#3A5C46",
+        "gold": "#F2C14E", "cyan": "#7BE0A8", "pink": "#F2C14E",
+    },
+    # The previous VIP look.
+    "obsidian_indigo": {
+        "bg": "#0B0F19", "center": "#162038", "dot": None,
+        "ink": "#FFFFFF", "caption_hi": "#FF2E7E", "accent2": "#38BDF8",
+        "term_bg": "#1A1D2E", "term_head": "#252A40", "term_edge": "#30364E",
+        "term_text": "#E6EAF2", "term_dim": "#8B93A7",
+        "key_deck": "#171B2B", "key_deck_edge": "#282E46", "key_cap": "#2D334E",
+        "key_cap_top": "#3E4566", "key_front": "#1E2333",
+        "glow_a": "#FF2E7E", "glow_b": "#38BDF8",
+        "card_a": "#121724", "card_b": "#1B2336", "card_text": "#FFFFFF",
+        "card_dim": "#98A2B3", "card_border": "#434B66",
+        "gold": "#F6D365", "cyan": "#38BDF8", "pink": "#FF2E7E",
+    },
+    # Warm dusk graphite with sunset accents.
+    "sunset_graphite": {
+        "bg": "#14100F", "center": "#2A1B18", "dot": None,
+        "ink": "#FFF6EF", "caption_hi": "#FB7185", "accent2": "#FDBA74",
+        "term_bg": "#1C1715", "term_head": "#2A2220", "term_edge": "#3D302C",
+        "term_text": "#F3E9E2", "term_dim": "#A7978D",
+        "key_deck": "#241C19", "key_deck_edge": "#3A2C26", "key_cap": "#332823",
+        "key_cap_top": "#453630", "key_front": "#1B1513",
+        "glow_a": "#FB7185", "glow_b": "#FDBA74",
+        "card_a": "#221A17", "card_b": "#312420", "card_text": "#FFF6EF",
+        "card_dim": "#B7A69A", "card_border": "#54413A",
+        "gold": "#FDBA74", "cyan": "#FB7185", "pink": "#FB7185",
+    },
+    # Clean monochrome.
+    "monochrome_pro": {
+        "bg": "#0D0D0F", "center": "#1C1C21", "dot": None,
+        "ink": "#FAFAFA", "caption_hi": "#FFFFFF", "accent2": "#A1A1AA",
+        "term_bg": "#151518", "term_head": "#222227", "term_edge": "#34343B",
+        "term_text": "#EDEDF0", "term_dim": "#8F8F98",
+        "key_deck": "#17171B", "key_deck_edge": "#2B2B32", "key_cap": "#2A2A31",
+        "key_cap_top": "#3A3A43", "key_front": "#1C1C21",
+        "glow_a": "#FFFFFF", "glow_b": "#A1A1AA",
+        "card_a": "#141417", "card_b": "#1F1F24", "card_text": "#FAFAFA",
+        "card_dim": "#A0A0A8", "card_border": "#43434C",
+        "gold": "#D4D4D8", "cyan": "#E4E4E7", "pink": "#FFFFFF",
+    },
+}
+DEFAULT_THEME = "obsidian_indigo"
+
+
+def theme(cfg: dict) -> dict:
+    """Resolved theme: preset name (cfg['theme']) + optional cfg['palette'] overrides."""
+    name = str(cfg.get("theme") or DEFAULT_THEME)
+    base = dict(THEMES.get(name, THEMES[DEFAULT_THEME]))
+    for k, v in (cfg.get("palette") or {}).items():
+        if v:
+            base[k] = str(v)
+    out: dict = {}
+    for k, v in base.items():
+        if v is None:
+            out[k] = None
+            continue
+        s = str(v).lstrip("#")
+        out[k] = tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+    out["name"] = name
+    out["light"] = sum(out["bg"]) > 384
+    return out
+
+
 def palette(cfg: dict) -> dict:
-    p = cfg.get("palette") or {}
-
-    def hexc(name: str, dflt: str) -> tuple[int, int, int]:
-        v = str(p.get(name, dflt)).lstrip("#")
-        return tuple(int(v[i:i + 2], 16) for i in (0, 2, 4))
-
-    return {
-        "bg": hexc("bg", "#0B0F19"), "center": hexc("center", "#162038"),
-        "gold": hexc("gold", "#F6D365"), "cyan": hexc("cyan", "#38BDF8"),
-        "pink": hexc("pink", "#FF2E7E"),
-    }
+    """Backwards-compatible alias for the resolved theme dict."""
+    return theme(cfg)
 
 
 def _background(w: int, h: int, cfg: dict | None = None) -> Image.Image:
-    pal = palette(cfg or {})
+    th = theme(cfg or {})
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     cx, cy = w / 2, h * 0.40
     r = np.sqrt(((xx - cx) / (w * 0.78)) ** 2 + ((yy - cy) / (h * 0.62)) ** 2)
     t = np.clip(1.0 - r, 0.0, 1.0)[..., None] ** 1.7
-    base = np.array(pal["bg"], dtype=np.float32)
-    cen = np.array(pal["center"], dtype=np.float32)
+    base = np.array(th["bg"], dtype=np.float32)
+    cen = np.array(th["center"], dtype=np.float32)
     arr = base + (cen - base) * t
-    # ambient studio spotlight behind the terminal (and one behind the mascot)
-    for (gx, gy, rx, ry, col, amp) in (
-        (w * 0.50, 560, w * 0.52, 520, (56, 100, 160), 20),
-        (w * 0.84, 1030, w * 0.22, 300, (255, 46, 126), 10),
-    ):
-        g = np.exp(-(((xx - gx) / rx) ** 2 + ((yy - gy) / ry) ** 2) * 2.2)[..., None]
-        arr += g * np.array(col, dtype=np.float32) * (amp / 255.0)
+    if not th["light"]:
+        # ambient studio spotlights behind the terminal (and behind the mascot)
+        for (gx, gy, rx, ry, col, amp) in (
+            (w * 0.50, 560, w * 0.52, 520, (56, 100, 160), 20),
+            (w * 0.84, 1030, w * 0.22, 300, th["pink"], 10),
+        ):
+            g = np.exp(-(((xx - gx) / rx) ** 2 + ((yy - gy) / ry) ** 2) * 2.2)[..., None]
+            arr += g * np.array(col, dtype=np.float32) * (amp / 255.0)
     rng = np.random.default_rng(7)
-    arr += rng.normal(0, 1.6, (h, w, 1)).astype(np.float32)
-    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB")
+    arr += rng.normal(0, 1.0 if th["light"] else 1.6, (h, w, 1)).astype(np.float32)
+    img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB")
+    if th.get("dot"):
+        d = ImageDraw.Draw(img)
+        dot = tuple(int(base[i] + (th["dot"][i] - base[i]) * 0.55) for i in range(3))
+        step = 36
+        for gy in range(step, h, step):
+            for gx in range(step, w, step):
+                d.ellipse([gx - 1, gy - 1, gx + 1, gy + 1], fill=dot)
+    return img
 
 
 def _terminal_rect(cfg: dict) -> tuple[int, int, int, int]:
@@ -145,31 +268,36 @@ def keyboard_keys(w: int, h: int) -> list[dict]:
     return keys
 
 
-def _draw_keyboard(d: ImageDraw.ImageDraw, w: int, h: int) -> None:
+def _mix(a, b, t: float) -> tuple[int, int, int]:
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _draw_keyboard(d: ImageDraw.ImageDraw, w: int, h: int, th: dict) -> None:
     cx = w // 2
     top_y, bot_y = 930, 1200
     top_w, bot_w = 950, 1015
     d.polygon([(cx - top_w / 2, top_y), (cx + top_w / 2, top_y),
-               (cx + bot_w / 2, bot_y), (cx - bot_w / 2, bot_y)], fill=(23, 27, 43))
-    d.line([(cx - top_w / 2, top_y), (cx - bot_w / 2, bot_y)], fill=(40, 46, 70), width=2)
-    d.line([(cx + top_w / 2, top_y), (cx + bot_w / 2, bot_y)], fill=(40, 46, 70), width=2)
-    # underglow
-    for i, (col, a) in enumerate(((PINK, 40), ((86, 212, 221), 30))):
+               (cx + bot_w / 2, bot_y), (cx - bot_w / 2, bot_y)], fill=th["key_deck"])
+    d.line([(cx - top_w / 2, top_y), (cx - bot_w / 2, bot_y)], fill=th["key_deck_edge"], width=2)
+    d.line([(cx + top_w / 2, top_y), (cx + bot_w / 2, bot_y)], fill=th["key_deck_edge"], width=2)
+    # underglow: blended solid colours (works on both light and dark decks)
+    for i, col in enumerate((th["glow_a"], th["glow_b"])):
         off = (i - 0.5) * 300
+        glow = _mix(th["key_deck"], col, 0.45 if th["light"] else 0.30)
         d.rounded_rectangle([cx + off - 220, bot_y - 8, cx + off + 220, bot_y + 2],
-                            radius=6, fill=col + (a,))
+                            radius=6, fill=glow)
     for k in keyboard_keys(w, h):
         x0, y0, x1, y1 = [int(v) for v in k["rect"]]
-        d.rounded_rectangle([x0, y0, x1, y1], radius=6, fill=(45, 51, 78),
-                            outline=(58, 64, 96), width=1)
-        d.rounded_rectangle([x0 + 2, y0 + 2, x1 - 2, y0 + 10], radius=4, fill=(62, 70, 106))
+        d.rounded_rectangle([x0, y0, x1, y1], radius=6, fill=th["key_cap"],
+                            outline=th["key_deck_edge"], width=1)
+        d.rounded_rectangle([x0 + 2, y0 + 2, x1 - 2, y0 + 10], radius=4, fill=th["key_cap_top"])
         if k["char"] in "fj":
-            d.rounded_rectangle([x0, y0, x1, y1], radius=6, fill=(120, 42, 78))
+            d.rounded_rectangle([x0, y0, x1, y1], radius=6, fill=_mix(th["key_cap"], th["glow_b"], 0.55))
         if k["char"] == " ":
-            d.rounded_rectangle([x0, y0, x1, y1], radius=6, fill=(38, 44, 70))
+            d.rounded_rectangle([x0, y0, x1, y1], radius=6, fill=th["key_front"])
     # front lip
     d.rounded_rectangle([cx - bot_w / 2, bot_y - 18, cx + bot_w / 2, bot_y + 4],
-                        radius=10, fill=(30, 35, 55))
+                        radius=10, fill=th["key_front"])
 
 
 def typed_glow(cfg: dict, t: float) -> dict[str, float]:
@@ -209,7 +337,7 @@ def draw_key_glow(frame: Image.Image, cfg: dict, t: float) -> None:
         if ch not in lit:
             continue
         inten = lit[ch]
-        col = pal["pink"] if ch in "aeiou" else pal["cyan"]
+        col = pal["glow_a"] if ch in "aeiou" else pal["glow_b"]
         x0, y0, x1, y1 = [int(v) for v in k["rect"]]
         d.rounded_rectangle([x0 - 2, y0 - 2, x1 + 2, y1 + 2], radius=7,
                             fill=col + (int(50 + 110 * inten),))
@@ -217,40 +345,43 @@ def draw_key_glow(frame: Image.Image, cfg: dict, t: float) -> None:
                             outline=col + (int(120 + 130 * inten),), width=2)
 
 
-def _draw_terminal_shell(d: ImageDraw.ImageDraw, rect: tuple[int, int, int, int], f: dict) -> None:
+def _draw_terminal_shell(d: ImageDraw.ImageDraw, rect: tuple[int, int, int, int], f: dict,
+                         th: dict) -> None:
     x, y, w, h = rect
     # shadow
     sh = Image.new("RGBA", (w + 80, h + 80), (0, 0, 0, 0))
     ImageDraw.Draw(sh).rounded_rectangle([40, 50, w + 40, h + 40], radius=34, fill=(0, 0, 0, 110))
     sh = sh.filter(ImageFilter.GaussianBlur(18))
     # caller composites; handled in make_stage
-    d.rounded_rectangle([x, y, x + w, y + h], radius=28, fill=TERM_BG, outline=TERM_EDGE, width=2)
-    d.rounded_rectangle([x, y, x + w, y + 52], radius=28, fill=TERM_HEAD)
-    d.rectangle([x, y + 26, x + w, y + 52], fill=TERM_HEAD)
-    d.line([(x, y + 52), (x + w, y + 52)], fill=(48, 54, 78), width=1)
+    d.rounded_rectangle([x, y, x + w, y + h], radius=28, fill=th["term_bg"], outline=th["term_edge"], width=2)
+    d.rounded_rectangle([x, y, x + w, y + 52], radius=28, fill=th["term_head"])
+    d.rectangle([x, y + 26, x + w, y + 52], fill=th["term_head"])
+    d.line([(x, y + 52), (x + w, y + 52)], fill=th["term_edge"], width=1)
     for i, col in enumerate(((255, 95, 87), (254, 188, 46), (40, 200, 64))):
         d.ellipse([x + 22 + i * 26, y + 19, x + 36 + i * 26, y + 33], fill=col)
     title = "zsh"
     tw = d.textlength(title, font=f["title"])
-    d.text((x + w / 2 - tw / 2, y + 15), title, font=f["title"], fill=(160, 168, 190))
-    # VIP accent: gold -> cyan hairline under the header
+    d.text((x + w / 2 - tw / 2, y + 15), title, font=f["title"],
+           fill=_mix(th["term_head"], th["term_text"], 0.55))
+    # accent hairline under the header (theme gold -> theme cyan)
     for i in range(w):
         fr = i / max(1, w - 1)
-        col = (int(246 + (56 - 246) * fr), int(211 + (189 - 211) * fr), int(101 + (248 - 101) * fr))
+        col = _mix(th["gold"], th["cyan"], fr)
         d.line([(x + i, y + 52), (x + i, y + 53)], fill=col)
 
 
 def make_stage(cfg: dict, f: dict) -> Image.Image:
     w, h = int(cfg.get("width", 1080)), int(cfg.get("height", 1920))
+    th = theme(cfg)
     stage = _background(w, h, cfg)
     d = ImageDraw.Draw(stage)
-    _draw_keyboard(d, w, h)
-    x, y, tw, th = _terminal_rect(cfg)
-    sh = Image.new("RGBA", (tw + 120, th + 120), (0, 0, 0, 0))
-    ImageDraw.Draw(sh).rounded_rectangle([60, 70, tw + 60, th + 50], radius=34, fill=(0, 0, 0, 120))
+    _draw_keyboard(d, w, h, th)
+    x, y, tw, thh = _terminal_rect(cfg)
+    sh = Image.new("RGBA", (tw + 120, thh + 120), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle([60, 70, tw + 60, thh + 50], radius=34, fill=(0, 0, 0, 120))
     sh = sh.filter(ImageFilter.GaussianBlur(22))
     stage.paste(sh, (x - 60, y - 60), sh)
-    _draw_terminal_shell(d, (x, y, tw, th), f)
+    _draw_terminal_shell(d, (x, y, tw, thh), f, th)
     return stage
 
 
@@ -312,8 +443,11 @@ def _progress_text(line: dict, t: float) -> tuple[float, str]:
 def draw_terminal(frame: Image.Image, cfg: dict, f: dict, events: list[dict], t: float) -> None:
     x, y, w, h = _terminal_rect(cfg)
     d = ImageDraw.Draw(frame)
-    pad = 32
-    line_h = 33
+    fsize = int(getattr(f["mono"], "size", 24) or 24)
+    pad = max(24, int(fsize * 1.15))
+    line_h = int(round(fsize * 1.38))
+    avail = w - 2 * pad
+    max_chars = max(20, int(avail / max(1.0, f["mono"].getlength("M"))))
     max_lines = (h - 52 - 20 - 24) // line_h
     lines = replay(events, t, max_lines)
     tx, ty = x + pad, y + 52 + 18
@@ -322,11 +456,12 @@ def draw_terminal(frame: Image.Image, cfg: dict, f: dict, events: list[dict], t:
         if ln["kind"] == "cmd":
             typed = ln["text"][: int(max(0.0, (t - ln["t0"]) * ln["cps"]))]
             d.text((tx, yy), "$", font=f["mono_b"], fill=GREEN)
-            d.text((tx + 17, yy), typed, font=f["mono_b"], fill=TEXT)
+            px = tx + d.textlength("$ ", font=f["mono_b"])
+            d.text((px, yy), typed, font=f["mono_b"], fill=TEXT)
             if (t - ln["t0"]) * ln["cps"] < len(ln["text"]) + 14:
-                cx = tx + 17 + d.textlength(typed, font=f["mono_b"]) + 3
+                cx = px + d.textlength(typed, font=f["mono_b"]) + 3
                 if int(t * 3) % 2 == 0:
-                    d.rectangle([cx, yy + 2, cx + 11, yy + 23], fill=(255, 123, 213))
+                    d.rectangle([cx, yy + 2, cx + int(fsize * 0.46), yy + int(fsize * 0.96)], fill=(255, 123, 213))
         elif ln["kind"] == "progress":
             pct, bar = _progress_text(ln, t)
             pre = ln["prefix"]
@@ -336,7 +471,7 @@ def draw_terminal(frame: Image.Image, cfg: dict, f: dict, events: list[dict], t:
             d.text((ox + d.textlength(bar, font=f["mono"]) + 8, yy), f"{int(pct):3d}%",
                    font=f["mono"], fill=(242, 201, 76))
         else:
-            text = ln["text"][:MAX_CHARS]
+            text = ln["text"][:max_chars]
             has_check = text.rstrip().endswith("✓")
             if has_check:
                 text = text.rstrip()[:-1].rstrip()
@@ -353,7 +488,8 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
     for sc in cfg.get("scenes", []):
         for ev in sc.get("events", []):
             if ev.get("kind") in {"check", "star", "speed_pill", "browser", "preview_card", "checklist",
-                                  "caption_preview", "qa_card", "github_card", "punch_badge"}:
+                                  "caption_preview", "qa_card", "github_card", "punch_badge",
+                                  "compare", "meta_pill"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 if tt <= t <= tt + float(ev.get("dur", 2.0)):
                     out.append({**ev, "abs_t": tt, "local": t - tt})
@@ -361,16 +497,20 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
 
 
 def _glass_card(td: ImageDraw.ImageDraw, box, radius: int = 24,
-                border: tuple | None = None, shadow: bool = True) -> None:
+                border: tuple | None = None, shadow: bool = True,
+                th: dict | None = None) -> None:
+    th = th or theme({})
     x0, y0, x1, y1 = [int(v) for v in box]
     if shadow:
-        td.rounded_rectangle([x0 + 8, y0 + 12, x1 + 8, y1 + 12], radius=radius, fill=(0, 0, 0, 120))
+        td.rounded_rectangle([x0 + 8, y0 + 12, x1 + 8, y1 + 12], radius=radius,
+                             fill=(0, 0, 0, 55) if th["light"] else (0, 0, 0, 120))
     for yy in range(y0, y1):
         fr = (yy - y0) / max(1, y1 - y0)
-        col = (int(18 + (27 - 18) * fr), int(23 + (35 - 23) * fr), int(36 + (54 - 36) * fr), 244)
+        col = tuple(int(th["card_a"][i] + (th["card_b"][i] - th["card_a"][i]) * fr)
+                    for i in range(3)) + (246,)
         td.line([(x0, yy), (x1, yy)], fill=col)
     td.rounded_rectangle([x0, y0, x1, y1], radius=radius,
-                         outline=border or (90, 104, 150, 200), width=2)
+                         outline=border or (th["card_border"] + (200,)), width=2)
 
 
 _FRAME_CACHE: dict[str, list[Image.Image]] = {}
@@ -381,6 +521,80 @@ def _load_frames(folder: str) -> list[Image.Image]:
         files = sorted(Path(folder).glob("*.png"))
         _FRAME_CACHE[folder] = [Image.open(p).convert("RGB") for p in files]
     return _FRAME_CACHE[folder]
+
+
+class _VideoFrames:
+    """Forward-only video frame reader so long clips never fill RAM."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self._cap = None
+        self._next = 0
+
+    def _open(self) -> bool:
+        try:
+            import cv2
+        except Exception:
+            return False
+        self._cap = cv2.VideoCapture(self.path)
+        self._next = 0
+        return bool(self._cap and self._cap.isOpened())
+
+    def get(self, idx: int) -> Image.Image | None:
+        import cv2
+        if self._cap is None or idx < self._next:
+            if not self._open():
+                return None
+        while self._next < idx:
+            if not self._cap.grab():
+                return None
+            self._next += 1
+        ok, frame = self._cap.read()
+        if not ok:
+            return None
+        self._next += 1
+        return Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+
+
+_VID_CACHE: dict[str, _VideoFrames] = {}
+
+
+def _video_frames(path: str) -> _VideoFrames:
+    if path not in _VID_CACHE:
+        _VID_CACHE[path] = _VideoFrames(path)
+    return _VID_CACHE[path]
+
+
+def _cover(im: Image.Image, w: int, h: int) -> Image.Image:
+    sc = max(w / im.width, h / im.height)
+    nw, nh = max(w, int(im.width * sc + 0.5)), max(h, int(im.height * sc + 0.5))
+    im = im.resize((nw, nh), Image.LANCZOS)
+    x0, y0 = (nw - w) // 2, (nh - h) // 2
+    return im.crop((x0, y0, x0 + w, y0 + h))
+
+
+def _clip_panel(frame: Image.Image, clip_cfg: dict, idx: int, box: tuple[int, int, int, int],
+                accent: tuple, font) -> None:
+    x0, y0, w, h = box
+    src = str(clip_cfg.get("src", ""))
+    im = None
+    if src:
+        im = _video_frames(src).get(int(float(clip_cfg.get("ss", 0.0)) * float(clip_cfg.get("fps", 30))) + idx)
+    d = ImageDraw.Draw(frame, "RGBA")
+    if im is None:
+        d.rounded_rectangle([x0, y0, x0 + w - 1, y0 + h - 1], radius=12, fill=(130, 140, 160, 255))
+    else:
+        im = _cover(im, w, h)
+        mask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=12, fill=255)
+        frame.paste(im, (x0, y0), mask)
+    d.rounded_rectangle([x0, y0, x0 + w - 1, y0 + h - 1], radius=12, outline=accent + (230,), width=2)
+    label = str(clip_cfg.get("label", ""))
+    if label:
+        tw = d.textlength(label, font=font)
+        d.rounded_rectangle([x0 + 12, y0 + 12, x0 + 12 + tw + 24, y0 + 44], radius=16,
+                            fill=accent + (225,))
+        d.text((x0 + 24, y0 + 17), label, font=font, fill=(255, 255, 255, 255))
 
 
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
@@ -459,13 +673,14 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             alpha = _ease(min(1.0, ov["local"] / 0.3))
             tile = Image.new("RGBA", (cw + 40, ch + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
-            _glass_card(td, [16, 16, cw + 16, ch + 16], 24, border=pal["gold"] + (170,))
-            td.rounded_rectangle([16, 16, cw + 16, 62], radius=24, fill=(34, 40, 62, 255))
-            td.rectangle([16, 40, cw + 16, 62], fill=(34, 40, 62, 255))
+            _glass_card(td, [16, 16, cw + 16, ch + 16], 24, border=pal["gold"] + (170,), th=pal)
+            head_fill = (240, 238, 230, 255) if pal["light"] else (34, 40, 62, 255)
+            td.rounded_rectangle([16, 16, cw + 16, 62], radius=24, fill=head_fill)
+            td.rectangle([16, 40, cw + 16, 62], fill=head_fill)
             for i, col in enumerate(((255, 95, 87), (254, 188, 46), (40, 200, 64))):
                 td.ellipse([36 + i * 22, 30, 46 + i * 22, 40], fill=col)
             td.text((110, 26), ov.get("title", "cutflow preview • split_top_card"),
-                    font=f["mono_s"], fill=(200, 208, 228))
+                    font=f["mono_s"], fill=pal["card_text"])
             frames = _load_frames(str(ov["frames"])) if ov.get("frames") else []
             if frames:
                 idx = int(min(len(frames) - 1, max(0, ov["local"] * float(ov.get("clip_fps", 30)))))
@@ -474,9 +689,9 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 ImageDraw.Draw(mask).rounded_rectangle([0, 0, im.width - 1, im.height - 1],
                                                       radius=14, fill=255)
                 tile.paste(im, (46, 78), mask)
-            td.line([(46, 430), (cw - 30, 430)], fill=(70, 80, 116), width=1)
+            td.line([(46, 430), (cw - 30, 430)], fill=pal["card_border"], width=1)
             td.text((46, 440), ov.get("label", "cinema_warm • 1 pass • -14.0 LUFS"),
-                    font=f["mono_xs"], fill=DIM)
+                    font=f["mono_xs"], fill=pal["card_dim"])
             td.ellipse([cw - 56, 442, cw - 30, 468], fill=(46, 190, 110))
             td.line([cw - 50, 456, cw - 44, 462, cw - 34, 450], fill=(255, 255, 255), width=3,
                     joint="curve")
@@ -497,6 +712,56 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 lx = px - 16 - i * 18
                 d.line([(lx, py + 20 + i * 14), (lx - 12, py + 20 + i * 14)],
                        fill=pal["gold"] + (120 - i * 30,), width=3)
+        elif k == "meta_pill":
+            p = _spring(min(1.0, ov["local"] / 0.45))
+            label = str(ov.get("text", "META PROOF • 100% Built by cutflow"))
+            pw = int(d.textlength(label, font=f["mono_s"]) + 74)
+            y0 = int(ov.get("y", 78)) - int((1 - p) * 36)
+            x0 = (w - pw) // 2
+            tile = Image.new("RGBA", (pw + 24, 80), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tile)
+            _glass_card(td, [12, 12, pw + 12, 66], 27, border=pal["cyan"] + (140,), th=pal)
+            td.ellipse([30, 32, 44, 46], fill=pal["cyan"] + (255,))
+            td.ellipse([46, 36, 56, 46], fill=pal["accent2"] + (255,))
+            td.text((66, 30), label, font=f["mono_s"], fill=pal["card_text"])
+            frame.paste(tile, (x0 - 12, y0 - 12), tile)
+        elif k == "compare":
+            cw, chh = int(ov.get("w", 780)), int(ov.get("h", 640))
+            ox, oy = int(ov.get("x", 70)), int(ov.get("y", 300))
+            alpha = _ease(min(1.0, ov["local"] / 0.4))
+            tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tile)
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (150,), th=pal)
+            td.text((40, 30), str(ov.get("title", "BEFORE → AFTER")), font=f["card_s"],
+                    fill=pal["card_text"])
+            live = ov.get("live_text", "real moving footage • same window")
+            td.text((cw - 24 - td.textlength(live, font=f["mono_xs"]), 38), live,
+                    font=f["mono_xs"], fill=pal["card_dim"])
+            gap = 18
+            pw = (cw - 44 - gap) // 2
+            ph = chh - 128
+            idx = int(ov["local"] * float(ov.get("fps", 30)))
+            _clip_panel(tile, ov.get("left", {}), idx, (28, 78, pw, ph), pal["card_dim"], f["mono_xs"])
+            _clip_panel(tile, ov.get("right", {}), idx, (28 + pw + gap, 78, pw, ph),
+                        pal["cyan"], f["mono_xs"])
+            # animated wipe sheen across the split
+            span = cw + 240
+            sw = (ov["local"] * 260) % span - 120
+            shine = Image.new("RGBA", tile.size, (0, 0, 0, 0))
+            ImageDraw.Draw(shine).polygon(
+                [(28 + sw, 78), (28 + sw + 90, 78), (28 + sw + 40, 78 + ph), (28 + sw - 50, 78 + ph)],
+                fill=(255, 255, 255, 22))
+            tile.alpha_composite(shine)
+            # divider + progress
+            mx = 28 + pw + gap // 2
+            td.line([(mx, 78), (mx, 78 + ph)], fill=pal["card_text"] + (120,), width=2)
+            td.rounded_rectangle([28, chh - 34, cw - 12, chh - 26], radius=4,
+                                 fill=pal["card_border"] + (180,))
+            fw = int((cw - 40) * min(1.0, ov["local"] / max(0.1, float(ov.get("dur", 1.0)))))
+            td.rounded_rectangle([28, chh - 34, 28 + fw, chh - 26], radius=4, fill=pal["cyan"] + (230,))
+            if alpha < 0.999:
+                tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+            frame.paste(tile, (ox - 20, oy - 20), tile)
         elif k == "checklist":
             cw, chh = int(ov.get("w", 760)), int(ov.get("h", 420))
             ox, oy = int(ov.get("x", 70)), int(ov.get("y", 400))
@@ -505,16 +770,16 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             alpha = _ease(min(1.0, ov["local"] / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
-            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (130,))
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (130,), th=pal)
             td.rectangle([40, 36, 100, 40], fill=pal["gold"])
             td.text((40, 50), str(ov.get("header", "CUTFLOW CORE")), font=f["card_s"],
-                    fill=(255, 255, 255))
+                    fill=pal["card_text"])
             active = sum(1 for rt in times if ov["local"] >= rt)
             badge = f"{active:02d}/{len(items):02d}"
             bw = td.textlength(badge, font=f["mono_b"]) + 28
             td.rounded_rectangle([cw - bw - 20, 40, cw - 20, 76], radius=14,
                                  fill=pal["gold"] + (235,))
-            td.text((cw - bw - 6, 46), badge, font=f["mono_b"], fill=(20, 20, 20))
+            td.text((cw - bw - 6, 46), badge, font=f["mono_b"], fill=(255, 255, 255))
             row_h = (chh - 120) // max(1, len(items))
             for i, item in enumerate(items):
                 ry = 100 + i * row_h
@@ -526,9 +791,9 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                                          fill=pal["gold"] + (40,))
                     td.rectangle([30, ry - 4, 36, ry + row_h - 12], fill=pal["gold"] + (255,))
                 td.text((46, ry), f"{i + 1:02d}", font=f["mono_b"],
-                        fill=(pal["gold"] + (255,)) if on else (150, 156, 176, 255))
+                        fill=(pal["gold"] + (255,)) if on else pal["card_dim"] + (255,))
                 td.text((100, ry), str(item), font=f["card_s"],
-                        fill=(255, 255, 255, 255) if on else (200, 205, 220, 210))
+                        fill=pal["card_text"] + (255,) if on else pal["card_dim"] + (210,))
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
@@ -540,17 +805,18 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             ox, oy = int(ov.get("x", 70)), int(ov.get("y", 840))
             tile = Image.new("RGBA", (cw + 20, chh + 20), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
-            _glass_card(td, [10, 10, cw + 10, chh + 10], 22, border=(80, 90, 130, 160), shadow=False)
-            td.text((30, 30), "CAPTION", font=f["mono_xs"], fill=DIM)
+            _glass_card(td, [10, 10, cw + 10, chh + 10], 22, border=pal["card_border"] + (160,),
+                        shadow=False, th=pal)
+            td.text((30, 30), "CAPTION", font=f["mono_xs"], fill=pal["card_dim"])
             sample = "BOXLESS CAPTIONS"
             twd = td.textlength(sample, font=f["card_s"])
             if not active:
-                td.text((200, 24), sample, font=f["card_s"], fill=(255, 255, 255))
-                td.line([(200, 62), (200 + twd, 62)], fill=pal["pink"] + (220,), width=4)
+                td.text((200, 24), sample, font=f["card_s"], fill=pal["card_text"])
+                td.line([(200, 62), (200 + twd, 62)], fill=pal["accent2"] + (220,), width=4)
                 label = "tiktok_pop"
             else:
                 td.rounded_rectangle([190, 20, 190 + twd + 36, 68], radius=24,
-                                     fill=pal["pink"] + (235,))
+                                     fill=pal["caption_hi"] + (235,))
                 td.text((208, 24), sample, font=f["card_s"], fill=(255, 255, 255))
                 label = "active_pill"
             td.text((cw - 16 - td.textlength(label, font=f["mono_s"]), 34), label,
@@ -559,13 +825,14 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * appear)))
             frame.paste(tile, (ox - 10, oy - 10), tile)
         elif k == "qa_card":
-            cw, chh = 720, 400
+            rows_cfg = ov.get("rows") or []
+            cw, chh = 720, max(400, 120 + len(rows_cfg) * 88)
             ox, oy = int(ov.get("x", 60)), int(ov.get("y", 420))
             alpha = _ease(min(1.0, ov["local"] / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
-            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (140,))
-            td.text((40, 36), "POST-RENDER QA", font=f["card_s"], fill=(255, 255, 255))
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (140,), th=pal)
+            td.text((40, 36), "POST-RENDER QA", font=f["card_s"], fill=pal["card_text"])
             td.rounded_rectangle([cw - 116, 30, cw - 10, 68], radius=16, fill=(46, 190, 110, 235))
             td.text((cw - 104, 36), "9/9", font=f["mono_b"], fill=(255, 255, 255))
             for i, row in enumerate(ov.get("rows") or []):
@@ -574,9 +841,10 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                     continue
                 pp = _spring(min(1.0, (ov["local"] - at) / 0.3))
                 ry = 100 + i * 88
-                td.rounded_rectangle([36, ry, cw - 20, ry + 70], radius=16, fill=(28, 34, 54, 230))
+                td.rounded_rectangle([36, ry, cw - 20, ry + 70], radius=16,
+                                     fill=(241, 239, 232, 255) if pal["light"] else (28, 34, 54, 230))
                 td.text((56, ry + 18), str(row.get("text", "")), font=f["card_s"],
-                        fill=(230, 235, 245))
+                        fill=pal["card_text"])
                 r = 20 * pp
                 if r > 1:
                     td.ellipse([cw - 90 - r, ry + 35 - r, cw - 90 + r, ry + 35 + r],
@@ -592,18 +860,19 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             alpha = _ease(min(1.0, ov["local"] / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
-            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["pink"] + (150,))
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["pink"] + (150,), th=pal)
             td.text((40, 34), "GITHUB", font=f["mono_s"], fill=pal["cyan"])
-            td.text((40, 78), "github.com/", font=f["card_s"], fill=(200, 206, 224))
-            td.text((40, 112), "carnoba/cutflow", font=f["card"], fill=(255, 255, 255))
+            td.text((40, 78), "github.com/", font=f["card_s"], fill=pal["card_dim"])
+            td.text((40, 112), "carnoba/cutflow", font=f["card"], fill=pal["card_text"])
             px = 40
             for pl in (ov.get("pills") or ["MIT", "v2.5.0", "CLI + MCP"]):
                 pw = td.textlength(pl, font=f["mono_s"]) + 30
-                td.rounded_rectangle([px, 212, px + pw, 252], radius=20, fill=(38, 44, 70),
-                                     outline=(70, 80, 116))
-                td.text((px + 15, 218), pl, font=f["mono_s"], fill=(210, 216, 232))
+                td.rounded_rectangle([px, 212, px + pw, 252], radius=20,
+                                     fill=(241, 239, 232) if pal["light"] else (38, 44, 70),
+                                     outline=pal["card_border"])
+                td.text((px + 15, 218), pl, font=f["mono_s"], fill=pal["card_text"])
                 px += pw + 12
-            td.text((40, 292), "Open source • free forever", font=f["mono_s"], fill=DIM)
+            td.text((40, 292), "Open source • free forever", font=f["mono_s"], fill=pal["card_dim"])
             pts = []
             for i in range(10):
                 ang = -math.pi / 2 + i * math.pi / 5
@@ -656,6 +925,7 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
     if not lines:
         return
     w = frame.size[0]
+    th = theme(cfg)
     words = _words_for_scene(cfg, voice, idx)
     base_y = int(sc.get("caption_y", 1470))
     for li, parts in enumerate(lines[:2]):
@@ -672,9 +942,18 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
         xx = w / 2 - total / 2
         y = 8 + int((1 - p) * 36)
         for (text, color), wd in zip(parts, widths):
-            col = PINK if str(color) == "pink" else (255, 255, 255)
+            cname = str(color).lower()
+            if cname in ("pink", "hi", "blue"):
+                col = th["caption_hi"]
+            elif cname in ("orange", "coral", "gold"):
+                col = th["accent2"]
+            elif cname == "cyan":
+                col = th["cyan"]
+            else:
+                col = th["ink"]
+            hot = cname != "white"
             pulse = 0.0
-            if str(color) == "pink":
+            if hot:
                 keys = [_norm(x) for x in str(text).split() if _norm(x)]
                 for word, wt in words:
                     nw = _norm(word)
@@ -907,10 +1186,12 @@ def _loudnorm(src: Path, out: Path, target: float = -14.0, tp: float = -1.5) -> 
 
 # ---------------------------------------------------------------- render
 def camera_at(cfg: dict, t: float) -> tuple[float, int, int]:
-    """Eased 100% -> 105% push-in per scene, plus micro-shake on 5x SPEED."""
+    """Eased push-in per scene (default 100% -> 105%), plus micro-shake on 5x SPEED."""
     sc = _scene_at(cfg, t)
     start = float(sc.get("start", 0))
-    zoom = 1.0 + 0.05 * _ease(min(1.0, max(0.0, t - start) / 2.2))
+    maxz = float(cfg.get("camera_max_zoom", 1.05))
+    push = float(cfg.get("camera_push_secs", 2.2))
+    zoom = 1.0 + (maxz - 1.0) * _ease(min(1.0, max(0.0, t - start) / max(0.2, push)))
     dx = dy = 0
     shake_t = None
     for ev in sc.get("events", []):
@@ -983,7 +1264,8 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
             mascot.draw_spotlight(frame, mx, feet - int(150 * mscale))
             mascot.draw_mascot(frame, mx, feet, t, state, mouth=mouth, scale=mscale,
                                tilt=tilt, head_dy=head_dy,
-                               blink_period=float(cfg.get("blink_period", 2.8)))
+                               blink_period=float(cfg.get("blink_period", 2.8)),
+                               style=str(cfg.get("mascot_style", "keycap_classic")))
             draw_captions(frame, cfg, f, t, voice)
             zoom, cdx, cdy = camera_at(cfg, t)
             frame = apply_camera(frame, zoom, cdx, cdy)

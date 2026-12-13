@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import subprocess
 from functools import lru_cache
+from pathlib import Path
 
 from cutflow.utils import ffmpeg
 
@@ -54,11 +55,48 @@ def best_encoder() -> dict[str, object]:
     raise RuntimeError("no working H.264 encoder found (tested nvenc, qsv, amf, libx264)")
 
 
+@lru_cache(maxsize=1)
+def ffmpeg_version() -> tuple[int, int, int]:
+    """Parsed FFmpeg version, e.g. (6, 1, 1) on Ubuntu 24.04 or (9, 1, 0) on Windows."""
+    p = _run([ffmpeg(), "-version"])
+    text = (p.stdout or "") + (p.stderr or "")
+    m = re.search(r"ffmpeg version\s+n?(\d+)\.(\d+)(?:\.(\d+))?", text, re.IGNORECASE)
+    if not m:
+        return (0, 0, 0)
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+
+
+@lru_cache(maxsize=1)
+def supported_flags() -> frozenset[str]:
+    """Global/demuxer option names reported by `ffmpeg -h full`."""
+    p = _run([ffmpeg(), "-hide_banner", "-h", "full"])
+    text = (p.stdout or "") + "\n" + (p.stderr or "")
+    return frozenset(re.findall(r"(?m)^\s*-([A-Za-z0-9_]+)", text))
+
+
+def supports_flag(flag: str) -> bool:
+    """True when this FFmpeg build accepts `flag` (e.g. 'filter_complex_script')."""
+    return flag.lstrip("-").replace("-", "_") in supported_flags()
+
+
+def filter_complex_args(script_path) -> list[str]:
+    """Filter graph from a script file across FFmpeg versions.
+
+    FFmpeg 6.x (Ubuntu 24.04) supports ``-filter_complex_script``; FFmpeg 8/9
+    dropped it in favour of the generic ``-/filter_complex file`` syntax.
+    """
+    p = Path(script_path)
+    if supports_flag("filter_complex_script"):
+        return ["-filter_complex_script", str(p)]
+    return ["-/filter_complex", str(p)]
+
+
 def capabilities() -> dict[str, object]:
     filters = filter_names()
     enc = best_encoder()
     return {
         "ffmpeg": ffmpeg(),
+        "ffmpeg_version": ".".join(map(str, ffmpeg_version())),
         "encoder": enc,
         "filters": {name: name in filters for name in REQUIRED_FILTERS},
         "filter_count": len(filters),

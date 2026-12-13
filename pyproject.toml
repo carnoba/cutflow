@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cutflow"
-version = "2.5.0"
+version = "2.6.0"
 description = "One validated timeline, one encode pass: deterministic beat-synced + talking-head video studio (FFmpeg + Python) with Agent Skill and MCP."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -34,7 +34,11 @@ amv-demo-assets = "cutflow.generate_demo_assets:main"
 amv-doctor = "cutflow.doctor:main"
 
 [tool.setuptools]
+include-package-data = true
 py-modules = ["mcp_server"]
+
+[tool.setuptools.package-data]
+cutflow = ["assets/fonts/*.ttf", "assets/models/*.onnx"]
 
 [tool.setuptools.packages.find]
 include = ["cutflow*"]

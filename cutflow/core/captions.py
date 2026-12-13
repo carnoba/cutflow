@@ -337,4 +337,4 @@ def write_ass(segments: list[dict], out: Path, width: int, height: int,
 
 
 def fonts_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "assets" / "fonts"
+    return Path(__file__).resolve().parents[1] / "assets" / "fonts"

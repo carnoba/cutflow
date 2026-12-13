@@ -10,8 +10,25 @@ import sys
 from pathlib import Path
 
 
+def package_version() -> str:
+    """Real version: local pyproject.toml in a checkout, else installed metadata."""
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    if pyproject.exists():
+        try:
+            import tomllib
+            return str(tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"])
+        except Exception:
+            pass
+    try:
+        from importlib.metadata import version
+        return version("cutflow")
+    except Exception:
+        return "0.0.0"
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="video-studio", description="AMV Studio unified CLI (beats, edit, voice, subtitles, render, QA).")
+    ap.add_argument("--version", action="version", version=f"cutflow {package_version()}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("doctor", help="Check ffmpeg/ffprobe and optional deps")
@@ -200,6 +217,25 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--menu", action="store_true", help="print numbered option menu")
     p.add_argument("--json", type=Path, default=None, help="write resolved brief JSON")
 
+    p = sub.add_parser("captions", help="List, preview or burn boxless caption styles")
+    p.add_argument("--list", action="store_true", help="list the available caption presets")
+    p.add_argument("--style", default="tiktok_pop", help="caption preset (e.g. tiktok_pop, active_pill)")
+    p.add_argument("--text", default=None, help="caption text to preview/stylize (no media needed)")
+    p.add_argument("--srt", type=Path, default=None, help="existing SRT to style")
+    p.add_argument("--media", type=Path, default=None, help="clip to transcribe and burn captions onto")
+    p.add_argument("--out", type=Path, default=None, help="output .ass, or .mp4 when burning --media")
+    p.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "1:1"])
+    p.add_argument("--duration", type=float, default=8.0, help="preview duration for --text")
+    p.add_argument("--model", default="small", help="Whisper model for --media")
+
+    p = sub.add_parser("qa", help="Audit a rendered video: overlaps, loudness, true peak, blank frames, A/V sync")
+    p.add_argument("video", type=Path)
+    p.add_argument("--strict", action="store_true", help="exit non-zero when any gate fails")
+    p.add_argument("--ass", type=Path, default=None, help="subtitle file to check for overlapping cues")
+    p.add_argument("--json", type=Path, default=None, help="write the measured report as JSON")
+
+    p = sub.add_parser("themes", help="List explainer themes and mascot styles")
+
     p = sub.add_parser("demo", help="Generate synthetic demo assets")
     p.add_argument("--out", type=Path, default=Path("demo_assets"))
     p.add_argument("--duration", type=float, default=20.0)
@@ -367,6 +403,53 @@ def main(argv: list[str] | None = None) -> None:
                 from cutflow.utils import dump_json
                 dump_json(args.json, b)
             print(__import__("json").dumps(b, indent=2, ensure_ascii=False))
+    elif args.cmd == "captions":
+        from cutflow.captions_cli import main as _m
+        sys.argv = ["captions", "--style", args.style, "--aspect", args.aspect,
+                    "--duration", str(args.duration), "--model", args.model]
+        if args.list:
+            sys.argv += ["--list"]
+        if args.text:
+            sys.argv += ["--text", args.text]
+        if args.srt:
+            sys.argv += ["--srt", str(args.srt)]
+        if args.media:
+            sys.argv += ["--media", str(args.media)]
+        if args.out:
+            sys.argv += ["--out", str(args.out)]
+        _m()
+    elif args.cmd == "qa":
+        from cutflow.core.qa import audit_video
+        rep = audit_video(args.video, ass_path=args.ass)
+        ch = rep["checks"]
+
+        def _v(x, suffix: str = "") -> str:
+            return "n/a" if x is None else f"{x}{suffix}"
+
+        print(f"QA {rep['video']}  ({rep['duration']}s, {rep['fps']} fps)")
+        print(f"{'gate':<20}{'measured':<34}{'result'}")
+        rows = [
+            ("loudness", f"{_v(ch['loudness']['measured'], ' LUFS')} (target -14.0 +/-0.5)"),
+            ("true peak", f"{_v(ch['true_peak']['measured'], ' dBTP')} (limit -1.5)"),
+            ("subtitle overlaps", str(ch["subtitle_overlaps"]["measured"])),
+            ("blank frames", str(ch["blank_frames"]["measured"])),
+            ("A/V sync", f"{_v(ch['av_sync']['delta_ms'], ' ms')} (limit 100)"),
+            ("silent gaps", f"{_v(ch['silence']['max_gap_s'], ' s')} (limit 0.8)"),
+        ]
+        for (name, measured), gate in zip(rows, ["loudness", "true_peak", "subtitle_overlaps",
+                                                 "blank_frames", "av_sync", "silence"]):
+            print(f"{name:<20}{measured:<34}{'PASS' if ch[gate]['ok'] else 'FAIL'}")
+        print("RESULT:", "PASS" if rep["ok"] else "FAIL")
+        if args.json:
+            from cutflow.utils import dump_json
+            dump_json(args.json, rep)
+        if args.strict and not rep["ok"]:
+            raise SystemExit(1)
+    elif args.cmd == "themes":
+        from cutflow.explainer.reel import THEMES
+        from cutflow.explainer.mascot import MASCOT_STYLES
+        print("themes:", " ".join(THEMES))
+        print("mascots:", " ".join(MASCOT_STYLES))
     elif args.cmd == "demo":
         from cutflow.generate_demo_assets import main as _m
         sys.argv = ["generate_demo_assets", "--out", str(args.out), "--duration", str(args.duration)]

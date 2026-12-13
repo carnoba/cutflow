@@ -10,7 +10,7 @@ from pathlib import Path
 
 from cutflow.core.timeline import Timeline
 
-MODEL = Path(__file__).resolve().parents[2] / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
+MODEL = Path(__file__).resolve().parents[1] / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
 EMA_ALPHA = 0.4
 
 

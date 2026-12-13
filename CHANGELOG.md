@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.6.0 - 2026-12-13
+
+### Public launch-ready release
+- **Real CLI surface:** `cutflow --version` (from `pyproject.toml` / installed metadata), `cutflow captions` (`--list`, `--style`, text/SRT preview, burn onto a clip), `cutflow qa <video> [--strict]` (measured loudness, true peak, ASS overlaps, blank frames, A/V sync, silent gaps) and `cutflow themes`.
+- **Cross-version FFmpeg:** `cutflow/core/probe.py` gained `ffmpeg_version()`, `supports_flag()` and `filter_complex_args()`; `core/render.py` now feeds the filter graph through the supported option (`-filter_complex_script` on FFmpeg 6.x, `-/filter_complex` on FFmpeg 8/9) so Ubuntu 24.04 and Windows/macOS both pass.
+- **Wheel/sdist assets:** the Montserrat caption font and the YuNet face model now live under `cutflow/assets/` and are declared in `[tool.setuptools.package-data]`, so `uvx`/wheel installs have everything they need. Verified by building the wheel and inspecting its contents.
+- **Cross-platform paths:** no hardcoded `F:\...` or `C:\Windows\Fonts` defaults remain - fonts and models resolve from the installed package with per-OS fallbacks (Windows, macOS, Linux).
+- **Docs:** removed UTF-8 mojibake and `?` artifacts from README/SKILL/CHANGELOG; clarified that rendering, compositing, Whisper and QA run locally while optional `edge-tts` narration uses Microsoft's online TTS (pre-recorded local audio stays fully offline).
+- **Reproducible demo:** `examples/cutflow_demo_reel/` contains the demo reel config and instructions with relative paths.
+
+### Explainer
+- Five selectable themes (`keynote_light`, `emerald_gold`, `obsidian_indigo`, `sunset_graphite`, `monochrome_pro`) with themed terminal, keyboard, captions and cards.
+- Four mascot presets (`director_bot`, `cyber_orb`, `pixel_fox`, `keycap_classic`); the new `director_bot` is a brushed-titanium clapper-bot with LED visor eyes, animated clapper crest and lip-synced mouth.
+- New `compare` (real moving BEFORE/AFTER panels), `meta_pill`, `qa_card` and `punch_badge` overlays; higher terminal font sizes; camera push-in up to 112%.
+- Re-rendered demo reel: `cutflow_vip_demo_reel.mp4` (keynote_light + director_bot + meta-proof narration).
+
 ## v2.5.0 - 2026-12-12
 
 ### Explainer engine (speaking avatar + interactive stage)
@@ -68,7 +84,7 @@
 - New tests for timeline validation, J/L layout, ASS injection/margins, live libass + xfade execution, alpha `argb`, and full core render (single encode pass, -14 LUFS, A/V delta < 0.1 s).
 - CI exercises the real v2 CLI and generates its overlay PNG through `core.graphics`.
 
-## v1.4.2 ? 2026-12-12
+## v1.4.2 - 2026-12-12
 
 ### Fixed
 - **Title auto-fit:** intro/outro/caption text auto-shrinks to fit frame width (prevents clipped titles).
@@ -77,7 +93,7 @@
 - **Longform:** `--max-source-minutes` to render only the first N source minutes.
 
 
-## v1.4.1 ? 2026-12-12
+## v1.4.1 - 2026-12-12
 
 ### Fixed / Performance
 - **Whisper CPU default:** on CPU, videos >15 min default to `base` model (override with `CUTFLOW_WHISPER_MODEL`) for much faster transcription.
@@ -85,7 +101,7 @@
 - **Whisper decode:** decode audio via ffmpeg to numpy to avoid PyAV metadata_errors incompatibility.
 
 
-## v1.4.0 ? 2026-12-12
+## v1.4.0 - 2026-12-12
 
 ### Added
 - **Policy/copyright scanner:** `scan_policy_and_copyright()` flags `copyright_music_flags[]` (sustained non-speech music-like segments) and `platform_policy_flags[]` (profanity/danger keywords) in `video_dom.json`.
@@ -93,7 +109,7 @@
 - **Outro/intro slates in longform:** `--intro-title/--outro-title` render animated PIL+FFmpeg slates (fade + subtle swell) and concat into final MP4.
 
 
-## v1.3.0 ? 2026-12-12
+## v1.3.0 - 2026-12-12
 
 ### Added
 - **Sensitive-moment scanner:** `index` now emits `sensitive_flags[]` (speech keyword cues + lightweight visual screen/card heuristics) in `video_dom.json`.
@@ -103,7 +119,7 @@
 - **MCP/CLI:** added scan/blur/brief tools and commands.
 
 
-## v1.2.1 ? 2026-12-12
+## v1.2.1 - 2026-12-12
 
 ### Fixed / Wired
 - **Auto-transcript wiring:** `jumpcut/trim_silence` auto-runs faster-whisper (VAD) when installed for retake dedupe + silence snapping (graceful fallback when unavailable).
@@ -111,7 +127,7 @@
 - **PIL overlay fallback:** `render_edit` can render caption PNG overlay when libass/subtitles filter is missing; adds 9:16 hook-title overlay (first 2.5s). Added `make_pulse_bed()` for subtle -18dB reel pulse bed.
 
 
-## v1.2.0 ? 2026-12-12
+## v1.2.0 - 2026-12-12
 
 ### Fixed
 - **Zero-repeat accurate seeking:** longform/vlog chunk extraction now uses hybrid pre-input seek + exact post-input `trim` + `setpts/asetpts` reset; adjacent segments <0.35s merged to prevent stutter/repeated words.
@@ -121,7 +137,7 @@
 - **Motion graphics fallback:** added PIL caption PNG helper (`render_caption_png`) for libass-independent overlays/title cards.
 
 
-## v1.1.0 ? 2026-12-12
+## v1.1.0 - 2026-12-12
 
 ### Highlights
 - **Universal Video-to-DOM**: index raw footage (5s clips to 5h+ vlogs) into `video_dom.json` so agents query/peek structure instead of raw MP4 (token/RAM savings, frame-accurate decisions).

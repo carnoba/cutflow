@@ -2,20 +2,22 @@
 
 <img src="assets/logo.svg" width="320" alt="cutflow logo" />
 
-# ðŸŽ¬ cutflow
+# 🎬 cutflow
 
 **Your AI agent is now a full-stack video editor.**  
-Vlogs. Explainers. Shorts. Montages. AMVs. â€” locally, for free.
+Vlogs. Explainers. Shorts. Montages. AMVs. — locally, for free.
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-required-007808?logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
 [![MCP Ready](https://img.shields.io/badge/MCP-ready-0A7A5B)](mcp_server.py)
-[![Zero Paid APIs](https://img.shields.io/badge/Zero%20Paid%20APIs-100%25%20local-black)](#)
+[![Zero Paid APIs](https://img.shields.io/badge/Zero%20Paid%20APIs-FFmpeg%20%2B%20Python-black)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
 
 An **all-in-one autonomous video editing studio** for AI agents. Direct, cut, beat-sync, separate stems, synthesize SFX, grade with 3D LUTs, and render kinetic multilingual captions — with FFmpeg + Python. One validated `timeline.json` feeds one render core; picture is encoded once. No CapCut. No Premiere. No paid APIs.
+
+**What runs locally:** video rendering, compositing, Whisper transcription and QA run on your machine via FFmpeg/PIL. Optional narration in `cutflow explainer` uses `edge-tts` (Microsoft's online TTS service); local pre-recorded audio is fully supported offline.
 
 ## Universal Video-to-DOM (why agents read DOM, not raw MP4)
 Raw video is a binary playback format. cutflow indexes it into `video_dom.json` (bounded RAM) so agents query structure, not pixels.
@@ -60,9 +62,30 @@ The render report records `encode_passes`, `transitions`, `punch_ins`,
 stream, or non-`argb` overlay fails loudly.
 
 ## Visual Demo Showcase
-> Drop your render at `assets/demo-preview.gif` (placeholder). Generate a demo in one command:
+The flagship demo reel is built with the explainer engine; its full config lives in
+[`examples/cutflow_demo_reel/`](examples/cutflow_demo_reel/) so you can reproduce it:
+
+```bash
+python -m cutflow.cli explainer --config examples/cutflow_demo_reel/demo_reel.json --out demo_reel.mp4
+```
+
+Explainer presets: five themes (`keynote_light`, `emerald_gold`, `obsidian_indigo`,
+`sunset_graphite`, `monochrome_pro`) and four mascots (`director_bot`, `cyber_orb`,
+`pixel_fox`, `keycap_classic`) - list them with `cutflow themes`.
+
+Generate a synthetic demo in one command:
 ```bash
 python -m cutflow.cli demo --out demo_assets && python -m cutflow.cli render --clips demo_assets/clips --audio demo_assets/demo_beat.wav --out demo_assets/demo.mp4 --aspect 9:16 --preset phonk --color-preset teal_orange --auto-sfx
+```
+
+## Captions & QA CLI
+
+```bash
+python -m cutflow.cli captions --list                          # 9 libass presets
+python -m cutflow.cli captions --style tiktok_pop              # live style preview
+python -m cutflow.cli captions --style tiktok_pop --text "hello world" --out work/captions.ass
+python -m cutflow.cli captions --media clip.mp4 --style active_pill --out captioned.mp4
+python -m cutflow.cli qa out/final.mp4 --strict                # overlaps, LUFS, dBTP, blank frames, A/V sync
 ```
 
 ## 1-Command Plug-and-Play
@@ -152,7 +175,7 @@ python -m cutflow.cli render --clips clips/ --audio track.mp3 --plan work/plan.j
 ## Safety / legal
 Use only media you own or are licensed to use. No copyrighted assets bundled. Demo generator makes synthetic royalty-free assets locally.
 
-MIT â€” [LICENSE](LICENSE)
+MIT — [LICENSE](LICENSE)
 
 
 

@@ -15,6 +15,7 @@ from pathlib import Path
 from cutflow.core import captions, graphics, reframe
 from cutflow.core import audio as audio_core
 from cutflow.core import layouts as layouts_core
+from cutflow.core import probe as probe_core
 from cutflow.core import timeline as tl_mod
 from cutflow.core.timeline import Segment, Timeline
 from cutflow.utils import duration_s, ffmpeg, probe, video_stream
@@ -242,8 +243,8 @@ def _render_batch(tl: Timeline, idxs: list[int], out_path: Path, workdir: Path,
 
     script = workdir / f"filter_{out_path.stem}.txt"
     script.write_text(";\n".join(graph), encoding="utf-8")
-    cmd = [ffmpeg(), "-nostdin", "-v", "error", "-y"] + inputs + [
-        "-/filter_complex", str(script), "-map", "[vout]", "-an",
+    cmd = [ffmpeg(), "-nostdin", "-v", "error", "-y"] + inputs + probe_core.filter_complex_args(script) + [
+        "-map", "[vout]", "-an",
         "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
         "-pix_fmt", "yuv420p", "-r", str(tl.fps), "-t", f"{batch_dur:.6f}",
         "-movflags", "+faststart", str(out_path),
