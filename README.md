@@ -1,3 +1,4 @@
+
 <div align="center">
 
 <img src="assets/logo.svg" width="320" alt="cutflow logo" />
@@ -14,6 +15,13 @@ Vlogs. Explainers. Shorts. Montages. AMVs. — locally, for free.
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
+
+
+
+https://github.com/user-attachments/assets/1f4ad136-52fb-476d-8acb-251e921f4f55
+
+
+
 
 An **all-in-one autonomous video editing studio** for AI agents. Direct, cut, beat-sync, separate stems, synthesize SFX, grade with 3D LUTs, and render kinetic multilingual captions — with FFmpeg + Python. One validated `timeline.json` feeds one render core; picture is encoded once. No CapCut. No Premiere. No paid APIs.
 
