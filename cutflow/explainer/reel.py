@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import wave
@@ -489,7 +490,7 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
         for ev in sc.get("events", []):
             if ev.get("kind") in {"check", "star", "speed_pill", "browser", "preview_card", "checklist",
                                   "caption_preview", "qa_card", "github_card", "punch_badge",
-                                  "compare", "meta_pill"}:
+                                  "compare", "meta_pill", "menu_card"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 if tt <= t <= tt + float(ev.get("dur", 2.0)):
                     out.append({**ev, "abs_t": tt, "local": t - tt})
@@ -607,8 +608,10 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
         if k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":
+            star_col = ov.get("color")
             mascot.draw_star_badge(frame, int(ov.get("x", w // 2)), int(ov.get("y", y + th // 2 - 30)),
-                                   t, scale=float(ov.get("scale", 1.0)))
+                                   t, scale=float(ov.get("scale", 1.0)),
+                                   color=pal[star_col] if star_col in pal else None)
         elif k == "speed_pill":
             p = _spring(min(1.0, ov["local"] / 0.45))
             px = int(1240 - (1240 - 690) * p)
@@ -700,18 +703,19 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             frame.paste(tile, (cx - cw // 2 - 20, cy - 20), tile)
         elif k == "punch_badge":
             p = _spring(min(1.0, ov["local"] / 0.4))
-            pw, ph = 300, 70
-            px = int(1100 - (1100 - 640) * p)
-            py = int(ov.get("y", 780))
-            d.rounded_rectangle([px, py, px + pw, py + ph], radius=35,
-                                fill=pal["gold"] + (240,), outline=(255, 255, 255, 180), width=2)
             label = ov.get("text", "108% PUNCH-IN")
             twd = d.textlength(label, font=f["mono_b"])
+            pw, ph = max(300, int(twd + 64)), 70
+            px = int(1100 - (1100 - 640) * p)
+            py = int(ov.get("y", 780))
+            fill = pal.get(str(ov.get("color", "gold")), pal["gold"])
+            d.rounded_rectangle([px, py, px + pw, py + ph], radius=35,
+                                fill=fill + (240,), outline=(255, 255, 255, 180), width=2)
             d.text((px + (pw - twd) / 2, py + 20), label, font=f["mono_b"], fill=(24, 24, 30))
             for i in range(3):
                 lx = px - 16 - i * 18
                 d.line([(lx, py + 20 + i * 14), (lx - 12, py + 20 + i * 14)],
-                       fill=pal["gold"] + (120 - i * 30,), width=3)
+                       fill=fill + (120 - i * 30,), width=3)
         elif k == "meta_pill":
             p = _spring(min(1.0, ov["local"] / 0.45))
             label = str(ov.get("text", "META PROOF • 100% Built by cutflow"))
@@ -794,6 +798,41 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                         fill=(pal["gold"] + (255,)) if on else pal["card_dim"] + (255,))
                 td.text((100, ry), str(item), font=f["card_s"],
                         fill=pal["card_text"] + (255,) if on else pal["card_dim"] + (210,))
+            if alpha < 0.999:
+                tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+            frame.paste(tile, (ox - 20, oy - 20), tile)
+        elif k == "menu_card":
+            cw = int(ov.get("w", 640))
+            items = [str(it) for it in (ov.get("items") or [])]
+            row_h = 74
+            chh = 150 + row_h * max(1, len(items)) + 40
+            ox, oy = int(ov.get("x", 70)), int(ov.get("y", 520))
+            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tile)
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (150,), th=pal)
+            td.rectangle([40, 36, 100, 40], fill=pal["gold"])
+            td.text((40, 50), str(ov.get("header", "PICK A FIX")), font=f["card_s"],
+                    fill=pal["card_text"])
+            cycle = float(ov.get("cycle", 1.1))
+            idx = int(ov["local"] / max(0.2, cycle)) % max(1, len(items))
+            for i, item in enumerate(items):
+                ry = 104 + i * row_h
+                on = i == idx
+                if on:
+                    pulse = 0.5 + 0.5 * math.sin(ov["local"] * 9)
+                    td.rounded_rectangle([30, ry - 6, cw - 14, ry + row_h - 16], radius=14,
+                                         fill=pal["cyan"] + (int(70 + 30 * pulse),))
+                    td.rectangle([30, ry - 6, 37, ry + row_h - 16], fill=pal["cyan"] + (255,))
+                td.text((46, ry), f"{i + 1}.", font=f["mono_b"],
+                        fill=(pal["gold"] + (255,)) if on else pal["card_dim"] + (255,))
+                td.text((98, ry), item, font=f["card_s"],
+                        fill=pal["cyan"] + (255,) if on else pal["card_dim"] + (210,))
+                if on:
+                    td.text((cw - 52, ry - 2), ">", font=f["mono_b"], fill=pal["gold"] + (255,))
+            td.text((46, 108 + len(items) * row_h),
+                    str(ov.get("hint", "UP/DOWN select   ENTER run   CTRL-C cancel")),
+                    font=f["mono_xs"], fill=pal["card_dim"])
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
@@ -1038,6 +1077,126 @@ def load_voice_meta(cfg: dict) -> list[dict]:
     vdir = Path((cfg.get("voice") or {}).get("dir", ""))
     p = vdir / "voice_meta.json"
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+
+
+# ---------------------------------------------------------------- TTS
+OPENAI_TTS_MODEL = "gpt-4o-mini-tts"
+OPENAI_TTS_VOICE = "ash"
+OPENAI_TTS_INSTRUCTIONS = ("Speak like an energetic, hilarious tech creator reacting to a funny "
+                           "terminal command - lively excitement, comedic timing, crisp articulation.")
+DEFAULT_TTS_VOICE = "en-US-GuyNeural"
+DEFAULT_TTS_FALLBACKS = ("en-US-DavisNeural",)
+
+
+def beat_voice_text(scene: dict) -> str:
+    """Spoken line for a beat: `tts_text` (phonetic/comedic) wins over the on-screen text."""
+    return str(scene.get("tts_text") or scene.get("text") or "").strip()
+
+
+def tts_settings(cfg: dict) -> dict:
+    v = cfg.get("voice") or {}
+    return {
+        "provider": str(v.get("tts_provider", "auto")).lower(),
+        "voice": str(v.get("tts_voice") or DEFAULT_TTS_VOICE),
+        "fallbacks": [str(x) for x in (v.get("tts_fallback_voices") or DEFAULT_TTS_FALLBACKS)],
+        "rate": str(v.get("tts_rate", "+13%")),
+        "pitch": str(v.get("tts_pitch", "+13Hz")),
+    }
+
+
+def resolve_tts_provider(cfg: dict) -> str:
+    """auto -> openai when OPENAI_API_KEY + the openai package are available, else edge."""
+    want = tts_settings(cfg)["provider"]
+    if want in ("auto", "openai") and os.environ.get("OPENAI_API_KEY"):
+        try:
+            import openai  # noqa: F401
+            return "openai"
+        except Exception:
+            if want == "openai":
+                raise SystemExit("tts_provider=openai needs `pip install openai`")
+    return "edge"
+
+
+async def _edge_beat(text: str, voice: str, rate: str, pitch: str, out: Path) -> list[dict]:
+    import edge_tts
+    com = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, boundary="WordBoundary")
+    words: list[dict] = []
+    with open(out, "wb") as fh:
+        async for chunk in com.stream():
+            if chunk["type"] == "audio":
+                fh.write(chunk["data"])
+            elif chunk["type"] == "WordBoundary":
+                words.append({"word": chunk["text"], "start": chunk["offset"] / 1e7,
+                              "dur": chunk["duration"] / 1e7})
+    return words
+
+
+async def _edge_beat_retry(text: str, voice: str, rate: str, pitch: str, out: Path,
+                           attempts: int = 4) -> list[dict]:
+    import asyncio
+    for attempt in range(attempts):
+        try:
+            return await _edge_beat(text, voice, rate, pitch, out)
+        except Exception:
+            if attempt == attempts - 1:
+                raise
+            await asyncio.sleep(3 + 2 * attempt)
+
+
+def _openai_beat(text: str, out: Path) -> None:
+    from openai import OpenAI
+    client = OpenAI()
+    with client.audio.speech.with_streaming_response.create(
+            model=OPENAI_TTS_MODEL, voice=OPENAI_TTS_VOICE, input=text,
+            instructions=OPENAI_TTS_INSTRUCTIONS) as resp:
+        resp.stream_to_file(out)
+
+
+def _estimate_words(text: str, duration: float) -> list[dict]:
+    # shortcut: OpenAI TTS returns no word boundaries - spread words by length.
+    # Upgrade to forced alignment if exact karaoke timing is needed.
+    toks = text.split()
+    weights = [max(1, len(re.sub(r"[^A-Za-z0-9]", "", w))) for w in toks]
+    total = sum(weights) or 1
+    words, t = [], 0.05
+    for tok, wt in zip(toks, weights):
+        d = max(0.05, (duration - 0.1) * wt / total)
+        words.append({"word": tok, "start": round(t, 4), "dur": round(d, 4)})
+        t += d
+    return words
+
+
+def synthesize_voice(cfg: dict, out_dir: Path) -> list[dict]:
+    """Synthesize each beat's spoken line (tts_text if set) and write voice_meta.json."""
+    import asyncio
+    vdir = Path(out_dir)
+    ensure_dir(vdir)
+    st = tts_settings(cfg)
+    provider = resolve_tts_provider(cfg)
+    meta = []
+    for i, sc in enumerate(cfg.get("scenes", [])):
+        text = beat_voice_text(sc)
+        if not text:
+            continue
+        audio = vdir / f"voice_{i}.mp3"
+        if provider == "openai":
+            _openai_beat(text, audio)
+            words = _estimate_words(text, len(_decode(audio)) / SR)
+        else:
+            voices = [st["voice"]] + [v for v in st["fallbacks"] if v != st["voice"]]
+            words = None
+            for vi, voice in enumerate(voices):
+                try:
+                    words = asyncio.run(_edge_beat_retry(text, voice, st["rate"], st["pitch"], audio))
+                    break
+                except Exception as exc:
+                    print(f"voice {i}: {voice} failed ({type(exc).__name__})")
+                    if vi == len(voices) - 1:
+                        raise
+        meta.append({"i": i, "text": text, "mp3": str(audio), "words": words})
+    (vdir / "voice_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
 
 
 def build_voice_track(cfg: dict, sr: int = SR) -> np.ndarray:

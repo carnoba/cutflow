@@ -516,43 +516,110 @@ def _fox_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     s = SS
-    bounce = -abs(math.sin(t * 3.2)) * 8 * s
-    ox, oy = 40 * s, 52 * s + bounce
+    if state == "happy":
+        bounce = -abs(math.sin(t * 4.6)) * 16 * s
+    elif state == "panic":
+        bounce = -abs(math.sin(t * 6.0)) * 4 * s
+    else:
+        bounce = -abs(math.sin(t * 3.2)) * 8 * s
+    shake = math.sin(t * 46.0) * 2.2 * s if state == "panic" else 0.0
+    ox = 40 * s + shake
+    oy = 110 * s + bounce + head_dy * s
     cell = 10 * s
-    fur, dark, cream, pink = (232, 120, 44), (120, 52, 20), (255, 236, 210), (255, 130, 160)
+    fur_top, fur_bot = (255, 154, 84), (176, 82, 32)
+    dark, cream, pink = (120, 52, 20), (255, 236, 210), (255, 130, 160)
+    mint = (52, 211, 153)
+
+    def fur(gy: float) -> tuple:
+        f = max(0.0, min(1.0, gy / 9.0))
+        return _lerp(fur_top, fur_bot, f)
 
     def px(gs, gx, gy, col):
-        d.rectangle([ox + gx * cell, oy + gy * cell, ox + (gx + gs) * cell, oy + (gy + gs) * cell], fill=col + (255,))
+        d.rectangle([ox + gx * cell, oy + gy * cell, ox + (gx + gs) * cell, oy + (gy + gs) * cell],
+                    fill=tuple(col) + (255,))
 
+    # soft mint rim-glow behind the character
+    halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(halo)
+    for k, a in ((10, 20), (5, 32)):
+        hd.ellipse([ox - 3 * cell - k, oy - 2 * cell - k, ox + 14 * cell + k, oy + 11 * cell + k],
+                   fill=mint + (a,))
+    img.alpha_composite(halo)
+
+    droop = state in ("panic", "amazed")
     # ears
     for ex in (1, 9):
-        px(3, ex, 0, fur)
-        px(2, ex + 0.5, 1.5, dark)
+        if droop:
+            px(3, ex, 1.8, fur(2))
+            px(2, ex + 0.5, 3.0, dark)
+        else:
+            px(3, ex, 0.2, fur(0))
+            px(2, ex + 0.5, 1.6, dark)
     # head
-    px(12, 0, 3, fur)
-    px(12, 0, 4, fur)
-    px(10, 1, 5, fur)
-    px(10, 1, 6, fur)
-    px(8, 2, 7, fur)
-    px(8, 2, 8, fur)
+    for gy in (3, 4):
+        px(12, 0, gy, fur(gy))
+    for gy in (5, 6):
+        px(10, 1, gy, fur(gy))
+    for gy in (7, 8):
+        px(8, 2, gy, fur(gy))
     # muzzle
     px(8, 2, 6, cream)
     px(6, 3, 7.5, cream)
     px(2, 5, 8, dark)
     # eyes
     blink = _blink(t, blink_period)
-    for ex in (3, 8):
-        if blink:
+    if state == "cool":
+        # sunglasses + confident half-lidded band
+        d.rectangle([ox + 2.2 * cell, oy + 4.4 * cell, ox + 10.8 * cell, oy + 5.7 * cell],
+                    fill=(17, 19, 26, 255))
+        d.rectangle([ox + 3.1 * cell, oy + 4.6 * cell, ox + 4.6 * cell, oy + 5.1 * cell],
+                    fill=(240, 246, 255, 190))
+        d.rectangle([ox + 8.2 * cell, oy + 4.8 * cell, ox + 9.2 * cell, oy + 5.2 * cell],
+                    fill=(240, 246, 255, 120))
+    elif blink:
+        for ex in (3, 8):
             px(2, ex, 5, dark)
-        else:
+    elif droop:
+        for ex in (3, 8):
+            px(2, ex - 0.2, 4.1, (255, 255, 255))
+            px(0.8, ex + 0.4, 4.5, (20, 20, 28))
+    else:
+        for ex in (3, 8):
             px(2, ex, 4.6, (20, 20, 28))
             px(0.6, ex + 0.2, 4.7, (255, 255, 255))
-    # mouth from lip-sync level
-    mh = max(0.5, mouth * 3)
-    px(3, 4, 7, dark)
-    px(max(1, 3), 4.5, 7.4, pink)
-    if mouth > 0.3:
-        px(2, 4.8, 7.2, pink)
+    # mouth: five shapes driven by the shared lip-sync level
+    shape = mouth_shape(mouth)
+    if shape == "closed_smile":
+        px(3, 4, 7, dark)
+    elif shape == "small_o":
+        px(1, 5, 7, dark)
+    elif shape == "mid_open":
+        px(2, 4.8, 7, dark)
+        px(1, 5.2, 7.6, pink)
+    elif shape == "wide_ah":
+        px(3, 4, 7, dark)
+        px(2, 4.5, 7.8, pink)
+    else:
+        px(4, 3.8, 7, dark)
+        px(3, 4.3, 7, (255, 255, 255))
+        px(3, 4.3, 7.9, pink)
+    # arms
+    if state == "happy":
+        for ax in (-1.0, 10.8):
+            px(2, ax, 4.6, fur(6))
+            px(2, ax, 3.2, fur(4))
+    elif state == "point":
+        px(4, -2.6, 6.0, fur(6))
+        px(2, -3.6, 5.8, cream)
+    elif state == "proud":
+        px(2, -0.6, 5.6, fur(5))
+        px(2, 10.6, 5.6, fur(5))
+    else:
+        px(2, -0.4, 6.6, fur(6))
+        px(2, 10.4, 6.6, fur(6))
+    # tail
+    px(3, 10.2, 7.6, fur(8))
+    px(2, 11.2, 8.4, cream)
     return img.resize((TW, TH), Image.LANCZOS)
 
 
@@ -608,21 +675,23 @@ def draw_mascot(frame: Image.Image, cx: int, feet_y: int, t: float, state: str =
     frame.paste(tile, (x, y), tile)
 
 
-def draw_star_badge(frame: Image.Image, cx: int, cy: int, t: float, scale: float = 1.0) -> None:
+def draw_star_badge(frame: Image.Image, cx: int, cy: int, t: float, scale: float = 1.0,
+                    color: tuple | None = None) -> None:
     size = 300
     tile = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(tile)
     c = size / 2
     pulse = 1.0 + 0.04 * math.sin(t * 6)
     s = scale * pulse
+    base = color or (64, 232, 140)
     for rr, aa in ((120, 16), (100, 26), (82, 40)):
-        d.ellipse([c - rr * s, c - rr * s, c + rr * s, c + rr * s], fill=(64, 232, 140, aa))
+        d.ellipse([c - rr * s, c - rr * s, c + rr * s, c + rr * s], fill=base + (aa,))
     pts = []
     for i in range(24):
         ang = -math.pi / 2 + i * math.pi / 12
         rr = 82 if i % 2 == 0 else 56
         pts.append((c + math.cos(ang) * rr * s, c + math.sin(ang) * rr * s))
-    d.polygon(pts, fill=(64, 220, 128, 255))
+    d.polygon(pts, fill=base + (255,))
     d.ellipse([c - 54 * s, c - 54 * s, c + 54 * s, c + 54 * s],
               fill=(16, 24, 34, 255), outline=(190, 255, 220, 220), width=3)
     d.line([c - 26 * s, c + 2 * s, c - 8 * s, c + 22 * s, c + 32 * s, c - 24 * s],
