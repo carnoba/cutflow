@@ -175,8 +175,6 @@ def render_edit(
         for i, seg in enumerate(tl.segments):
             if i == 0:
                 tl.sfx.append({"kind": "sub_drop", "t": seg.start, "gain_db": -6.0})
-            elif i % 5 == 0:
-                tl.sfx.append({"kind": "whoosh", "t": seg.start, "gain_db": -12.0})
     report = core_render.render(tl, out, workdir=workdir, color_preset=color_preset,
                                 lut=lut, preset="veryfast", crf=20)
     report["mode"] = "edit"

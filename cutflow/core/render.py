@@ -388,7 +388,7 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
             cards_core.make_card(kind, mov, **kw)
             ov["path"] = mov
             if ov.get("sfx", True):
-                sfx_kind = "tick" if kind == "checklist_card" else ("whoosh" if kind == "cta_overlay" else "pop")
+                sfx_kind = "tick" if kind == "checklist_card" else "pop"
                 tl.sfx.append({"kind": sfx_kind, "t": float(ov.get("start", 0.0))})
         if not ov.get("path"):
             continue

@@ -118,8 +118,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--visual-qa", action="store_true")
     p.add_argument("--qa-sheet", type=Path, default=None)
 
-    p = sub.add_parser("sfx", help="Generate procedural SFX (whoosh/sub_drop/riser/glitch_zap/ui_pop)")
-    p.add_argument("kind", nargs="?", choices=["whoosh", "sub_drop", "riser", "glitch_zap", "ui_pop"])
+    p = sub.add_parser("sfx", help="Generate procedural SFX (sub_drop/glitch_zap/ui_pop/pop/click/tick/ding)")
+    p.add_argument("kind", nargs="?", choices=["sub_drop", "glitch_zap", "ui_pop", "pop", "click", "tick", "ding"])
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--duration", type=float, default=None)
     p.add_argument("--cues-json", type=Path, default=None)

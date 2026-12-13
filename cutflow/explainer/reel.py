@@ -1023,11 +1023,6 @@ def _bed(dur: float, sr: int = SR) -> np.ndarray:
              + np.sin(2 * math.pi * 164.81 * t + 1.2) * 0.003).astype(np.float32)
     out[:, 0] += drone
     out[:, 1] += drone
-    # vinyl air
-    rng = np.random.default_rng(3)
-    air = rng.standard_normal(n).astype(np.float32) * 0.0016
-    out[:, 0] += air
-    out[:, 1] += np.roll(air, 31)
     return out
 
 
@@ -1129,7 +1124,7 @@ def build_audio(cfg: dict, workdir: Path, voice_track: np.ndarray | None = None)
                 clip = sfx_engine.click(sr=SR) * 0.5
                 _place(mix, np.stack([clip, clip], axis=1), ev["t"] + ci / cps)
         elif k in {"check", "star", "browser", "speed_pill"}:
-            kind = "pop" if k in {"check", "star"} else "whoosh"
+            kind = "pop" if k in {"check", "star"} else "click"
             clip = sfx_engine.GENERATORS[kind](sr=SR) * 0.7
             _place(mix, np.stack([clip, clip], axis=1), ev["t"])
 

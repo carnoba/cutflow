@@ -59,8 +59,9 @@ def test_active_pill_and_ui_sfx():
                           1080, 1920, "active_pill")
     assert "Style: ActivePill" in ass
     assert "Dialogue:" in ass
-    for name in ("pop", "click", "tick", "ding", "whoosh", "ui_pop"):
+    for name in ("pop", "click", "tick", "ding", "ui_pop"):
         assert name in GENERATORS
+    assert "whoosh" not in GENERATORS and "riser" not in GENERATORS
     assert len(pop()) > 100
     assert len(click()) > 100
     assert len(tick()) > 100
