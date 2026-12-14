@@ -6,6 +6,7 @@ Wired into ``cutflow.explainer.reel.draw_captions`` (PIL path) and
 from __future__ import annotations
 
 import math
+import re
 
 from PIL import Image, ImageDraw
 
@@ -21,6 +22,35 @@ COL_CODE = (0, 245, 212)
 
 BOUNCE = 0.24       # 1.0 -> 1.24 -> 1.0
 BOUNCE_SECS = 0.06   # ~3 frames @ 60 fps
+
+# platform-safe caption masking (styling/highlights are preserved)
+PROFANITY_MASK = {
+    "fucking": "f*cking", "fuck": "f*ck", "fucked": "f*cked", "fucker": "f*cker",
+    "fucks": "f*cks", "motherfucker": "m*therf*cker", "shit": "sh*t", "shitty": "sh*tty",
+    "dumbass": "d*mbass", "bitch": "b*tch", "asshole": "a**hole", "ass": "a**",
+}
+# spoken spellings that should read cleanly on screen
+DISPLAY_FIXES = {"win-get": "winget"}
+
+
+def mask_word(word: str, mask: bool = True) -> str:
+    """Display text for one caption word: profanity masked, spoken spellings cleaned."""
+    m = re.match(r"^([^A-Za-z0-9]*)([A-Za-z0-9'\-]+)([^A-Za-z0-9]*)$", word)
+    if not m:
+        return word
+    pre, core, post = m.groups()
+    fixed = DISPLAY_FIXES.get(core.lower(), core)
+    if not mask:
+        return pre + fixed + post
+    low = fixed.lower()
+    if low in PROFANITY_MASK:
+        masked = PROFANITY_MASK[low]
+        if fixed.isupper():
+            masked = masked.upper()
+        elif fixed[:1].isupper():
+            masked = masked[:1].upper() + masked[1:]
+        return pre + masked + post
+    return pre + fixed + post
 
 
 def word_color(word: str) -> tuple[int, int, int]:
@@ -80,7 +110,8 @@ def _scaled_font(font, px: int):
 
 
 def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
-         y: int, max_words: int = 3, pauses: list[tuple[float, float]] | None = None) -> bool:
+         y: int, max_words: int = 3, pauses: list[tuple[float, float]] | None = None,
+         mask: bool = False) -> bool:
     """Draw the active word burst centred at ``y``. Returns False when idle."""
     if not words:
         return False
@@ -112,13 +143,14 @@ def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
     for (word, start), wd, sc in zip(active["words"], widths, scales):
         font = _scaled_font(orig, round(fit_size * sc))
         col = word_color(word)
+        shown = mask_word(word, mask)
         yy = y - (font.size - base_size) * 0.6
         if sc > 1.02:  # soft glow while popping
             glow = Image.new("RGBA", frame.size, (0, 0, 0, 0))
-            ImageDraw.Draw(glow).text((x, yy), word, font=font,
+            ImageDraw.Draw(glow).text((x, yy), shown, font=font,
                                      fill=col + (int(90 * (sc - 1.0) / BOUNCE),))
             frame.paste(glow, (0, 0), glow)
-        d.text((x, yy), word, font=font, fill=col)
+        d.text((x, yy), shown, font=font, fill=col)
         x += wd * fit + space_w * fit
     return True
 
@@ -152,7 +184,7 @@ def _ass_ts(t: float) -> str:
 
 def to_ass(words: list[tuple[str, float]], width: int = 1080, height: int = 1920,
            max_words: int = 3, margin_v: int | None = None,
-           pauses: list[tuple[float, float]] | None = None) -> str:
+           pauses: list[tuple[float, float]] | None = None, mask: bool = True) -> str:
     mv = margin_v if margin_v is not None else int(height * 0.14)
     out = [ASS_HEADER.format(w=width, h=height, mv=mv)]
     for g in bursts(words, max_words=max_words, pauses=pauses):
@@ -163,6 +195,6 @@ def to_ass(words: list[tuple[str, float]], width: int = 1080, height: int = 1920
             tag = (f"{{\\c{col}\\fscx80\\fscy80"
                    f"\\t({delay},{delay + 40},\\fscx124\\fscy124)"
                    f"\\t({delay + 40},{delay + 80},\\fscx100\\fscy100)}}")
-            parts.append(tag + word.replace("{", "(").replace("}", ")"))
+            parts.append(tag + mask_word(word, mask).replace("{", "(").replace("}", ")"))
         out.append(f"Dialogue: 0,{_ass_ts(g['start'])},{_ass_ts(g['end'])},KineticPop,,0,0,0,,{' '.join(parts)}")
     return "\n".join(out) + "\n"

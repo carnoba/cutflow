@@ -652,6 +652,23 @@ def _clip_panel(frame: Image.Image, clip_cfg: dict, idx: int, box: tuple[int, in
         d.text((x0 + 24, y0 + 17), label, font=font, fill=(255, 255, 255, 255))
 
 
+def _draw_lock_icon(d: ImageDraw.ImageDraw, x: int, y: int, size: int, col: tuple) -> None:
+    """Crisp vector padlock (no emoji font needed)."""
+    w = size * 0.86
+    body_h = size * 0.58
+    d.rounded_rectangle([x, y + size - body_h, x + w, y + size],
+                        radius=max(2, int(size * 0.14)), fill=col)
+    r = w * 0.32
+    cx, cy = x + w / 2, y + size - body_h
+    lw = max(2, int(size * 0.13))
+    d.arc([cx - r, cy - r, cx + r, cy + r], 180, 360, fill=col, width=lw)
+    d.line([(cx - r, cy), (cx - r, cy + r * 0.55)], fill=col, width=lw)
+    d.line([(cx + r, cy), (cx + r, cy + r * 0.55)], fill=col, width=lw)
+    kh = body_h * 0.45
+    d.ellipse([cx - size * 0.07, y + size - kh, cx + size * 0.07, y + size - kh + size * 0.14],
+              fill=(255, 255, 255))
+
+
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     w, h = frame.size
     x, y, tw, th = _terminal_rect(cfg)
@@ -758,14 +775,20 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
         elif k == "punch_badge":
             p = _spring(min(1.0, ov["local"] / 0.4))
             label = ov.get("text", "108% PUNCH-IN")
+            icon = str(ov.get("icon", ""))
             twd = d.textlength(label, font=f["mono_b"])
-            pw, ph = max(300, int(twd + 64)), 70
+            iw = 40 if icon == "lock" else 0
+            pw, ph = max(300, int(twd + 64 + iw)), 70
             px = int(1100 - (1100 - 640) * p)
             py = int(ov.get("y", 780))
             fill = pal.get(str(ov.get("color", "gold")), pal["gold"])
             d.rounded_rectangle([px, py, px + pw, py + ph], radius=35,
                                 fill=fill + (240,), outline=(255, 255, 255, 180), width=2)
-            d.text((px + (pw - twd) / 2, py + 20), label, font=f["mono_b"], fill=(24, 24, 30))
+            tx = px + (pw - (twd + iw)) / 2
+            if icon == "lock":
+                _draw_lock_icon(d, int(tx), py + 23, 24, (24, 24, 30))
+                tx += iw
+            d.text((tx, py + 20), label, font=f["mono_b"], fill=(24, 24, 30))
             for i in range(3):
                 lx = px - 16 - i * 18
                 d.line([(lx, py + 20 + i * 14), (lx - 12, py + 20 + i * 14)],
@@ -1033,7 +1056,8 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
         # mutually exclusive: word-burst mode fully replaces the static beat caption
         from cutflow.explainer import kinetic_captions as kc
         kc.draw(frame, f, _words_for_scene(cfg, voice, idx), t, int(sc.get("caption_y", 1475)),
-                pauses=_pauses_for_scene(voice, idx))
+                pauses=_pauses_for_scene(voice, idx),
+                mask=bool(cfg.get("mask_profanity", False)))
         return
     if not lines:
         return
@@ -1145,6 +1169,43 @@ def _place(track: np.ndarray, clip: np.ndarray, at: float, sr: int = SR) -> None
         return
     e = min(len(track), s + len(clip))
     track[s:e] += clip[: e - s]
+
+
+PROFANITY = {"fucking", "fuck", "fucked", "fucker", "fucks", "motherfucker",
+             "shit", "shitty", "dumbass", "bitch", "asshole"}
+
+
+def spoken_profanity(cfg: dict) -> list[tuple[float, float]]:
+    """Absolute (start, end) windows of spoken profanity from the word timings."""
+    starts = (cfg.get("voice") or {}).get("beat_starts", [])
+    out = []
+    for i, b in enumerate(load_voice_meta(cfg)):
+        if i >= len(starts):
+            break
+        st = float(starts[i])
+        for wd in b.get("words", []):
+            core = re.sub(r"[^a-z]", "", str(wd.get("word", "")).lower())
+            if core in PROFANITY:
+                a = st + float(wd["start"])
+                out.append((a, a + float(wd["dur"])))
+    return out
+
+
+def _duck(track: np.ndarray, a: float, b: float, db: float = -32.0, sr: int = SR,
+          fade: float = 0.012) -> None:
+    """Duck ``track`` over [a, b] with a click-free 12ms fade."""
+    if not len(track):
+        return
+    i0, i1 = max(0, int(a * sr)), min(len(track), int(b * sr))
+    if i1 <= i0:
+        return
+    gain = 10 ** (db / 20.0)
+    env = np.full(i1 - i0, gain, dtype=np.float32)
+    fd = min(max(1, int(fade * sr)), (i1 - i0) // 2)
+    if fd > 0:
+        env[:fd] = np.linspace(1.0, gain, fd, dtype=np.float32)
+        env[-fd:] = np.linspace(gain, 1.0, fd, dtype=np.float32)
+    track[i0:i1] *= env[:, None] if track.ndim > 1 else env
 
 
 def load_voice_meta(cfg: dict) -> list[dict]:
@@ -1341,17 +1402,21 @@ def _quiet_runs(mono: np.ndarray, sr: int, thresh: float = 0.005,
 
 def _silence_cuts(audio: np.ndarray, sr: int, max_gap: float, keep: float,
                   thresh: float = 0.005,
-                  protected: list[tuple[float, float]] | None = None) -> list[tuple[int, int]]:
+                  protected: list[tuple[float, float]] | None = None,
+                  tail_floor: float | None = None) -> list[tuple[int, int]]:
     """Sample ranges of quiet runs longer than ``max_gap`` (keeps ``keep`` around speech).
 
     ``protected`` ranges (explicit comedic pauses) are carved out of the cut, so the
-    intentional silence survives even when a quiet run spans across it.
+    intentional silence survives even when a quiet run spans across it. The trailing
+    run is cut only after ``tail_floor`` (last word end + decay buffer), never into
+    the final word, and leaves 0.0s of dead silence for a seamless loop.
     """
     mono = audio.mean(axis=1) if audio.ndim > 1 else audio
     prot = [(int(p0 * sr), int(p1 * sr)) for p0, p1 in (protected or [])]
     cuts = []
     for a, b in _quiet_runs(mono, sr, thresh):
-        if (b - a) / sr <= max_gap:
+        trailing = b >= len(mono) - 1
+        if (b - a) / sr <= max_gap and not trailing:
             continue
         pieces = [(a, b)]
         for p0, p1 in prot:
@@ -1366,6 +1431,11 @@ def _silence_cuts(audio: np.ndarray, sr: int, max_gap: float, keep: float,
                     out.append((p1, x1))
             pieces = out
         for x0, x1 in pieces:
+            if trailing:
+                x0 = max(x0, int((tail_floor or 0.0) * sr))
+                if x1 - x0 > 0:
+                    cuts.append((x0, x1))
+                continue
             if (x1 - x0) / sr <= max_gap:
                 continue
             lo, hi = x0 + int(keep * sr), x1 - int(keep * sr)
@@ -1382,7 +1452,9 @@ def trim_voice(meta: list[dict], out_dir: Path, max_gap: float = 0.14, keep: flo
         audio = _decode(Path(b["mp3"]), sr=sr)
         words = b.get("words") or []
         trimmed = audio
-        cuts = _silence_cuts(audio, sr, max_gap, keep, protected=b.get("protected") or [])
+        last_end = (float(words[-1]["start"]) + float(words[-1]["dur"])) if words else 0.0
+        cuts = _silence_cuts(audio, sr, max_gap, keep, protected=b.get("protected") or [],
+                             tail_floor=last_end + 0.12)
         if cuts:
             mask = np.ones(len(audio), dtype=bool)
             for a, z in cuts:
@@ -1514,6 +1586,10 @@ def build_audio(cfg: dict, workdir: Path, voice_track: np.ndarray | None = None)
     mix = np.zeros((n, 2), dtype=np.float32)
     voice_cfg = cfg.get("voice") or {}
     vt = voice_track if voice_track is not None else build_voice_track(cfg)
+    censored: list[tuple[float, float]] = spoken_profanity(cfg) if cfg.get("censor_bleeps") else []
+    for a0, b0 in censored:
+        # TV-style censor: duck the raw vocal hard, the 1 kHz bleep covers it
+        _duck(vt, a0, b0, db=-32.0)
     if len(vt):
         m = min(n, len(vt))
         mix[:m] += vt[:m]
@@ -1571,6 +1647,10 @@ def build_audio(cfg: dict, workdir: Path, voice_track: np.ndarray | None = None)
         for r in dd.reset_times(dur, float(cfg.get("reset_interval", dd.RESET_INTERVAL))):
             clip = sfx_engine.sub_bass_thump(sr=SR) * 0.45
             _place(mix, np.stack([clip, clip], axis=1), r)
+
+    for a0, b0 in censored:
+        clip = sfx_engine.censor_bleep(duration=max(0.12, b0 - a0 + 0.02), sr=SR)
+        _place(mix, np.stack([clip, clip], axis=1), a0)
 
     mix = np.clip(mix, -1.0, 1.0)
     raw = workdir / "mix_raw.wav"

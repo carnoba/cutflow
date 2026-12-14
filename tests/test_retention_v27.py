@@ -152,3 +152,60 @@ def test_viral_mode_defaults():
 def test_explain_and_viral_assets_present():
     from cutflow.explainer import viral_presets
     assert viral_presets.VIRAL_EASTER_EGGS
+
+
+def test_profanity_caption_masking():
+    from cutflow.explainer import kinetic_captions as kc
+    assert kc.mask_word("fucking") == "f*cking"
+    assert kc.mask_word("fuck!") == "f*ck!"
+    assert kc.mask_word("Shit") == "Sh*t"
+    assert kc.mask_word("DUMBASS") == "D*MBASS"
+    assert kc.mask_word("motherfucker") == "m*therf*cker"
+    assert kc.mask_word("bitch") == "b*tch"
+    assert kc.mask_word("asshole") == "a**hole"
+    assert kc.mask_word("sudo") == "sudo"
+    assert kc.mask_word("fuck", mask=False) == "fuck"
+    assert kc.mask_word("win-get") == "winget"
+
+
+def test_censor_bleep_is_tonal_and_faded():
+    import numpy as np
+    from cutflow import sfx_engine
+    a = sfx_engine.censor_bleep(duration=0.2)
+    assert len(a) == int(0.2 * 44100)
+    assert abs(a[0]) < 1e-3 and abs(a[-1]) < 1e-3   # 12ms fade in/out: no click
+    assert abs(float(np.abs(a).max()) - 0.22) < 0.01  # -15.5 LUFS level
+    spec = np.abs(np.fft.rfft(a))
+    fr = np.fft.rfftfreq(len(a), 1 / 44100)
+    assert abs(fr[int(np.argmax(spec))] - 1000) < 5   # TV-style 1 kHz tone
+    assert "censor_bleep" in sfx_engine.GENERATORS
+
+
+def test_trailing_word_survives_loop_trim():
+    import numpy as np
+    from cutflow.explainer import reel
+    sr = 44100
+    a = np.zeros((sr, 2), dtype=np.float32)
+    a[5000:15000] = 0.2      # final word body
+    a[15000:18000] = 0.001   # decay below the quiet floor
+    word_end = 18000 / sr
+    cuts = reel._silence_cuts(a, sr, max_gap=0.14, keep=0.06, tail_floor=word_end + 0.12)
+    assert cuts and cuts[-1][1] == len(a)                       # 0.0s dead silence at the end
+    assert cuts[-1][0] >= 18000 + int(0.12 * sr)                # 120ms decay buffer kept
+    loose = reel._silence_cuts(a, sr, max_gap=0.14, keep=0.06)  # without the guard cuts earlier
+    assert loose[-1][0] < cuts[-1][0]
+
+
+def test_spoken_profanity_windows(tmp_path):
+    import json
+    import pytest
+    from cutflow.explainer import reel
+    meta = [{"i": 0, "text": "x", "mp3": "x", "words": [
+        {"word": "What", "start": 0.0, "dur": 0.2},
+        {"word": "the", "start": 0.2, "dur": 0.1},
+        {"word": "fuck!", "start": 0.3, "dur": 0.25}]}]
+    (tmp_path / "voice_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    cfg = {"voice": {"dir": str(tmp_path), "beat_starts": [5.0]}}
+    wins = reel.spoken_profanity(cfg)
+    assert len(wins) == 1
+    assert wins[0][0] == pytest.approx(5.3) and wins[0][1] == pytest.approx(5.55)

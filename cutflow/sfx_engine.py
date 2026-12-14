@@ -15,7 +15,7 @@ import numpy as np
 from cutflow.utils import ensure_dir
 
 SFX_TYPES = ["sub_drop", "glitch_zap", "ui_pop", "pop", "click", "tick", "ding",
-             "sub_bass_thump", "keystroke_burst", "glitch_beep"]
+             "sub_bass_thump", "keystroke_burst", "glitch_beep", "censor_bleep"]
 
 # subtle studio SFX: no harsh >600Hz beeps
 _DBFS = 10.0 ** (-24.0 / 20.0)  # ~0.063
@@ -135,6 +135,22 @@ def glitch_beep(duration: float = 0.12, sr: int = 44100) -> np.ndarray:
     return _norm(sig.astype(np.float32)) * _DBFS * 0.9
 
 
+def censor_bleep(duration: float = 0.18, sr: int = 44100, level: float = 0.22) -> np.ndarray:
+    """TV-style 1000 Hz censor tone with a 12ms fade in/out (never clicks).
+
+    ``level`` puts the tone around -15.5 LUFS (a 1 kHz sine at 0.22 amplitude is
+    ~-15.5 LUFS under K-weighting) so it reads punchy, not harsh.
+    """
+    n = max(1, int(duration * sr))
+    t = np.arange(n) / sr
+    sig = np.sin(2 * math.pi * 1000.0 * t).astype(np.float32)
+    fade = min(n // 2, max(1, int(0.012 * sr)))
+    env = np.ones(n, dtype=np.float32)
+    env[:fade] *= np.linspace(0.0, 1.0, fade, dtype=np.float32)
+    env[-fade:] *= np.linspace(1.0, 0.0, fade, dtype=np.float32)
+    return (sig * env * level).astype(np.float32)
+
+
 GENERATORS = {
     "sub_drop": sub_drop,
     "glitch_zap": glitch_zap,
@@ -146,6 +162,7 @@ GENERATORS = {
     "sub_bass_thump": sub_bass_thump,
     "keystroke_burst": keystroke_burst,
     "glitch_beep": glitch_beep,
+    "censor_bleep": censor_bleep,
 }
 
 

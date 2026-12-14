@@ -63,6 +63,8 @@ def apply_viral_mode(cfg: dict) -> dict:
     cfg["viral"] = True
     cfg["dopamine"] = True
     cfg["kinetic_captions"] = True
+    cfg["mask_profanity"] = bool(cfg.get("mask_profanity", True))
+    cfg["censor_bleeps"] = bool(cfg.get("censor_bleeps", True))
     cfg["keyboard"] = bool(cfg.get("keyboard", False))
     cfg["terminal_font_size"] = int(cfg.get("terminal_font_size", 34))
     cfg["loop"] = bool(cfg.get("loop", True))
