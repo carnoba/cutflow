@@ -31,7 +31,7 @@ jobs:
       - name: SFX + contact sheet smoke
         run: |
           python -m cutflow.generate_demo_assets --out demo_out --duration 6
-          python -m cutflow.cli sfx whoosh --out demo_out/whoosh.wav
+          python -m cutflow.cli sfx pop --out demo_out/pop.wav
           python -m cutflow.cli sfx sub_drop --out demo_out/drop.wav
           python -m cutflow.cli curate demo_out/clips --out demo_out/curation.json --contact-sheet demo_out/sheet.png
           test -f demo_out/sheet.png

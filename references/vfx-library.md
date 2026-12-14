@@ -36,7 +36,7 @@ Use a `.cube` with `--lut`.
 - `ui_pop` - tactile click
 
 ```bash
-python -m cutflow.cli sfx whoosh --out work/whoosh.wav
+python -m cutflow.cli sfx pop --out work/pop.wav
 python -m cutflow.cli sfx sub_drop --out work/drop.wav --duration 0.8
 ```
 `--auto-sfx` schedules them from timeline segment starts.
