@@ -624,7 +624,7 @@ def _fox_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
 
 
 def _raccoon_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
-                  blink_period: float = BLINK_PERIOD) -> Image.Image:
+                  blink_period: float = BLINK_PERIOD, pose: str = "") -> Image.Image:
     W, H = TW * SS, TH * SS
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -743,7 +743,14 @@ def _raccoon_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0
     px(0.6, 6.2, 9.4, cyan)
 
     # arms
-    if state in ("happy", "hype"):
+    if pose in ("pointing", "pointing_r"):
+        if pose == "pointing":
+            px(4.0, -3.0, 5.4, fur(5))
+            px(2.0, -4.2, 5.2, cream)
+        else:
+            px(4.0, 9.0, 5.4, fur(5))
+            px(2.0, 11.2, 5.2, cream)
+    elif state in ("happy", "hype"):
         for ax in (-1.0, 10.8):
             px(2, ax, 4.6, fur(6))
             px(2, ax, 3.2, fur(4))
@@ -786,7 +793,7 @@ def draw_spotlight(frame: Image.Image, cx: int, cy: int) -> None:
 
 
 def mascot_tile(style: str, t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
-                blink_period: float = BLINK_PERIOD) -> Image.Image:
+                blink_period: float = BLINK_PERIOD, pose: str = "") -> Image.Image:
     style = (style or "keycap_classic").lower()
     if style == "director_bot":
         return _director_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
@@ -795,16 +802,17 @@ def mascot_tile(style: str, t: float, state: str, mouth: float = 0.0, head_dy: f
     if style == "pixel_fox":
         return _fox_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
     if style == "cyber_raccoon":
-        return _raccoon_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
+        return _raccoon_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period,
+                             pose=pose)
     return _tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
 
 
 def draw_mascot(frame: Image.Image, cx: int, feet_y: int, t: float, state: str = "idle",
                 mouth: float = 0.0, scale: float = 1.0, tilt: float = 0.0,
                 head_dy: float = 0.0, blink_period: float = BLINK_PERIOD,
-                style: str = "keycap_classic") -> None:
+                style: str = "keycap_classic", pose: str = "") -> None:
     tile = mascot_tile(style, t, state, mouth=mouth, head_dy=head_dy,
-                       blink_period=blink_period)
+                       blink_period=blink_period, pose=pose)
     if abs(scale - 1.0) > 1e-3:
         tile = tile.resize((max(1, int(tile.width * scale)), max(1, int(tile.height * scale))),
                            Image.LANCZOS)

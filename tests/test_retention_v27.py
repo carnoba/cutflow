@@ -259,3 +259,55 @@ def test_gamified_overlays_render():
         da = np.abs(np.asarray(frame.convert("L")).astype(int) - np.asarray(stage.convert("L")).astype(int))
         xs = np.where((da > 30).any(axis=0))[0]
         assert xs.min() >= 40 and xs.max() <= 1040, ev["kind"]
+
+
+def test_mascot_anchor_glide_and_lean():
+    from cutflow.explainer import reel
+    cfg = {"width": 1080, "height": 1920,
+           "scenes": [{"start": 0.0, "mascot_anchor": "bottom_center"},
+                      {"start": 10.0, "mascot_anchor": "mid_right"},
+                      {"start": 20.0, "mascot_anchor": "bottom_left"}]}
+    assert reel.mascot_at(cfg, 9.9)[:2] == (540, 1400)
+    xm, _, _, hop = reel.mascot_at(cfg, 10.16)          # mid-glide
+    assert xm > 540 and hop > 0                          # travelling with a hop arc
+    x1, y1, lean1, _ = reel.mascot_at(cfg, 10.5)          # arrived at mid_right
+    assert (x1, y1) == (830, 1000)
+    assert lean1 > 0                                    # leans toward the centre
+    x2, y2, lean2, _ = reel.mascot_at(cfg, 20.5)
+    assert (x2, y2) == (240, 1400) and lean2 < 0
+    # bottom anchors never reach the caption block
+    cfg["scenes"][2]["mascot_anchor"] = [150, 1700]
+    assert reel.mascot_at(cfg, 20.5)[1] <= 1460
+
+
+def test_kiosk_card_starts_below_terminal_header():
+    import numpy as np
+    from cutflow.explainer import reel
+    cfg = {"theme": "arcade_obsidian", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    one = dict(cfg, scenes=[{"start": 0.0, "events": [
+        {"t": 0.0, "kind": "kiosk_card", "dur": 4, "y": 0, "stage": "SITE 1 / 3", "title": "X"}]}])
+    frame = stage.copy()
+    reel.draw_overlays(frame, one, f, 2.0)
+    a = np.asarray(frame.convert("L")).astype(int)
+    base = np.asarray(stage.convert("L")).astype(int)
+    _, y, _, _ = reel._terminal_rect(cfg)
+    assert np.abs(a[y:y + 52] - base[y:y + 52]).sum() == 0   # header untouched
+
+
+def test_coin_meter_left_padding():
+    import numpy as np
+    from cutflow.explainer import reel
+    cfg = {"theme": "arcade_obsidian", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    one = dict(cfg, scenes=[{"start": 0.0, "events": [
+        {"t": 0.0, "kind": "coin_meter_race", "dur": 4, "x": 110, "y": 820, "w": 860,
+         "values": [3.0, 1.5, 1.0], "labels": ["1AI", "Inferway", "Malibu"]}]}])
+    frame = stage.copy()
+    reel.draw_overlays(frame, one, f, 3.0)
+    a = np.asarray(frame.convert("RGB")).astype(int)
+    strip = a[840:1200, 130:150]   # 24px inner padding: no coin/label ink touches the border
+    gold = ((strip[:, :, 0] > 200) & (strip[:, :, 1] > 140) & (strip[:, :, 2] < 120)).sum()
+    assert int(gold) == 0

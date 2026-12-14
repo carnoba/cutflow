@@ -1029,7 +1029,9 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             frame.paste(tile, (ox - 20, oy - 20), tile)
         elif k == "kiosk_card":
             cw, chh = int(ov.get("w", 860)), 240
-            ox, oy = int(ov.get("x", 110)), int(ov.get("y", 160))
+            ox = int(ov.get("x", 110))
+            # the tile is pasted 4px above the card body: keep the card below the terminal header
+            oy = max(int(ov.get("y", 160)), y + 58)
             alpha = _ease(min(1.0, ov["local"] / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
@@ -1084,16 +1086,16 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (150,), th=pal)
-            td.text((40, 30), str(ov.get("header", "FREE TOKENS / DAY")), font=f["card_m"],
+            td.text((64, 30), str(ov.get("header", "FREE TOKENS / DAY")), font=f["card_m"],
                     fill=pal["card_text"])
             shown = sum(values) * _ease(min(1.0, ov["local"] / 1.4))
-            td.text((40, 76), f"{shown:,.1f}M", font=f["card"], fill=pal["gold"])
+            td.text((64, 76), f"{shown:,.1f}M", font=f["card"], fill=pal["gold"])
             coins = min(42, int(round(shown * 9)))
             for i in range(coins):
                 cy = 320 - i * 6
-                td.ellipse([46, cy, 116, cy + 18], fill=pal["gold"] + (255,),
+                td.ellipse([70, cy, 140, cy + 18], fill=pal["gold"] + (255,),
                            outline=(120, 80, 10, 255))
-                td.ellipse([60, cy + 5, 102, cy + 13], fill=(255, 226, 140, 255))
+                td.ellipse([84, cy + 5, 126, cy + 13], fill=(255, 226, 140, 255))
             bw, bx0 = 130, 360
             hmax = 220
             for j, val in enumerate(values[:3]):
@@ -1926,6 +1928,56 @@ def _loudnorm(src: Path, out: Path, target: float = -14.0, tp: float = -1.5,
 # ---------------------------------------------------------------- camera
 MASCOT_ALIASES = {"neutral": "idle", "smug": "cool", "skull": "amazed", "hype": "happy"}
 
+MASCOT_ANCHORS = {
+    "bottom_center": (540, 1400),
+    "mid_right": (830, 1000),
+    "bottom_left": (240, 1400),
+    "top_right": (840, 680),
+    "mid_left": (250, 1000),
+    "bottom_right": (860, 1196),
+}
+
+MASCOT_GLIDE_SECS = 0.32
+
+
+def mascot_anchor(scene: dict, cfg: dict) -> tuple[int, int]:
+    """Resolve a beat's mascot anchor (named preset or explicit [x, y])."""
+    a = scene.get("mascot_anchor") or cfg.get("mascot_anchor")
+    if isinstance(a, (list, tuple)) and len(a) == 2:
+        return int(a[0]), int(a[1])
+    if a and str(a) in MASCOT_ANCHORS:
+        return MASCOT_ANCHORS[str(a)]
+    return int(cfg.get("mascot_x", 900)), int(cfg.get("mascot_feet", 1196))
+
+
+def mascot_at(cfg: dict, t: float) -> tuple[int, int, float, float]:
+    """Anchored mascot position: 320ms spring glide + hop arc + lean toward the card.
+
+    Returns (x, feet_y, tilt_degrees, hop_height). Bottom-row anchors are clamped
+    above the caption block.
+    """
+    scenes = cfg.get("scenes", [])
+    idx = 0
+    for i, s in enumerate(scenes):
+        if t >= float(s.get("start", 0)) - 1e-6:
+            idx = i
+    sc = scenes[idx] if scenes else {}
+    tx, ty = mascot_anchor(sc, cfg)
+    if ty > 1200:  # bottom row: never overlap the caption lines
+        ty = min(ty, 1460)
+    px, py = mascot_anchor(scenes[idx - 1], cfg) if idx > 0 else (tx, ty)
+    if py > 1200:
+        py = min(py, 1460)
+    moving = abs(tx - px) + abs(ty - py) > 20
+    p = min(1.0, max(0.0, (t - float(sc.get("start", 0))) / MASCOT_GLIDE_SECS)) if moving else 1.0
+    e = _spring(p)
+    x = px + (tx - px) * e
+    y = py + (ty - py) * e
+    hop = 44.0 * math.sin(math.pi * min(1.0, p)) if moving else 0.0
+    y -= hop
+    lean = max(-7.0, min(7.0, (x - int(cfg.get("width", 1080)) / 2) / 500.0 * 7.0))
+    return int(round(x)), int(round(y)), round(lean, 2), round(hop, 1)
+
 
 def mascot_state(name: str) -> str:
     """Viral beat names -> existing mascot pose presets."""
@@ -2002,8 +2054,6 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
                 pauses.append((st0 + float(a), st0 + float(z)))
     voice_track = build_voice_track(cfg)
     mouths = lip_levels(voice_track, word_times(cfg), fps, dur)
-    mx = int(cfg.get("mascot_x", 900))
-    feet = int(cfg.get("mascot_feet", 1196))
     mscale = float(cfg.get("mascot_scale", 1.22))
 
     video = workdir / "video.mp4"
@@ -2027,17 +2077,22 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
             if any(a <= t < b for a, b in pauses):
                 state = str(cfg.get("pause_mascot_state", "amazed"))
             mouth = float(mouths[i]) if i < len(mouths) else 0.0
+            mx, feet, lean, _hop = mascot_at(cfg, t)
             head_dy = -2.2 * math.sin(t * 7.5) * mouth
-            tilt = 1.6 * math.sin(t * 3.4) * mouth
+            tilt = 1.6 * math.sin(t * 3.4) * mouth + lean
             if state == "cool":
                 tilt += 2.0 * math.sin(t * 4.0)
             if state == "proud":
                 head_dy += 2.0 * math.sin(t * 2.4)
+            pose = ""
+            if str(sc.get("mascot_pose", "")) == "pointing":
+                pose = "pointing_r" if mx < int(cfg.get("width", 1080)) / 2 else "pointing"
             mascot.draw_spotlight(frame, mx, feet - int(150 * mscale))
             mascot.draw_mascot(frame, mx, feet, t, state, mouth=mouth, scale=mscale,
                                tilt=tilt, head_dy=head_dy,
                                blink_period=float(cfg.get("blink_period", 2.8)),
-                               style=str(cfg.get("mascot_style", "keycap_classic")))
+                               style=str(cfg.get("mascot_style", "keycap_classic")),
+                               pose=pose)
             draw_captions(frame, cfg, f, t, voice)
             zoom, cdx, cdy = camera_at(cfg, t)
             frame = apply_camera(frame, zoom, cdx, cdy)
@@ -2074,7 +2129,13 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
             _mux(padded)
         sync_ms = av_sync(out)["delta_ms"]
     report = {"out": str(out), "width": w, "height": h, "fps": fps, "duration": dur,
-              "frames": total, "video": str(video), "audio": str(master), "av_sync_ms": sync_ms}
+              "frames": total, "video": str(video), "audio": str(master), "av_sync_ms": sync_ms,
+              "mascot_anchors": [
+                  {"start": round(float(sc.get("start", 0)), 3),
+                   "anchor": sc.get("mascot_anchor"),
+                   "pose": sc.get("mascot_pose"),
+                   "xy": list(mascot_at(cfg, float(sc.get("start", 0)) + MASCOT_GLIDE_SECS + 0.05)[:2])}
+                  for sc in cfg.get("scenes", []) if sc.get("mascot_anchor")]}
     (workdir / "explainer_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     if clean:
         import shutil
@@ -2109,6 +2170,9 @@ def main(argv: list[str] | None = None) -> None:
             retime_from_voice(cfg, meta)
     rep = render(cfg, Path(args.out), Path(workdir), clean=not args.no_clean)
     print(f"explainer {rep['frames']} frames @ {rep['fps']}fps -> {rep['out']}")
+    for m in rep.get("mascot_anchors") or []:
+        print(f"mascot {m['start']:6.2f}s {str(m['anchor']):14s} -> ({m['xy'][0]}, {m['xy'][1]})"
+              f"  pose={m['pose'] or '-'}")
 
 
 if __name__ == "__main__":
