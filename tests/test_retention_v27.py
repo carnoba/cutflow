@@ -218,3 +218,44 @@ def test_spoken_profanity_windows(tmp_path):
     wins = reel.spoken_profanity(cfg)
     assert len(wins) == 1
     assert wins[0][0] == pytest.approx(5.3) and wins[0][1] == pytest.approx(5.55)
+
+
+def test_arcade_theme_and_raccoon_mascot():
+    import numpy as np
+    from cutflow.explainer import reel, mascot
+    th = reel.theme({"theme": "arcade_obsidian"})
+    assert th["bg"] == (11, 16, 27) and th["card_a"] == (253, 246, 227)
+    assert th["cyan"] == (0, 245, 212) and th["gold"] == (255, 183, 3)
+    assert "cyber_raccoon" in mascot.MASCOT_STYLES
+    for state in ("idle", "cool", "amazed", "hacker_shades", "happy"):
+        tile = mascot.mascot_tile("cyber_raccoon", 1.2, state, mouth=0.6)
+        arr = np.asarray(tile)
+        assert arr.shape[:2] == (mascot.TH, mascot.TW)
+        assert int(arr[..., 3].max()) > 0
+
+
+def test_gamified_overlays_render():
+    import numpy as np
+    from cutflow.explainer import reel
+    events = [
+        {"t": 0.0, "kind": "kiosk_card", "dur": 4, "stage": "SITE 1 / 3", "title": "1AI API Key"},
+        {"t": 0.0, "kind": "stamped_window", "dur": 4, "models": ["DeepSeek V4.1", "GLM 5.3"]},
+        {"t": 0.0, "kind": "coin_meter_race", "dur": 4, "values": [3, 1.5, 1],
+         "labels": ["1AI", "Inferway", "Malibu"]},
+        {"t": 0.0, "kind": "high_score_board", "dur": 4,
+         "rows": ["GPT-6 LUNA", "CLAUDE SONNET", "CLAUDE HAIKU", "KIMI K3.1 PRO"]},
+        {"t": 0.0, "kind": "vending_slots", "dur": 4,
+         "slots": ["DeepSeek V4.1", "GLM 5.3", "Qwen 3.8", "GLM 5.3 Flash"]},
+    ]
+    cfg = {"theme": "arcade_obsidian", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    for ev in events:
+        one = dict(cfg, scenes=[{"start": 0.0, "events": [ev]}])
+        frame = stage.copy()
+        reel.draw_overlays(frame, one, f, 2.0)
+        diff = int(np.abs(np.asarray(frame).astype(int) - np.asarray(stage).astype(int)).sum())
+        assert diff > 0, ev["kind"]
+        da = np.abs(np.asarray(frame.convert("L")).astype(int) - np.asarray(stage.convert("L")).astype(int))
+        xs = np.where((da > 30).any(axis=0))[0]
+        assert xs.min() >= 40 and xs.max() <= 1040, ev["kind"]

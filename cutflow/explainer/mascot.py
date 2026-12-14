@@ -623,7 +623,145 @@ def _fox_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
     return img.resize((TW, TH), Image.LANCZOS)
 
 
-MASCOT_STYLES = ("director_bot", "cyber_orb", "pixel_fox", "keycap_classic")
+def _raccoon_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+                  blink_period: float = BLINK_PERIOD) -> Image.Image:
+    W, H = TW * SS, TH * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    s = SS
+    if state in ("happy", "hype"):
+        bounce = -abs(math.sin(t * 4.6)) * 14 * s
+    else:
+        bounce = -abs(math.sin(t * 3.4)) * 7 * s
+    ox, oy = 40 * s, 112 * s + bounce + head_dy * s
+    cell = 10 * s
+    fur_top, fur_bot = (228, 234, 244), (126, 138, 160)
+    dark = (40, 46, 64)
+    cream = (252, 246, 232)
+    hood = (24, 32, 52)
+    hood_hi = (38, 50, 78)
+    cyan = (0, 245, 212)
+    pink = (255, 130, 160)
+
+    def fur(gy: float) -> tuple:
+        return _lerp(fur_top, fur_bot, max(0.0, min(1.0, gy / 9.0)))
+
+    def px(gs, gx, gy, col):
+        d.rectangle([ox + gx * cell, oy + gy * cell, ox + (gx + gs) * cell,
+                     oy + (gy + gs) * cell], fill=tuple(col) + (255,))
+
+    # studio rim-glow
+    halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(halo)
+    for k, a in ((10, 20), (5, 32)):
+        hd.ellipse([ox - 4 * cell - k, oy - 2 * cell - k, ox + 15 * cell + k, oy + 11 * cell + k],
+                   fill=cyan + (a,))
+    img.alpha_composite(halo)
+
+    # hoodie behind the head
+    for gy in (2.6, 4.0, 6.0, 8.0):
+        px(14, -1.0, gy, hood)
+    px(12, 0.0, 9.0, hood)
+    px(10, 1.0, 10.0, hood)
+    # cyan hood trim
+    px(14, -1.0, 2.6, cyan)
+    px(1, -1.0, 2.6, cyan)
+    px(1, 12.0, 2.6, cyan)
+    px(14, -1.0, 8.6, cyan)
+    if state == "hacker_shades":
+        px(12, 0.0, 2.2, hood_hi)   # hood up over the head
+        px(10, 1.0, 1.6, hood_hi)
+
+    # ears
+    for ex in (2, 9):
+        px(2.4, ex, 0.2, fur(1))
+        px(1.4, ex + 0.5, 1.2, dark)
+
+    # head
+    for gy in (3, 4):
+        px(12, 0, gy, fur(gy))
+    for gy in (5, 6):
+        px(10, 1, gy, fur(gy))
+    for gy in (7, 8):
+        px(8, 2, gy, fur(gy))
+
+    # bandit mask + eye patches
+    for ex in (2.6, 7.6):
+        px(3.0, ex, 4.3, dark)
+        px(2.2, ex + 0.4, 4.5, (250, 250, 255))
+    px(2.2, 5.2, 4.6, fur(5))  # nose bridge gap
+
+    blink = _blink(t, blink_period)
+    if state == "hacker_shades":
+        d.rectangle([ox + 2.4 * cell, oy + 4.4 * cell, ox + 10.6 * cell, oy + 5.7 * cell],
+                    fill=(14, 18, 28, 255))
+        d.rectangle([ox + 3.0 * cell, oy + 4.6 * cell, ox + 5.2 * cell, oy + 5.2 * cell],
+                    fill=cyan + (150,))
+        d.rectangle([ox + 7.8 * cell, oy + 4.6 * cell, ox + 9.6 * cell, oy + 5.2 * cell],
+                    fill=cyan + (110,))
+    elif blink:
+        for ex in (3.0, 8.0):
+            px(1.4, ex, 5.0, dark)
+    elif state == "amazed":
+        for ex in (3.0, 8.0):
+            px(1.8, ex - 0.2, 4.4, (12, 14, 22))
+            px(0.8, ex + 0.1, 4.7, (255, 255, 255))
+    elif state == "cool":
+        for ex in (3.0, 8.0):
+            px(1.6, ex, 4.8, (20, 22, 30))   # half-lidded smug
+            px(0.5, ex + 0.2, 4.8, (255, 255, 255))
+    else:
+        for ex in (3.0, 8.0):
+            px(1.6, ex, 4.6, (20, 22, 30))
+            px(0.5, ex + 0.2, 4.7, (255, 255, 255))
+
+    # muzzle + nose
+    px(8, 2, 6, cream)
+    px(6, 3, 7.4, cream)
+    px(2, 5, 7.8, dark)
+
+    # mouth: five shapes from the shared lip-sync level
+    shape = mouth_shape(mouth)
+    if shape == "closed_smile":
+        px(3, 4, 6.9, dark)
+    elif shape == "small_o":
+        px(1, 5, 6.9, dark)
+    elif shape == "mid_open":
+        px(2, 4.8, 6.9, dark)
+        px(1, 5.2, 7.5, pink)
+    elif shape == "wide_ah":
+        px(3, 4, 6.9, dark)
+        px(2, 4.5, 7.7, pink)
+    else:
+        px(4, 3.8, 6.9, dark)
+        px(3, 4.3, 6.9, (255, 255, 255))
+        px(3, 4.3, 7.8, pink)
+
+    # hoodie zipper trim + drawstrings
+    px(6, 3.0, 9.0, hood_hi)
+    px(0.6, 4.6, 9.4, cyan)
+    px(0.6, 6.2, 9.4, cyan)
+
+    # arms
+    if state in ("happy", "hype"):
+        for ax in (-1.0, 10.8):
+            px(2, ax, 4.6, fur(6))
+            px(2, ax, 3.2, fur(4))
+    elif state == "cool":
+        px(2, -0.6, 6.2, fur(6))
+        px(1.2, -1.2, 6.0, (255, 215, 120))   # coin in paw
+        px(2, 10.4, 6.6, fur(6))
+    else:
+        px(2, -0.4, 6.6, fur(6))
+        px(2, 10.4, 6.6, fur(6))
+
+    # ringed tail
+    for i, col in enumerate(((218, 224, 236), dark, (218, 224, 236), dark)):
+        px(2.4, 10.2 + i * 0.9, 7.6 + i * 0.35, col)
+    return img.resize((TW, TH), Image.LANCZOS)
+
+
+MASCOT_STYLES = ("director_bot", "cyber_orb", "pixel_fox", "keycap_classic", "cyber_raccoon")
 
 
 _GLOW: Image.Image | None = None
@@ -656,6 +794,8 @@ def mascot_tile(style: str, t: float, state: str, mouth: float = 0.0, head_dy: f
         return _orb_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
     if style == "pixel_fox":
         return _fox_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
+    if style == "cyber_raccoon":
+        return _raccoon_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
     return _tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
 
 

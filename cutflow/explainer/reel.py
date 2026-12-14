@@ -98,6 +98,7 @@ def fonts(cfg: dict) -> dict:
         "pill": _font(sans, 44),
         "card": _font(sans, 60),
         "card_s": _font(sans, 26),
+        "card_m": _font(sans, 34),
     }
 
 
@@ -192,6 +193,20 @@ THEMES: dict[str, dict[str, str]] = {
         "card_dim": "#9AA4B8", "card_border": "#39415A",
         "gold": "#FFE600", "cyan": "#00F5D4", "pink": "#FF3B3B",
     },
+    # Gamified retro kiosk: midnight-slate blueprint, cream OS windows, cyan/amber/coral.
+    "arcade_obsidian": {
+        "bg": "#0B101B", "center": "#131C2E", "dot": "#1C2A44",
+        "spark": "#00F5D4",
+        "ink": "#FDF6E3", "caption_hi": "#FFB703", "accent2": "#00F5D4",
+        "term_bg": "#0E1524", "term_head": "#182238", "term_edge": "#2A3A58",
+        "term_text": "#EAF2FF", "term_dim": "#8FA3C0",
+        "key_deck": "#0C1220", "key_deck_edge": "#1E2A44", "key_cap": "#172138",
+        "key_cap_top": "#223150", "key_front": "#0A0F1A",
+        "glow_a": "#00F5D4", "glow_b": "#FFB703",
+        "card_a": "#FDF6E3", "card_b": "#F3EAD3", "card_text": "#1E293B",
+        "card_dim": "#5B6B84", "card_border": "#C9BFA8",
+        "gold": "#FFB703", "cyan": "#00F5D4", "pink": "#FF4D6D",
+    },
 }
 DEFAULT_THEME = "obsidian_indigo"
 
@@ -247,6 +262,16 @@ def _background(w: int, h: int, cfg: dict | None = None) -> Image.Image:
         for gy in range(step, h, step):
             for gx in range(step, w, step):
                 d.ellipse([gx - 1, gy - 1, gx + 1, gy + 1], fill=dot)
+    if th.get("spark"):
+        # deterministic floating pixel sparks (no scrolling rain)
+        d = ImageDraw.Draw(img)
+        srng = np.random.default_rng(11)
+        for _ in range(54):
+            sx, sy = int(srng.integers(0, w)), int(srng.integers(0, h))
+            ss = int(srng.integers(1, 4))
+            al = 0.30 + 0.70 * float(srng.random())
+            d.rectangle([sx, sy, sx + ss, sy + ss],
+                        fill=tuple(int(c * al) for c in th["spark"]))
     return img
 
 
@@ -540,13 +565,19 @@ def draw_terminal(frame: Image.Image, cfg: dict, f: dict, events: list[dict], t:
 # ---------------------------------------------------------------- overlays
 def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
     out = []
-    for sc in cfg.get("scenes", []):
+    scenes = cfg.get("scenes", [])
+    for si, sc in enumerate(scenes):
+        nxt = float(scenes[si + 1].get("start", 0)) if si + 1 < len(scenes) else None
         for ev in sc.get("events", []):
             if ev.get("kind") in {"check", "star", "speed_pill", "browser", "preview_card", "checklist",
                                   "caption_preview", "qa_card", "github_card", "punch_badge",
-                                  "compare", "meta_pill", "menu_card"}:
+                                  "compare", "meta_pill", "menu_card", "kiosk_card", "stamped_window",
+                                  "coin_meter_race", "high_score_board", "vending_slots"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
-                if tt <= t <= tt + float(ev.get("dur", 2.0)):
+                dur = float(ev.get("dur", 2.0))
+                if nxt is not None:  # an overlay never bleeds into the next beat
+                    dur = min(dur, max(0.0, nxt - tt))
+                if tt <= t <= tt + dur:
                     out.append({**ev, "abs_t": tt, "local": t - tt})
     return out
 
@@ -667,6 +698,32 @@ def _draw_lock_icon(d: ImageDraw.ImageDraw, x: int, y: int, size: int, col: tupl
     kh = body_h * 0.45
     d.ellipse([cx - size * 0.07, y + size - kh, cx + size * 0.07, y + size - kh + size * 0.14],
               fill=(255, 255, 255))
+
+
+def _awning(td: ImageDraw.ImageDraw, box: tuple, pal: dict, stripes: int = 9) -> None:
+    """Retro storefront awning: alternating stripes with a scalloped gold lip."""
+    x0, y0, x1, y1 = box
+    sw = (x1 - x0) / stripes
+    for i in range(stripes):
+        col = pal["pink"] if i % 2 == 0 else pal["cyan"]
+        td.polygon([(x0 + i * sw, y0), (x0 + (i + 1) * sw, y0),
+                    (x0 + (i + 1) * sw, y1), (x0 + i * sw, y1 - (i % 2) * 7)],
+                   fill=col + (235,))
+    td.rounded_rectangle([x0 - 6, y1 - 6, x1 + 6, y1 + 10], radius=8, fill=pal["gold"] + (255,))
+
+
+def _stamp(base: Image.Image, td: ImageDraw.ImageDraw, text: str, cx: float, cy: float,
+           angle: float, col: tuple, font, alpha: int = 255) -> None:
+    """Angled rubber stamp (rotated RGBA tile) for UNCENSORED-style ribbons."""
+    bb = td.textbbox((0, 0), text, font=font)
+    tw, th = bb[2] - bb[0] + 48, bb[3] - bb[1] + 28
+    tile = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    tt = ImageDraw.Draw(tile)
+    tt.rounded_rectangle([2, 2, tw - 3, th - 3], radius=10, outline=col + (alpha,), width=5)
+    tt.text(((tw - (bb[2] - bb[0])) / 2 - bb[0], (th - (bb[3] - bb[1])) / 2 - bb[1]),
+            text, font=font, fill=col + (alpha,))
+    tile = tile.rotate(angle, expand=True, resample=Image.BICUBIC)
+    base.paste(tile, (int(cx - tile.width / 2), int(cy - tile.height / 2)), tile)
 
 
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
@@ -967,6 +1024,153 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                                fill=(46, 190, 110))
                     td.line([cw - 100, ry + 35, cw - 93, ry + 42, cw - 79, ry + 27],
                             fill=(255, 255, 255), width=4, joint="curve")
+            if alpha < 0.999:
+                tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+            frame.paste(tile, (ox - 20, oy - 20), tile)
+        elif k == "kiosk_card":
+            cw, chh = int(ov.get("w", 860)), 240
+            ox, oy = int(ov.get("x", 110)), int(ov.get("y", 160))
+            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tile)
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (160,), th=pal)
+            _awning(td, (40, 42, cw - 24, 96), pal)
+            stage = str(ov.get("stage", "SITE 1 / 3"))
+            pw = td.textlength(stage, font=f["mono_s"]) + 36
+            td.rounded_rectangle([40, 116, 40 + pw, 158], radius=21, fill=pal["cyan"] + (235,))
+            td.text((58, 123), stage, font=f["mono_s"], fill=(12, 18, 26))
+            td.text((44, 182), str(ov.get("title", "1AI API Key")), font=f["card_m"],
+                    fill=pal["card_text"])
+            if alpha < 0.999:
+                tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+            frame.paste(tile, (ox - 20, oy - 20), tile)
+        elif k == "stamped_window":
+            cw, chh = int(ov.get("w", 860)), 380
+            ox, oy = int(ov.get("x", 110)), int(ov.get("y", 420))
+            models = [str(m) for m in (ov.get("models") or ["DeepSeek V4.1", "GLM 5.3"])]
+            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tile)
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["gold"] + (170,), th=pal)
+            td.rounded_rectangle([16, 16, cw + 16, 74], radius=26, fill=pal["term_head"] + (255,))
+            td.rectangle([16, 46, cw + 16, 74], fill=pal["term_head"] + (255,))
+            for i, col in enumerate(((255, 95, 87), (254, 188, 46), (40, 200, 64))):
+                td.ellipse([38 + i * 24, 34, 54 + i * 24, 50], fill=col)
+            td.text((130, 32), str(ov.get("header", "MODEL")), font=f["mono_s"],
+                    fill=pal["term_text"])
+            for j, name in enumerate(models[:3]):
+                ry = 100 + j * 88
+                td.rounded_rectangle([40, ry, cw - 24, ry + 72], radius=16,
+                                     fill=pal["card_b"] + (255,), outline=pal["card_border"], width=2)
+                td.text((62, ry + 10), name, font=f["card_m"], fill=pal["card_text"])
+                td.text((62, ry + 46), "uncensored • daily free tier", font=f["mono_xs"],
+                        fill=pal["card_dim"])
+                td.ellipse([cw - 70, ry + 24, cw - 42, ry + 52], fill=pal["cyan"] + (255,))
+                td.line([cw - 62, ry + 38, cw - 56, ry + 44, cw - 48, ry + 30],
+                        fill=(12, 18, 26), width=3, joint="curve")
+            p = _spring(min(1.0, max(0.0, ov["local"] - 0.4) / 0.4))
+            if p > 0.05:
+                _stamp(tile, td, str(ov.get("stamp", "UNCENSORED")), cw / 2 + 30, 210, -18,
+                       pal["pink"], f["pill"], alpha=int(240 * p))
+            if alpha < 0.999:
+                tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+            frame.paste(tile, (ox - 20, oy - 20), tile)
+        elif k == "coin_meter_race":
+            cw, chh = int(ov.get("w", 860)), 430
+            ox, oy = int(ov.get("x", 110)), int(ov.get("y", 820))
+            values = [float(v) for v in (ov.get("values") or [3.0])]
+            labels = [str(v) for v in (ov.get("labels") or ["1AI", "Inferway", "Malibu"])]
+            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tile)
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (150,), th=pal)
+            td.text((40, 30), str(ov.get("header", "FREE TOKENS / DAY")), font=f["card_m"],
+                    fill=pal["card_text"])
+            shown = sum(values) * _ease(min(1.0, ov["local"] / 1.4))
+            td.text((40, 76), f"{shown:,.1f}M", font=f["card"], fill=pal["gold"])
+            coins = min(42, int(round(shown * 9)))
+            for i in range(coins):
+                cy = 320 - i * 6
+                td.ellipse([46, cy, 116, cy + 18], fill=pal["gold"] + (255,),
+                           outline=(120, 80, 10, 255))
+                td.ellipse([60, cy + 5, 102, cy + 13], fill=(255, 226, 140, 255))
+            bw, bx0 = 130, 360
+            hmax = 220
+            for j, val in enumerate(values[:3]):
+                pj = _ease(min(1.0, max(0.0, ov["local"] - 0.25 - j * 0.2) / 1.0))
+                hh = int(hmax * pj * val / max(values))
+                x0 = bx0 + j * (bw + 34)
+                col = (pal["cyan"], pal["gold"], pal["pink"])[j % 3]
+                td.rectangle([x0, 330 - hh, x0 + bw, 330], fill=col + (240,))
+                td.rectangle([x0, 330 - hh, x0 + bw, 330 - hh + 8], fill=(255, 255, 255, 120))
+                td.text((x0 + 8, 338), f"{val:g}M", font=f["mono_b"], fill=pal["card_text"])
+                td.text((x0 + 8, 296 - hh), labels[j][:9], font=f["mono_s"], fill=pal["card_dim"])
+            td.line([(340, 330), (cw - 24, 330)], fill=pal["card_border"], width=2)
+            if alpha < 0.999:
+                tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+            frame.paste(tile, (ox - 20, oy - 20), tile)
+        elif k == "high_score_board":
+            cw, chh = int(ov.get("w", 780)), 1000
+            ox, oy = int(ov.get("x", 150)), int(ov.get("y", 220))
+            rows = [str(r) for r in (ov.get("rows") or ["GPT-6 LUNA", "CLAUDE SONNET",
+                                                        "CLAUDE HAIKU", "KIMI K3.1 PRO"])]
+            row_times = [float(x) for x in (ov.get("row_times") or [0.2, 0.6, 1.0, 1.4])]
+            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tile)
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["gold"] + (170,), th=pal)
+            head = "HIGH SCORES"
+            tw = td.textlength(head, font=f["pill"])
+            td.text(((cw - tw) / 2, 34), head, font=f["pill"], fill=pal["card_text"])
+            for i in range(3):
+                td.rectangle([cw / 2 - 120 + i * 90, 96, cw / 2 - 60 + i * 90, 102], fill=pal["gold"])
+            for j, name in enumerate(rows[:5]):
+                rt = row_times[j] if j < len(row_times) else 0.2 + 0.4 * j
+                on = ov["local"] >= rt
+                pp = _spring(min(1.0, max(0.0, ov["local"] - rt) / 0.3)) if on else 0.0
+                ry = 140 + j * 170
+                td.rounded_rectangle([40, ry, cw - 24, ry + 140], radius=18,
+                                     fill=(pal["card_b"] if not on else pal["cyan"]) + (255 if on else 180,),
+                                     outline=pal["card_border"], width=2)
+                td.text((62, ry + 22), f"#{j + 1}", font=f["mono_b"],
+                        fill=pal["gold"] if on else pal["card_dim"])
+                td.text((170, ry + 22), name, font=f["card_m"],
+                        fill=pal["card_text"] if on else pal["card_dim"])
+                sc = f"{int(99999 - j * 13579)}"
+                td.text((cw - 60 - td.textlength(sc, font=f["mono_s"]), ry + 30), sc,
+                        font=f["mono_s"], fill=pal["card_text"] if on else pal["card_dim"])
+                if pp > 0.02:
+                    td.rectangle([40, ry + 140 - 8, 40 + int((cw - 64) * min(1.0, pp)), ry + 140],
+                                 fill=pal["pink"] + (int(255 * min(1.0, pp)),))
+            if alpha < 0.999:
+                tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+            frame.paste(tile, (ox - 20, oy - 20), tile)
+        elif k == "vending_slots":
+            cw, chh = int(ov.get("w", 860)), 560
+            ox, oy = int(ov.get("x", 110)), int(ov.get("y", 480))
+            slots = [str(x) for x in (ov.get("slots") or ["DeepSeek V4.1", "GLM 5.3",
+                                                          "Qwen 3.8", "GLM 5.3 Flash"])]
+            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tile)
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["pink"] + (170,), th=pal)
+            td.text((40, 30), str(ov.get("header", "SPEND THEM ANY WAY")), font=f["card_m"],
+                    fill=pal["card_text"])
+            for j, name in enumerate(slots[:4]):
+                sx = 40 + j * 200
+                td.rounded_rectangle([sx, 92, sx + 180, 470], radius=16, fill=pal["card_b"] + (255,),
+                                     outline=pal["card_border"], width=2)
+                pp = _spring(min(1.0, max(0.0, ov["local"] - 0.3 - j * 0.25) / 0.45))
+                iy = int(150 - (1 - pp) * 140)
+                td.rounded_rectangle([sx + 46, iy, sx + 134, iy + 86], radius=14,
+                                     fill=pal["cyan"] + (255,))
+                td.rectangle([sx + 60, iy + 20, sx + 120, iy + 62], fill=(12, 18, 26, 255))
+                for q in range(4):
+                    td.line([sx + 66 + q * 14, iy + 60, sx + 66 + q * 14, iy + 74],
+                            fill=pal["cyan"] + (255,), width=3)
+                td.rounded_rectangle([sx + 28, 420, sx + 152, 442], radius=10,
+                                     fill=pal["term_bg"] + (255,))
+                td.text((sx + 10, 450), name[:14], font=f["mono_xs"], fill=pal["card_dim"])
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
