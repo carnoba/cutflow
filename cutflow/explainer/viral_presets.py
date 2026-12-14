@@ -74,13 +74,16 @@ def apply_viral_mode(cfg: dict) -> dict:
     v["tts_provider"] = v.get("tts_provider", "auto")
     v["tts_voice"] = v.get("tts_voice", "en-US-GuyNeural")
     v["tts_fallback_voices"] = v.get("tts_fallback_voices", ["en-US-DavisNeural"])
-    v["tts_rate"] = "+18%"
-    v["tts_pitch"] = "+12Hz"
-    v["max_gap"] = float(v.get("max_gap", 0.075))
-    v["keep"] = float(v.get("keep", 0.02))
-    v["gap"] = float(v.get("gap", 0.08))
+    v["tts_rate"] = "+5%"
+    v["tts_pitch"] = "+10Hz"
+    v.setdefault("tts_instructions",
+                 "Speak like an angry, sarcastic stand-up comedian developer roasting bad code - "
+                 "lively emotion, sharp comedic pauses, natural pacing.")
+    v["max_gap"] = float(v.get("max_gap", 0.14))
+    v["keep"] = float(v.get("keep", 0.06))
+    v["gap"] = float(v.get("gap", 0.10))
     v["pad"] = float(v.get("pad", 0.0))
-    v["lead"] = float(v.get("lead", 0.12))
+    v["lead"] = float(v.get("lead", 0.0))
     v["tail"] = 0.0 if cfg["loop"] else float(v.get("tail", 0.25))
     v["bed_gain"] = float(v.get("bed_gain", 0.32))
     v["duck_db"] = float(v.get("duck_db", -8.0))
@@ -107,13 +110,13 @@ def viral_demo_config() -> dict:
         "voice": {
             "tts": True, "tts_provider": "auto",
             "tts_voice": "en-US-GuyNeural", "tts_fallback_voices": ["en-US-DavisNeural"],
-            "tts_rate": "+18%", "tts_pitch": "+12Hz",
-            "max_gap": 0.075, "keep": 0.02, "gap": 0.08, "pad": 0.0, "lead": 0.08, "tail": 0.0,
+            "tts_rate": "+5%", "tts_pitch": "+10Hz",
+            "max_gap": 0.14, "keep": 0.06, "gap": 0.10, "pad": 0.0, "lead": 0.0, "tail": 0.0,
             "bed_gain": 0.32, "duck_db": -8.0,
         },
         "scenes": [
             {   # loop seam: continues the previous iteration's Friday line
-                "tts_text": "Unless you enjoy watching the database burn while your manager calls you on Slack!",
+                "tts_text": "Unless you enjoy watching the whole fucking database burn while your manager blows up your Slack!",
                 "caption": [[["Unless you", "white"]], [["enjoy chaos", "pink"]]],
                 "mascot": [{"t": 0, "state": "neutral"}, {"t": 0.8, "state": "smug"}],
                 "events": [
@@ -124,7 +127,7 @@ def viral_demo_config() -> dict:
                     {"t": 2.4, "kind": "flash", "dur": 0.9, "text": "WARN: sanity=NULL", "color": "amber"},
                 ]},
             {   # the setup
-                "tts_text": "It is Friday, 4:59 PM, and you just pushed one tiny hotfix straight to prod, because what could possibly go wrong? Spoiler: everything.",
+                "tts_text": "It's Friday at 4:59 PM, and your dumbass just force-pushed one tiny hotfix straight to prod... because what the hell could possibly go wrong?",
                 "caption": [[["Friday, 4:59", "white"]], [["straight to PROD", "pink"]]],
                 "mascot": [{"t": 0, "state": "neutral"}, {"t": 1.2, "state": "panic"}],
                 "events": [
@@ -136,10 +139,11 @@ def viral_demo_config() -> dict:
                     {"t": 2.6, "kind": "flash", "dur": 1.0,
                      "text": 'git commit -m "fixed 1 bug, created 4 worse ones"', "color": "amber"},
                 ]},
-            {   # no review, no tests
-                "tts_text": "No code review, no tests - because confidence is a strategy, right? Right??",
+            {   # comedic setup + dramatic pause
+                "tts_text": "No code review, zero tests - because pure blind confidence is a strategy, right? Right? [pause: 0.65s] ...WRONG, motherfucker!",
                 "caption": [[["No review", "white"]], [["no tests", "pink"]]],
-                "mascot": [{"t": 0, "state": "neutral"}, {"t": 0.4, "state": "smug"}],
+                "mascot": [{"t": 0, "state": "neutral"}, {"t": 0.4, "state": "smug"},
+                           {"t": 3.2, "state": "panic"}, {"t": 5.0, "state": "hype"}],
                 "events": [
                     {"t": 0.05, "kind": "clear"},
                     {"t": 0.10, "kind": "cmd", "text": "npm test", "cps": 14},
@@ -150,7 +154,7 @@ def viral_demo_config() -> dict:
                      "text": "coffee_level=0%  // refill required", "color": "amber"},
                 ]},
             {   # everything on fire
-                "tts_text": "Now the database is on fire, the pager is screaming, and your manager is calling on Slack.",
+                "tts_text": "Now prod is on fire, PagerDuty is screaming, and you're googling how to fake your own death!",
                 "caption": [[["Database on fire", "white"]], [["manager calling", "pink"]]],
                 "mascot": [{"t": 0, "state": "panic"}, {"t": 1.5, "state": "skull"}],
                 "events": [
@@ -164,7 +168,7 @@ def viral_demo_config() -> dict:
                      "text": "rm -rf /social_life --no-preserve-root", "color": "amber"},
                 ]},
             {   # the Friday rule -> flows into beat 1 of the next loop
-                "tts_text": "And that is literally why you never push to prod on a Friday!",
+                "tts_text": "And that, my friend, is why you never push shit to prod on a Friday",
                 "caption": [[["Never push", "white"]], [["on a Friday", "pink"]]],
                 "mascot": [{"t": 0, "state": "neutral"}, {"t": 1.0, "state": "hype"}],
                 "events": [

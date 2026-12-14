@@ -68,3 +68,29 @@ def focus_offset(frame_h: int, box: tuple[int, int, int, int]) -> int:
     """dy that centres the camera crop on the content box instead of the frame."""
     _, top, _, bottom = box
     return int(round((top + bottom) / 2 - frame_h / 2))
+
+
+def _ease(x: float) -> float:
+    x = max(0.0, min(1.0, x))
+    return 1 - (1 - x) ** 3
+
+
+def viewport_zoom(n_lines: int, zmax: float = 1.10) -> float:
+    """Terminal viewport zoom: grows with the amount of content, capped."""
+    if zmax <= 1.001:
+        return 1.0
+    return 1.0 + (zmax - 1.0) * _ease(min(1.0, max(0, n_lines) / 4.0))
+
+
+def viewport_crop(inner_w: int, inner_h: int, active_y: float, z: float) -> tuple[int, int]:
+    """Crop window of the zoomed terminal body.
+
+    The left edge is pinned (``x0 == 0``) so the first character column and the
+    left padding are always visible; only the vertical window follows the active
+    line. Callers must fit text to ``inner_w / z`` so the right edge never clips.
+    """
+    if z <= 1.001:
+        return 0, 0
+    sw, sh = int(inner_w * z), int(inner_h * z)
+    y0 = max(0, min(sh - inner_h, int(active_y * z) - inner_h // 2))
+    return 0, y0

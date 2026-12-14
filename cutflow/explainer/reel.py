@@ -475,55 +475,64 @@ def draw_terminal(frame: Image.Image, cfg: dict, f: dict, events: list[dict], t:
     fsize = int(getattr(f["mono"], "size", 24) or 24)
     pad = max(24, int(fsize * 1.15))
     line_h = int(round(fsize * 1.38))
-    avail = w - 2 * pad
-    max_chars = max(20, int(avail / max(1.0, f["mono"].getlength("M"))))
-    inner_w, inner_h = max(1, avail), max(1, h - 70 - 24)
-    max_lines = inner_h // line_h
+    inner_w, inner_h = max(1, w - 2 * pad), max(1, h - 70 - 24)
+    max_lines = max(1, inner_h // line_h)
     lines = replay(events, t, max_lines)
+    from cutflow.explainer import dopamine_director as dd
+    zmax = float(cfg.get("terminal_zoom", 1.10)) if cfg.get("dopamine", True) else 1.0
+    z = dd.viewport_zoom(len(lines), zmax)
+    # fit to the *visible* width at this zoom so the right edge never clips
+    char_w = max(1.0, f["mono"].getlength("M"))
+    max_chars = max(20, int(inner_w / z / char_w))
     tile = Image.new("RGBA", (inner_w, inner_h), (0, 0, 0, 0))
     d = ImageDraw.Draw(tile)
-    tx, ty = 0, 0
-    for i, ln in enumerate(lines):
-        yy = ty + i * line_h
+    row = 0
+    for ln in lines:
         if ln.get("ttl") and t > float(ln["t0"]) + float(ln["ttl"]):
             continue
+        yy = row * line_h
+        if yy >= inner_h:
+            break
         if ln["kind"] == "cmd":
             typed = ln["text"][: int(max(0.0, (t - ln["t0"]) * ln["cps"]))]
-            d.text((tx, yy), "$", font=f["mono_b"], fill=GREEN)
-            px = tx + d.textlength("$ ", font=f["mono_b"])
+            d.text((0, yy), "$", font=f["mono_b"], fill=GREEN)
+            px = d.textlength("$ ", font=f["mono_b"])
             d.text((px, yy), typed, font=f["mono_b"], fill=TEXT)
             if (t - ln["t0"]) * ln["cps"] < len(ln["text"]) + 14:
                 cx = px + d.textlength(typed, font=f["mono_b"]) + 3
                 if int(t * 3) % 2 == 0:
                     d.rectangle([cx, yy + 2, cx + int(fsize * 0.46), yy + int(fsize * 0.96)], fill=(255, 123, 213))
+            row += 1
         elif ln["kind"] == "progress":
             pct, bar = _progress_text(ln, t)
             pre = ln["prefix"]
-            d.text((tx, yy), pre, font=f["mono"], fill=DIM)
-            ox = tx + d.textlength(pre, font=f["mono"])
+            d.text((0, yy), pre, font=f["mono"], fill=DIM)
+            ox = d.textlength(pre, font=f["mono"])
             d.text((ox, yy), bar, font=f["mono"], fill=(86, 212, 221))
             d.text((ox + d.textlength(bar, font=f["mono"]) + 8, yy), f"{int(pct):3d}%",
                    font=f["mono"], fill=(242, 201, 76))
+            row += 1
         else:
-            text = ln["text"][:max_chars]
+            text = str(ln["text"])
             has_check = text.rstrip().endswith("✓")
             if has_check:
                 text = text.rstrip()[:-1].rstrip()
-            d.text((tx, yy), text, font=f["mono"], fill=ANSI.get(ln.get("color", "white"), TEXT))
+            col = ANSI.get(ln.get("color", "white"), TEXT)
+            chunks = [text[i:i + max_chars] for i in range(0, len(text), max_chars)] or [""]
+            for ci, chunk in enumerate(chunks):
+                cy = yy + ci * line_h
+                if cy >= inner_h:
+                    break
+                d.text((0, cy), chunk, font=f["mono"], fill=col)
             if has_check:
-                xx = tx + d.textlength(text, font=f["mono"]) + 8
-                d.line([xx, yy + 14, xx + 5, yy + 19, xx + 13, yy + 5],
+                last_y = yy + (len(chunks) - 1) * line_h
+                xx = d.textlength(chunks[-1], font=f["mono"]) + 8
+                d.line([xx, last_y + 14, xx + 5, last_y + 19, xx + 13, last_y + 5],
                        fill=(126, 231, 135), width=3)
-    # dynamic viewport auto-zoom focused on the active line (clipped to the body)
-    zmax = float(cfg.get("terminal_zoom", 1.10)) if cfg.get("dopamine", True) else 1.0
-    if zmax > 1.001 and lines:
-        z = 1.0 + (zmax - 1.0) * _ease(min(1.0, len(lines) / 4.0))
-        sw, sh = int(inner_w * z), int(inner_h * z)
-        tile = tile.resize((sw, sh), Image.LANCZOS)
-        active_y = (len(lines) - 1) * line_h + line_h / 2
-        cy = int(active_y * z)
-        y0 = max(0, min(sh - inner_h, cy - inner_h // 2))
-        x0 = max(0, min(sw - inner_w, (sw - inner_w) // 2))
+            row += len(chunks)
+    if z > 1.001:
+        tile = tile.resize((int(inner_w * z), int(inner_h * z)), Image.LANCZOS)
+        x0, y0 = dd.viewport_crop(inner_w, inner_h, max(0, row - 1) * line_h + line_h / 2, z)
         tile = tile.crop((x0, y0, x0 + inner_w, y0 + inner_h))
     frame.paste(tile, (x + pad, y + 70), tile)
 
@@ -998,6 +1007,11 @@ def caption_at(scene: dict, rel: float) -> tuple[list, float]:
     return scene.get("caption") or [], start
 
 
+def use_kinetic(cfg: dict, voice: dict | None) -> bool:
+    """Word-burst captions own the caption layer whenever word timings exist."""
+    return bool(voice and cfg.get("kinetic_captions", True))
+
+
 def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict | None) -> None:
     scenes = cfg.get("scenes", [])
     idx = 0
@@ -1006,11 +1020,11 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
             idx = i
     sc = scenes[idx]
     lines, appear = caption_at(sc, t - float(sc.get("start", 0)))
-    if voice and cfg.get("kinetic_captions", True):
+    if use_kinetic(cfg, voice):
+        # mutually exclusive: word-burst mode fully replaces the static beat caption
         from cutflow.explainer import kinetic_captions as kc
-        wds = _words_for_scene(cfg, voice, idx)
-        if kc.draw(frame, f, wds, t, int(sc.get("caption_y", 1470))):
-            return
+        kc.draw(frame, f, _words_for_scene(cfg, voice, idx), t, int(sc.get("caption_y", 1475)))
+        return
     if not lines:
         return
     w = frame.size[0]
@@ -1151,6 +1165,7 @@ def tts_settings(cfg: dict) -> dict:
         "fallbacks": [str(x) for x in (v.get("tts_fallback_voices") or DEFAULT_TTS_FALLBACKS)],
         "rate": str(v.get("tts_rate", "+13%")),
         "pitch": str(v.get("tts_pitch", "+13Hz")),
+        "instructions": v.get("tts_instructions"),
     }
 
 
@@ -1193,12 +1208,12 @@ async def _edge_beat_retry(text: str, voice: str, rate: str, pitch: str, out: Pa
             await asyncio.sleep(3 + 2 * attempt)
 
 
-def _openai_beat(text: str, out: Path) -> None:
+def _openai_beat(text: str, out: Path, instructions: str | None = None) -> None:
     from openai import OpenAI
     client = OpenAI()
     with client.audio.speech.with_streaming_response.create(
             model=OPENAI_TTS_MODEL, voice=OPENAI_TTS_VOICE, input=text,
-            instructions=OPENAI_TTS_INSTRUCTIONS) as resp:
+            instructions=instructions or OPENAI_TTS_INSTRUCTIONS) as resp:
         resp.stream_to_file(out)
 
 
@@ -1216,9 +1231,46 @@ def _estimate_words(text: str, duration: float) -> list[dict]:
     return words
 
 
-def synthesize_voice(cfg: dict, out_dir: Path) -> list[dict]:
-    """Synthesize each beat's spoken line (tts_text if set) and write voice_meta.json."""
+_PAUSE = re.compile(r"\[pause:\s*([0-9.]+)\s*s?\]", re.I)
+
+
+def split_pauses(text: str) -> list[tuple[str, float]]:
+    """Split 'a [pause: 0.6s] b' into [('a', 0.6), ('b', 0.0)] - tags never reach TTS."""
+    out, last = [], 0
+    for m in _PAUSE.finditer(text):
+        chunk = text[last:m.start()].strip()
+        if chunk:
+            out.append((chunk, float(m.group(1))))
+        last = m.end()
+    tail = text[last:].strip()
+    if tail:
+        out.append((tail, 0.0))
+    return out or [(text, 0.0)]
+
+
+def _speak(text: str, audio: Path, st: dict, provider: str) -> list[dict]:
     import asyncio
+    if provider == "openai":
+        _openai_beat(text, audio, st.get("instructions"))
+        return _estimate_words(text, len(_decode(audio)) / SR)
+    voices = [st["voice"]] + [v for v in st["fallbacks"] if v != st["voice"]]
+    for vi, voice in enumerate(voices):
+        try:
+            return asyncio.run(_edge_beat_retry(text, voice, st["rate"], st["pitch"], audio))
+        except Exception as exc:
+            print(f"tts: {voice} failed ({type(exc).__name__})")
+            if vi == len(voices) - 1:
+                raise
+    return []
+
+
+def synthesize_voice(cfg: dict, out_dir: Path) -> list[dict]:
+    """Synthesize each beat's spoken line (tts_text if set) and write voice_meta.json.
+
+    Explicit ``[pause: Xs]`` tags are never spoken: the beat is synthesized in
+    chunks and exact silence is inserted between them (recorded in ``protected``
+    so the silence trimmer leaves intentional comedic pauses alone).
+    """
     vdir = Path(out_dir)
     ensure_dir(vdir)
     st = tts_settings(cfg)
@@ -1228,22 +1280,29 @@ def synthesize_voice(cfg: dict, out_dir: Path) -> list[dict]:
         text = beat_voice_text(sc)
         if not text:
             continue
+        chunks = split_pauses(text)
         audio = vdir / f"voice_{i}.mp3"
-        if provider == "openai":
-            _openai_beat(text, audio)
-            words = _estimate_words(text, len(_decode(audio)) / SR)
+        protected: list[tuple[float, float]] = []
+        if len(chunks) == 1:
+            words = _speak(chunks[0][0], audio, st, provider)
         else:
-            voices = [st["voice"]] + [v for v in st["fallbacks"] if v != st["voice"]]
-            words = None
-            for vi, voice in enumerate(voices):
-                try:
-                    words = asyncio.run(_edge_beat_retry(text, voice, st["rate"], st["pitch"], audio))
-                    break
-                except Exception as exc:
-                    print(f"voice {i}: {voice} failed ({type(exc).__name__})")
-                    if vi == len(voices) - 1:
-                        raise
-        meta.append({"i": i, "text": text, "mp3": str(audio), "words": words})
+            pieces, words, cursor = [], [], 0.0
+            for ci, (chunk, pause) in enumerate(chunks):
+                part = vdir / f"voice_{i}_{ci}.mp3"
+                cw = _speak(chunk, part, st, provider)
+                part_audio = _decode(part)
+                pieces.append(part_audio)
+                words += [{**wd, "start": round(float(wd["start"]) + cursor, 4)} for wd in cw]
+                cursor += len(part_audio) / SR
+                part.unlink(missing_ok=True)
+                if pause > 0:
+                    pieces.append(np.zeros((int(pause * SR), 2), dtype=np.float32))
+                    protected.append((round(cursor + 0.02, 4), round(cursor + pause - 0.02, 4)))
+                    cursor += pause
+            audio = vdir / f"voice_{i}.wav"
+            _write_wav(audio, np.concatenate(pieces))
+        meta.append({"i": i, "text": text, "mp3": str(audio), "words": words,
+                     "protected": protected})
     (vdir / "voice_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta
 
@@ -1271,16 +1330,38 @@ def _quiet_runs(mono: np.ndarray, sr: int, thresh: float = 0.005,
 
 
 def _silence_cuts(audio: np.ndarray, sr: int, max_gap: float, keep: float,
-                  thresh: float = 0.005) -> list[tuple[int, int]]:
-    """Sample ranges of quiet runs longer than ``max_gap`` (keeps ``keep`` around speech)."""
+                  thresh: float = 0.005,
+                  protected: list[tuple[float, float]] | None = None) -> list[tuple[int, int]]:
+    """Sample ranges of quiet runs longer than ``max_gap`` (keeps ``keep`` around speech).
+
+    ``protected`` ranges (explicit comedic pauses) are carved out of the cut, so the
+    intentional silence survives even when a quiet run spans across it.
+    """
     mono = audio.mean(axis=1) if audio.ndim > 1 else audio
+    prot = [(int(p0 * sr), int(p1 * sr)) for p0, p1 in (protected or [])]
     cuts = []
     for a, b in _quiet_runs(mono, sr, thresh):
-        if (b - a) / sr > max_gap:
-            lo, hi = int(a + keep * sr), int(b - keep * sr)
+        if (b - a) / sr <= max_gap:
+            continue
+        pieces = [(a, b)]
+        for p0, p1 in prot:
+            out = []
+            for x0, x1 in pieces:
+                if p1 <= x0 or p0 >= x1:
+                    out.append((x0, x1))
+                    continue
+                if p0 > x0:
+                    out.append((x0, p0))
+                if p1 < x1:
+                    out.append((p1, x1))
+            pieces = out
+        for x0, x1 in pieces:
+            if (x1 - x0) / sr <= max_gap:
+                continue
+            lo, hi = x0 + int(keep * sr), x1 - int(keep * sr)
             if hi - lo > 0:
                 cuts.append((lo, hi))
-    return cuts
+    return sorted(cuts)
 
 
 def trim_voice(meta: list[dict], out_dir: Path, max_gap: float = 0.14, keep: float = 0.06,
@@ -1291,7 +1372,7 @@ def trim_voice(meta: list[dict], out_dir: Path, max_gap: float = 0.14, keep: flo
         audio = _decode(Path(b["mp3"]), sr=sr)
         words = b.get("words") or []
         trimmed = audio
-        cuts = _silence_cuts(audio, sr, max_gap, keep)
+        cuts = _silence_cuts(audio, sr, max_gap, keep, protected=b.get("protected") or [])
         if cuts:
             mask = np.ones(len(audio), dtype=bool)
             for a, z in cuts:
@@ -1600,6 +1681,12 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
         data = json.loads(vmeta.read_text(encoding="utf-8"))
         voice = {"beats": [{"start": starts[i] if i < len(starts) else 0, **b}
                            for i, b in enumerate(data)]}
+    pauses: list[tuple[float, float]] = []
+    if voice:
+        for b in voice["beats"]:
+            st0 = float(b.get("start", 0))
+            for a, z in b.get("protected", []) or []:
+                pauses.append((st0 + float(a), st0 + float(z)))
     voice_track = build_voice_track(cfg)
     mouths = lip_levels(voice_track, word_times(cfg), fps, dur)
     mx = int(cfg.get("mascot_x", 900))
@@ -1624,6 +1711,8 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
             for m in sc.get("mascot", []):
                 if t >= float(sc.get("start", 0)) + float(m.get("t", 0)):
                     state = mascot_state(str(m.get("state", "idle")))
+            if any(a <= t < b for a, b in pauses):
+                state = str(cfg.get("pause_mascot_state", "amazed"))
             mouth = float(mouths[i]) if i < len(mouths) else 0.0
             head_dy = -2.2 * math.sin(t * 7.5) * mouth
             tilt = 1.6 * math.sin(t * 3.4) * mouth

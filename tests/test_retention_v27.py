@@ -17,12 +17,50 @@ def test_silence_cuts_strip_dead_air():
     a = np.zeros((sr, 2), dtype=np.float32)
     a[1000:3000] = 0.2    # short blip
     a[20000:22000] = 0.2
-    cuts = reel._silence_cuts(a, sr, max_gap=0.075, keep=0.03)
+    cuts = reel._silence_cuts(a, sr, max_gap=0.14, keep=0.06)
     # 0.386s gap and 0.5s tail are cut; the 0.023s lead run is under the gate
     assert len(cuts) == 2
     a0, b0 = cuts[0]
-    assert 3000 <= a0 <= 4500 and 18500 <= b0 <= 20000
-    assert b0 - a0 > 0.3 * sr
+    assert 3000 <= a0 <= 6000 and 17000 <= b0 <= 20000
+    assert b0 - a0 > 0.2 * sr
+
+
+def test_silence_cuts_keep_intentional_pauses():
+    import numpy as np
+    from cutflow.explainer import reel
+    sr = 44100
+    a = np.zeros((sr, 2), dtype=np.float32)
+    a[0:2000] = 0.2
+    a[2000:30000] = 0.0    # 0.635s comedic pause
+    a[30000:32000] = 0.2
+    protected = [(0.05, 0.63)]
+    cuts = reel._silence_cuts(a, sr, max_gap=0.14, keep=0.06, protected=protected)
+    assert cuts
+    assert not any(p0 < (b0 / sr) and (a0 / sr) < p1 for a0, b0 in cuts for p0, p1 in protected)
+
+
+def test_split_pauses_never_reaches_tts():
+    from cutflow.explainer import reel
+    assert reel.split_pauses("right? Right? [pause: 0.65s] ...WRONG!") == [
+        ("right? Right?", 0.65), ("...WRONG!", 0.0)]
+    assert reel.split_pauses("no tags here") == [("no tags here", 0.0)]
+
+
+def test_caption_layer_is_mutually_exclusive():
+    from cutflow.explainer import reel
+    voice = {"beats": [{"start": 0.0, "words": [{"word": "hi", "start": 0.0, "dur": 0.2}]}]}
+    assert reel.use_kinetic({"kinetic_captions": True}, voice) is True
+    assert reel.use_kinetic({"kinetic_captions": False}, voice) is False
+    assert reel.use_kinetic({"kinetic_captions": True}, None) is False
+
+
+def test_terminal_viewport_is_left_anchored():
+    from cutflow.explainer import dopamine_director as dd
+    z = dd.viewport_zoom(10, 1.10)
+    assert 1.0 < z <= 1.10
+    x0, y0 = dd.viewport_crop(1000, 1000, active_y=900, z=z)
+    assert x0 == 0          # left text margin never cropped
+    assert 0 <= y0 <= int(1000 * z) - 1000
 
 
 def test_word_burst_spring_captions():
@@ -67,11 +105,14 @@ def test_viral_mode_defaults():
     from cutflow.explainer.viral_presets import apply_viral_mode, viral_demo_config
     cfg = apply_viral_mode({})
     assert cfg["viral"] is True and cfg["loop"] is True and cfg["dopamine"] is True
-    assert cfg["voice"]["tts_rate"] == "+18%" and cfg["voice"]["tts_pitch"] == "+12Hz"
-    assert cfg["voice"]["max_gap"] == 0.075
+    assert cfg["voice"]["tts_rate"] == "+5%" and cfg["voice"]["tts_pitch"] == "+10Hz"
+    assert cfg["voice"]["max_gap"] == 0.14  # only accidental dead air, not [pause] tags
+    assert cfg["voice"]["lead"] == 0.0 and cfg["voice"]["tail"] == 0.0
     demo = viral_demo_config()
     assert demo["loop"] is True and len(demo["scenes"]) == 5
     assert all(sc.get("tts_text") for sc in demo["scenes"])
+    assert any("[pause: 0.65s]" in sc["tts_text"] for sc in demo["scenes"])
+    assert any("motherfucker" in sc["tts_text"] for sc in demo["scenes"])
     assert sum(1 for sc in demo["scenes"] for e in sc["events"] if e["kind"] == "flash") >= 3
     assert "Follow for more" not in json.dumps(demo)
 
