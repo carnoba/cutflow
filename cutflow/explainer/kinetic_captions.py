@@ -10,9 +10,10 @@ import math
 from PIL import Image, ImageDraw
 
 # neon highlights
-POWER_RED = {"CRASH", "DELETE", "BROKE", "HACK", "NULL", "FIRE"}
-POWER_YELLOW = {"PROD", "FREE", "ZERO", "FRIDAY"}
-CODE_TOKENS = {"git", "rm", "sudo", "docker", "deploy", "--force", "npm", "kubectl", "pip"}
+POWER_RED = {"CRASH", "DELETE", "DELETED", "BROKE", "HACK", "NULL", "FIRE", "PSYCHOPATH", "FIRED"}
+POWER_YELLOW = {"PROD", "PRODUCTION", "FREE", "ZERO", "FRIDAY", "INTERN"}
+CODE_TOKENS = {"git", "rm", "sudo", "docker", "deploy", "--force", "npm", "kubectl", "pip",
+               "brew", "winget", "win-get"}
 COL_BASE = (248, 250, 252)
 COL_POWER_RED = (255, 59, 59)
 COL_POWER_YELLOW = (255, 230, 0)

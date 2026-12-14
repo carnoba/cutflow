@@ -73,6 +73,9 @@ def test_word_burst_spring_captions():
     assert kc.word_color("PROD") == kc.COL_POWER_YELLOW
     assert kc.word_color("CRASH") == kc.COL_POWER_RED
     assert kc.word_color("sudo") == kc.COL_CODE
+    assert kc.word_color("PSYCHOPATH") == kc.COL_POWER_RED
+    assert kc.word_color("PRODUCTION") == kc.COL_POWER_YELLOW
+    assert kc.word_color("brew") == kc.COL_CODE
 
 
 def test_burst_words_have_horizontal_spacing():
