@@ -87,7 +87,7 @@ def fonts(cfg: dict) -> dict:
     mono_b_all = ([str(cfg["mono_bold_font"])] if cfg.get("mono_bold_font") else []) \
         + _mono_candidates(bold=True) + mono_all
     sans = [mont] + _sans_bold_candidates()
-    tsize = int(cfg.get("terminal_font_size", 24))
+    tsize = int(cfg.get("terminal_font_size", 34))
     return {
         "caption": _font(sans, 86),
         "mono": _font(mono_all, tsize),
@@ -179,6 +179,19 @@ THEMES: dict[str, dict[str, str]] = {
         "card_dim": "#A0A0A8", "card_border": "#43434C",
         "gold": "#D4D4D8", "cyan": "#E4E4E7", "pink": "#FFFFFF",
     },
+    # Dark-dev comedy: near-black studio, neon yellow/red/cyan.
+    "viral_comedy": {
+        "bg": "#08090F", "center": "#141724", "dot": "#232838",
+        "ink": "#F8FAFC", "caption_hi": "#FFE600", "accent2": "#FF3B3B",
+        "term_bg": "#0D1017", "term_head": "#171B26", "term_edge": "#2A3040",
+        "term_text": "#EDF2FF", "term_dim": "#7D879C",
+        "key_deck": "#0B0D13", "key_deck_edge": "#1A1F2B", "key_cap": "#151A24",
+        "key_cap_top": "#202736", "key_front": "#0A0C11",
+        "glow_a": "#00F5D4", "glow_b": "#FFE600",
+        "card_a": "#11141D", "card_b": "#1A1F2C", "card_text": "#F8FAFC",
+        "card_dim": "#9AA4B8", "card_border": "#39415A",
+        "gold": "#FFE600", "cyan": "#00F5D4", "pink": "#FF3B3B",
+    },
 }
 DEFAULT_THEME = "obsidian_indigo"
 
@@ -237,10 +250,19 @@ def _background(w: int, h: int, cfg: dict | None = None) -> Image.Image:
     return img
 
 
+def keyboard_enabled(cfg: dict) -> bool:
+    """Static keyboard is off by default (full-frame terminal); opt in with "keyboard": true."""
+    return bool(cfg.get("keyboard", False))
+
+
 def _terminal_rect(cfg: dict) -> tuple[int, int, int, int]:
     t = cfg.get("terminal", {})
-    return (int(t.get("x", 80)), int(t.get("y", 170)),
-            int(t.get("w", 920)), int(t.get("h", 760)))
+    if keyboard_enabled(cfg):
+        default = (80, 170, 920, 760)
+    else:
+        default = (100, 110, 880, 1285)  # ~85% of 1080x1920 with captions, safe at 1.15x
+    return (int(t.get("x", default[0])), int(t.get("y", default[1])),
+            int(t.get("w", default[2])), int(t.get("h", default[3])))
 
 
 KB_ROWS = ("1234567890-=", "qwertyuiop[]", "asdfghjkl;'", "zxcvbnm,./")
@@ -328,6 +350,8 @@ def typed_glow(cfg: dict, t: float) -> dict[str, float]:
 
 
 def draw_key_glow(frame: Image.Image, cfg: dict, t: float) -> None:
+    if not keyboard_enabled(cfg):
+        return
     lit = typed_glow(cfg, t)
     if not lit:
         return
@@ -376,7 +400,8 @@ def make_stage(cfg: dict, f: dict) -> Image.Image:
     th = theme(cfg)
     stage = _background(w, h, cfg)
     d = ImageDraw.Draw(stage)
-    _draw_keyboard(d, w, h, th)
+    if keyboard_enabled(cfg):
+        _draw_keyboard(d, w, h, th)
     x, y, tw, thh = _terminal_rect(cfg)
     sh = Image.new("RGBA", (tw + 120, thh + 120), (0, 0, 0, 0))
     ImageDraw.Draw(sh).rounded_rectangle([60, 70, tw + 60, thh + 50], radius=34, fill=(0, 0, 0, 120))
@@ -428,6 +453,10 @@ def replay(events: list[dict], t: float, max_lines: int) -> list[dict]:
             lines.append({"kind": "progress", "prefix": ev.get("prefix", ""),
                           "a": float(ev.get("from", 0)), "b": float(ev.get("to", 100)),
                           "t0": ev["t"], "dur": float(ev.get("dur", 2.0))})
+        elif k == "flash":
+            lines.append({"kind": "text", "text": str(ev.get("text", "")),
+                          "color": str(ev.get("color", "amber")), "t0": ev["t"],
+                          "ttl": float(ev.get("dur", 0.9))})
     return lines[-max_lines:]
 
 
@@ -443,17 +472,21 @@ def _progress_text(line: dict, t: float) -> tuple[float, str]:
 
 def draw_terminal(frame: Image.Image, cfg: dict, f: dict, events: list[dict], t: float) -> None:
     x, y, w, h = _terminal_rect(cfg)
-    d = ImageDraw.Draw(frame)
     fsize = int(getattr(f["mono"], "size", 24) or 24)
     pad = max(24, int(fsize * 1.15))
     line_h = int(round(fsize * 1.38))
     avail = w - 2 * pad
     max_chars = max(20, int(avail / max(1.0, f["mono"].getlength("M"))))
-    max_lines = (h - 52 - 20 - 24) // line_h
+    inner_w, inner_h = max(1, avail), max(1, h - 70 - 24)
+    max_lines = inner_h // line_h
     lines = replay(events, t, max_lines)
-    tx, ty = x + pad, y + 52 + 18
+    tile = Image.new("RGBA", (inner_w, inner_h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(tile)
+    tx, ty = 0, 0
     for i, ln in enumerate(lines):
         yy = ty + i * line_h
+        if ln.get("ttl") and t > float(ln["t0"]) + float(ln["ttl"]):
+            continue
         if ln["kind"] == "cmd":
             typed = ln["text"][: int(max(0.0, (t - ln["t0"]) * ln["cps"]))]
             d.text((tx, yy), "$", font=f["mono_b"], fill=GREEN)
@@ -481,6 +514,18 @@ def draw_terminal(frame: Image.Image, cfg: dict, f: dict, events: list[dict], t:
                 xx = tx + d.textlength(text, font=f["mono"]) + 8
                 d.line([xx, yy + 14, xx + 5, yy + 19, xx + 13, yy + 5],
                        fill=(126, 231, 135), width=3)
+    # dynamic viewport auto-zoom focused on the active line (clipped to the body)
+    zmax = float(cfg.get("terminal_zoom", 1.10)) if cfg.get("dopamine", True) else 1.0
+    if zmax > 1.001 and lines:
+        z = 1.0 + (zmax - 1.0) * _ease(min(1.0, len(lines) / 4.0))
+        sw, sh = int(inner_w * z), int(inner_h * z)
+        tile = tile.resize((sw, sh), Image.LANCZOS)
+        active_y = (len(lines) - 1) * line_h + line_h / 2
+        cy = int(active_y * z)
+        y0 = max(0, min(sh - inner_h, cy - inner_h // 2))
+        x0 = max(0, min(sw - inner_w, (sw - inner_w) // 2))
+        tile = tile.crop((x0, y0, x0 + inner_w, y0 + inner_h))
+    frame.paste(tile, (x + pad, y + 70), tile)
 
 
 # ---------------------------------------------------------------- overlays
@@ -961,12 +1006,17 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
             idx = i
     sc = scenes[idx]
     lines, appear = caption_at(sc, t - float(sc.get("start", 0)))
+    if voice and cfg.get("kinetic_captions", True):
+        from cutflow.explainer import kinetic_captions as kc
+        wds = _words_for_scene(cfg, voice, idx)
+        if kc.draw(frame, f, wds, t, int(sc.get("caption_y", 1470))):
+            return
     if not lines:
         return
     w = frame.size[0]
     th = theme(cfg)
     words = _words_for_scene(cfg, voice, idx)
-    base_y = int(sc.get("caption_y", 1470))
+    base_y = int(sc.get("caption_y", 1475))
     for li, parts in enumerate(lines[:2]):
         delay = li * 0.09
         p = _ease((t - appear - delay) / 0.34)
@@ -1198,6 +1248,124 @@ def synthesize_voice(cfg: dict, out_dir: Path) -> list[dict]:
     return meta
 
 
+def _quiet_runs(mono: np.ndarray, sr: int, thresh: float = 0.005,
+                hop_ms: int = 10) -> list[tuple[int, int]]:
+    """Sample ranges quieter than ``thresh`` (~-46 dB, matches the QA silence floor)."""
+    hop = max(1, int(sr * hop_ms / 1000))
+    n = len(mono) // hop
+    if n == 0:
+        return []
+    rms = np.sqrt(np.mean(mono[: n * hop].reshape(n, hop) ** 2, axis=1) + 1e-12)
+    quiet = rms < thresh
+    runs, i = [], 0
+    while i < n:
+        if not quiet[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and quiet[j]:
+            j += 1
+        runs.append((i * hop, j * hop))
+        i = j
+    return runs
+
+
+def _silence_cuts(audio: np.ndarray, sr: int, max_gap: float, keep: float,
+                  thresh: float = 0.005) -> list[tuple[int, int]]:
+    """Sample ranges of quiet runs longer than ``max_gap`` (keeps ``keep`` around speech)."""
+    mono = audio.mean(axis=1) if audio.ndim > 1 else audio
+    cuts = []
+    for a, b in _quiet_runs(mono, sr, thresh):
+        if (b - a) / sr > max_gap:
+            lo, hi = int(a + keep * sr), int(b - keep * sr)
+            if hi - lo > 0:
+                cuts.append((lo, hi))
+    return cuts
+
+
+def trim_voice(meta: list[dict], out_dir: Path, max_gap: float = 0.14, keep: float = 0.06,
+               sr: int = SR) -> list[dict]:
+    """Strip dead air longer than ``max_gap`` (75ms in viral mode), keep word timings in sync."""
+    out_dir = Path(out_dir)
+    for b in meta:
+        audio = _decode(Path(b["mp3"]), sr=sr)
+        words = b.get("words") or []
+        trimmed = audio
+        cuts = _silence_cuts(audio, sr, max_gap, keep)
+        if cuts:
+            mask = np.ones(len(audio), dtype=bool)
+            for a, z in cuts:
+                mask[a:min(len(audio), z)] = False
+            trimmed = audio[mask]
+            joins, removed = [], 0
+            for a, z in cuts:
+                joins.append(a - removed)
+                removed += z - a
+            half = int(0.003 * sr)
+            for j in joins:  # 3ms smoothing at each cut so the join never clicks
+                lo, hi = max(0, j - half), min(len(trimmed), j + half)
+                if hi - lo > 4:
+                    seg = trimmed[lo:hi].copy()
+                    avg = np.stack([np.convolve(seg[:, c], np.ones(5) / 5, mode="same")
+                                    for c in range(2)], axis=1)
+                    trimmed[lo:hi] = (seg * 0.85 + avg * 0.15).astype(np.float32)
+
+            def new_t(t: float) -> float:
+                rem = 0
+                for a, z in cuts:
+                    if z <= t * sr:
+                        rem += z - a
+                    elif a < t * sr:
+                        rem += t * sr - a
+                return (t * sr - rem) / sr
+
+            out_words = []
+            for wd in words:
+                w2 = dict(wd)
+                w2["start"] = round(new_t(float(wd["start"])), 4)
+                w2["dur"] = round(max(0.05, new_t(float(wd["start"]) + float(wd["dur"])) - w2["start"]), 4)
+                out_words.append(w2)
+            b["words"] = out_words
+        wav = out_dir / f"voice_{b['i']}.wav"
+        _write_wav(wav, trimmed)
+        b["mp3"] = str(wav)
+    (out_dir / "voice_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
+
+def retime_from_voice(cfg: dict, meta: list[dict]) -> None:
+    """Re-sync scene starts / beat starts / duration to the actual narration length."""
+    v = cfg.setdefault("voice", {})
+    gap = float(v.get("gap", 0.16))
+    lead = float(v.get("lead", 0.3))
+    tail = float(v.get("tail", 0.3))
+    fps = max(1, int(cfg.get("fps", 60)))
+    pad = float(v.get("pad", 0.10))
+    starts, t = [], lead
+    for b in meta:
+        starts.append(round(t, 3))
+        t += float(b["words"][-1]["start"]) + float(b["words"][-1]["dur"]) + pad + gap
+    duration = round(round((t - gap + tail) * fps) / fps, 3)
+    for i, sc in enumerate(cfg.get("scenes", [])):
+        if i < len(starts):
+            sc["start"] = starts[i]
+    v["beat_starts"] = starts
+    cfg["duration"] = duration
+
+
+def ensure_voice(cfg: dict, workdir: Path) -> bool:
+    """Synthesize + de-air narration when the config asks for TTS and has no voice_meta yet."""
+    v = cfg.setdefault("voice", {})
+    vdir = Path(v.get("dir") or (Path(workdir) / "voice"))
+    v["dir"] = str(vdir)
+    if (vdir / "voice_meta.json").exists() or not v.get("tts"):
+        return False
+    meta = synthesize_voice(cfg, vdir)
+    trim_voice(meta, vdir, max_gap=float(v.get("max_gap", 0.14)), keep=float(v.get("keep", 0.06)))
+    retime_from_voice(cfg, meta)
+    return True
+
+
 
 def build_voice_track(cfg: dict, sr: int = SR) -> np.ndarray:
     dur = float(cfg.get("duration", 27.0))
@@ -1274,13 +1442,15 @@ def build_audio(cfg: dict, workdir: Path, voice_track: np.ndarray | None = None)
 
     # foley: key clicks while typing + pops on UI events
     from cutflow import sfx_engine
+    viral = bool(cfg.get("viral"))
     for ev in _events(cfg):
         k = ev.get("kind")
         if k == "cmd":
             text = ev.get("text", "")
             cps = float(ev.get("cps", 14))
+            key = sfx_engine.keystroke_burst if viral else sfx_engine.click
             for ci in range(0, len(text), 3):
-                clip = sfx_engine.click(sr=SR) * 0.5
+                clip = key(sr=SR) * 0.5
                 _place(mix, np.stack([clip, clip], axis=1), ev["t"] + ci / cps)
         elif k in {"check", "star", "browser", "speed_pill"}:
             kind = "pop" if k in {"check", "star"} else "click"
@@ -1295,11 +1465,27 @@ def build_audio(cfg: dict, workdir: Path, voice_track: np.ndarray | None = None)
         clip = sfx_engine.GENERATORS[kind](sr=SR) * float(cue.get("gain", 0.7))
         _place(mix, np.stack([clip, clip], axis=1), float(cue.get("t", 0.0)))
 
+    if viral:
+        # tonal micro-SFX only (zero noise): beeps on errors/easter eggs, thump on punches
+        for ev in _events(cfg):
+            if ev.get("kind") == "flash":
+                clip = sfx_engine.glitch_beep(sr=SR) * 0.4
+                _place(mix, np.stack([clip, clip], axis=1), float(ev["t"]))
+            elif ev.get("kind") == "out":
+                for j, item in enumerate(ev.get("lines", [])):
+                    if len(item) > 1 and str(item[1]) in ("red", "amber"):
+                        clip = sfx_engine.glitch_beep(sr=SR) * 0.3
+                        _place(mix, np.stack([clip, clip], axis=1), float(ev["t"]) + j * 0.06)
+        from cutflow.explainer import dopamine_director as dd
+        for r in dd.reset_times(dur, float(cfg.get("reset_interval", dd.RESET_INTERVAL))):
+            clip = sfx_engine.sub_bass_thump(sr=SR) * 0.45
+            _place(mix, np.stack([clip, clip], axis=1), r)
+
     mix = np.clip(mix, -1.0, 1.0)
     raw = workdir / "mix_raw.wav"
     _write_wav(raw, mix)
     master = workdir / "master.wav"
-    _loudnorm(raw, master)
+    _loudnorm(raw, master, dur=dur)
     return master
 
 
@@ -1313,7 +1499,8 @@ def _write_wav(path: Path, audio: np.ndarray, sr: int = SR) -> None:
         w.writeframes((pcm * 32767).astype(np.int16).tobytes())
 
 
-def _loudnorm(src: Path, out: Path, target: float = -14.0, tp: float = -1.5) -> dict:
+def _loudnorm(src: Path, out: Path, target: float = -14.0, tp: float = -1.5,
+              dur: float | None = None) -> dict:
     p = subprocess.run([ffmpeg(), "-nostdin", "-hide_banner", "-i", str(src), "-af",
                         f"loudnorm=I={target}:TP={tp}:LRA=11:print_format=json", "-f", "null", "-"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -1332,15 +1519,34 @@ def _loudnorm(src: Path, out: Path, target: float = -14.0, tp: float = -1.5) -> 
     af = (f"loudnorm=I={target}:TP={tp}:LRA=11:measured_I={data['input_i']}:"
           f"measured_TP={data['input_tp']}:measured_LRA={data['input_lra']}:"
           f"measured_thresh={data['input_thresh']}:offset={data['target_offset']}:linear=true,"
-          f"alimiter=limit=0.841:level=false")
+          f"alimiter=limit=0.82:level=false")
+    if dur:
+        # exact-length master: guarantees 0.0 ms A/V drift on mux
+        af += f",apad=whole_dur={float(dur):.6f},atrim=0:{float(dur):.6f}"
     subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(src), "-af", af,
                     "-ar", str(SR), "-ac", "2", str(out)], check=True)
     return data
 
 
 # ---------------------------------------------------------------- render
+# ---------------------------------------------------------------- camera
+MASCOT_ALIASES = {"neutral": "idle", "smug": "cool", "skull": "amazed", "hype": "happy"}
+
+
+def mascot_state(name: str) -> str:
+    """Viral beat names -> existing mascot pose presets."""
+    return MASCOT_ALIASES.get(str(name).lower(), str(name))
+
+
+def content_bounds(cfg: dict, scene: dict | None = None) -> tuple[int, int, int, int]:
+    """Content box (terminal shell + caption block) for camera framing/safe zoom."""
+    x, y, w, h = _terminal_rect(cfg)
+    cap_y = int((scene or {}).get("caption_y", 1475))
+    return (x, y, x + w, cap_y + 252)
+
+
 def camera_at(cfg: dict, t: float) -> tuple[float, int, int]:
-    """Eased push-in per scene (default 100% -> 105%), plus micro-shake on 5x SPEED."""
+    """Eased push-in per scene, plus 1.6s spring punches/micro-shakes in dopamine mode."""
     sc = _scene_at(cfg, t)
     start = float(sc.get("start", 0))
     maxz = float(cfg.get("camera_max_zoom", 1.05))
@@ -1356,6 +1562,16 @@ def camera_at(cfg: dict, t: float) -> tuple[float, int, int]:
         if amp > 0.2:
             dx = int(math.sin(t * 90) * amp)
             dy = int(math.cos(t * 77) * amp)
+    if cfg.get("dopamine", True):
+        from cutflow.explainer import dopamine_director as dd
+        resets = dd.reset_times(float(cfg.get("duration", 0)),
+                                float(cfg.get("reset_interval", dd.RESET_INTERVAL)))
+        box = content_bounds(cfg, sc)
+        fw, fh = int(cfg.get("width", 1080)), int(cfg.get("height", 1920))
+        zoom = min(dd.safe_zoom(fw, fh, box), zoom + dd.punch(t, resets))
+        sx, sy = dd.shake(t, resets)
+        dx += sx
+        dy += dd.focus_offset(fh, box) + sy
     return zoom, dx, dy
 
 
@@ -1407,7 +1623,7 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
             state = "idle"
             for m in sc.get("mascot", []):
                 if t >= float(sc.get("start", 0)) + float(m.get("t", 0)):
-                    state = str(m.get("state", "idle"))
+                    state = mascot_state(str(m.get("state", "idle")))
             mouth = float(mouths[i]) if i < len(mouths) else 0.0
             head_dy = -2.2 * math.sin(t * 7.5) * mouth
             tilt = 1.6 * math.sin(t * 3.4) * mouth
@@ -1434,11 +1650,29 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
 
     master = build_audio(cfg, workdir, voice_track=voice_track)
     out.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(video), "-i", str(master),
-                    "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-                    "-ar", str(SR), "-shortest", "-movflags", "+faststart", str(out)], check=True)
+
+    def _mux(audio: Path) -> None:
+        subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(video), "-i", str(audio),
+                        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                        "-ar", str(SR), "-movflags", "+faststart", str(out)], check=True)
+
+    _mux(master)
+    sync_ms = None
+    if cfg.get("av_sync_fix", True):
+        # AAC quantizes duration; pad the audio so the container reports 0.0 ms drift
+        from cutflow.core.qa import av_sync, probe, video_stream
+        info = probe(out)
+        vdur = float(video_stream(info).get("duration") or 0.0)
+        adur = max([float(st.get("duration") or 0.0) for st in info.get("streams", [])
+                    if st.get("codec_type") == "audio"] or [0.0])
+        if 0 < vdur - adur:
+            padded = workdir / "master_sync.wav"
+            subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(master), "-af",
+                            f"apad=pad_dur={vdur - adur:.6f}", "-ar", str(SR), str(padded)], check=True)
+            _mux(padded)
+        sync_ms = av_sync(out)["delta_ms"]
     report = {"out": str(out), "width": w, "height": h, "fps": fps, "duration": dur,
-              "frames": total, "video": str(video), "audio": str(master)}
+              "frames": total, "video": str(video), "audio": str(master), "av_sync_ms": sync_ms}
     (workdir / "explainer_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     if clean:
         import shutil
@@ -1448,13 +1682,29 @@ def render(cfg: dict, out: Path, workdir: Path, clean: bool = True) -> dict:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Render an animated terminal explainer reel from JSON.")
-    ap.add_argument("--config", type=Path, required=True)
+    ap.add_argument("--config", type=Path, default=None)
+    ap.add_argument("--viral-mode", action="store_true",
+                    help="retention-tuned Shorts/Reels mode (built-in demo script when no --config)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--workdir", type=Path, default=None)
     ap.add_argument("--no-clean", action="store_true")
     args = ap.parse_args(argv)
-    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    if args.config:
+        cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    elif args.viral_mode:
+        from cutflow.explainer.viral_presets import viral_demo_config
+        cfg = viral_demo_config()
+    else:
+        ap.error("--config is required unless --viral-mode is used")
+    if args.viral_mode:
+        from cutflow.explainer.viral_presets import apply_viral_mode
+        cfg = apply_viral_mode(cfg)
     workdir = args.workdir or Path(args.out).with_suffix("").with_name(Path(args.out).stem + ".work")
+    ensure_voice(cfg, Path(workdir))
+    if "duration" not in cfg:  # cached voice: derive the timeline from voice_meta
+        meta = load_voice_meta(cfg)
+        if meta:
+            retime_from_voice(cfg, meta)
     rep = render(cfg, Path(args.out), Path(workdir), clean=not args.no_clean)
     print(f"explainer {rep['frames']} frames @ {rep['fps']}fps -> {rep['out']}")
 

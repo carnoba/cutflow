@@ -1,0 +1,158 @@
+"""Word-by-word spring-pop kinetic captions (boxless 2-3 word bursts).
+
+Wired into ``cutflow.explainer.reel.draw_captions`` (PIL path) and
+``cutflow.captions_cli`` via the ``kinetic_pop`` preset (ASS path).
+"""
+from __future__ import annotations
+
+import math
+
+from PIL import Image, ImageDraw
+
+# neon highlights
+POWER_RED = {"CRASH", "DELETE", "BROKE", "HACK", "NULL", "FIRE"}
+POWER_YELLOW = {"PROD", "FREE", "ZERO", "FRIDAY"}
+CODE_TOKENS = {"git", "rm", "sudo", "docker", "deploy", "--force", "npm", "kubectl", "pip"}
+COL_BASE = (248, 250, 252)
+COL_POWER_RED = (255, 59, 59)
+COL_POWER_YELLOW = (255, 230, 0)
+COL_CODE = (0, 245, 212)
+
+BOUNCE = 0.24       # 1.0 -> 1.24 -> 1.0
+BOUNCE_SECS = 0.06   # ~3 frames @ 60 fps
+
+
+def word_color(word: str) -> tuple[int, int, int]:
+    key = word.strip(".,!?:;\"'()[]").upper()
+    if key in POWER_RED:
+        return COL_POWER_RED
+    if key in POWER_YELLOW:
+        return COL_POWER_YELLOW
+    if key.lower() in CODE_TOKENS:
+        return COL_CODE
+    return COL_BASE
+
+
+def spring_scale(age: float, amount: float = BOUNCE) -> float:
+    """3-frame spring bounce: 1.0 -> 1+amount -> 1.0 over BOUNCE_SECS."""
+    if age < 0 or age >= BOUNCE_SECS:
+        return 1.0
+    return 1.0 + amount * math.sin(math.pi * age / BOUNCE_SECS)
+
+
+def bursts(words: list[tuple[str, float]], max_words: int = 3,
+           max_span: float = 1.7) -> list[dict]:
+    """Group (word, start) into 2-3 word bursts with start/end times."""
+    out: list[dict] = []
+    cur: list[tuple[str, float]] = []
+    for i, (text, start) in enumerate(words):
+        if cur and (len(cur) >= max_words or start - cur[0][1] > max_span):
+            out.append(cur)
+            cur = []
+        cur.append((text, start))
+    if cur:
+        out.append(cur)
+    res = []
+    for i, group in enumerate(out):
+        nxt = out[i + 1][0][1] if i + 1 < len(out) else group[-1][1] + 0.6
+        res.append({"words": group, "start": group[0][1], "end": nxt})
+    return res
+
+
+_FONT_CACHE: dict[tuple[int, int], object] = {}
+
+
+def _scaled_font(font, px: int):
+    key = (id(font), int(px))
+    if key not in _FONT_CACHE:
+        try:
+            _FONT_CACHE[key] = font.font_variant(size=int(px))
+        except Exception:
+            _FONT_CACHE[key] = font
+    return _FONT_CACHE[key]
+
+
+def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
+         y: int, max_words: int = 3) -> bool:
+    """Draw the active word burst centred at ``y``. Returns False when idle."""
+    if not words:
+        return False
+    groups = bursts(words, max_words=max_words)
+    active = None
+    for g in groups:
+        if g["start"] - 1e-6 <= t < g["end"]:
+            active = g
+            break
+    if active is None:
+        return False
+    orig = f["caption"]
+    base_size = int(getattr(orig, "size", 86) or 86)
+    d = ImageDraw.Draw(frame)
+    widths = [d.textlength(w, font=orig) for w, _ in active["words"]]
+    total = sum(widths)
+    fit = min(1.0, int(frame.size[0] * 0.80) / max(1.0, total))  # leaves >=26px after the 1.15x crop
+    fit_size = max(24, int(base_size * fit))
+    total *= fit
+    # clamp the spring bounce so a popped burst never overflows the frame
+    scales = [spring_scale(t - start) for _, start in active["words"]]
+    popped = sum(wd * sc for wd, sc in zip(widths, scales)) * fit
+    room = int(frame.size[0] * 0.80)
+    if popped > room:
+        k = room / popped
+        scales = [1.0 + (sc - 1.0) * k for sc in scales]
+    x = frame.size[0] / 2 - sum(wd * sc for wd, sc in zip(widths, scales)) * fit / 2
+    for (word, start), wd, sc in zip(active["words"], widths, scales):
+        font = _scaled_font(orig, round(fit_size * sc))
+        col = word_color(word)
+        yy = y - (font.size - base_size) * 0.6
+        if sc > 1.02:  # soft glow while popping
+            glow = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+            ImageDraw.Draw(glow).text((x, yy), word, font=font,
+                                     fill=col + (int(90 * (sc - 1.0) / BOUNCE),))
+            frame.paste(glow, (0, 0), glow)
+        d.text((x, yy), word, font=font, fill=col)
+        x += wd * fit
+
+
+# ---------------------------------------------------------------- ASS (captions_cli)
+def _ass_color(rgb: tuple[int, int, int]) -> str:
+    r, g, b = rgb
+    return f"&H{b:02X}{g:02X}{r:02X}&"
+
+
+ASS_HEADER = """[Script Info]
+ScriptType: v4.00+
+PlayResX: {w}
+PlayResY: {h}
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: KineticPop,Montserrat,86,&H00FFFFFF,&H00FFFFFF,&H00101010,&H00000000,-1,0,0,0,100,100,0,0,1,3,2,2,80,80,{mv},1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+def _ass_ts(t: float) -> str:
+    t = max(0.0, t)
+    return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
+
+
+def to_ass(words: list[tuple[str, float]], width: int = 1080, height: int = 1920,
+           max_words: int = 3, margin_v: int | None = None) -> str:
+    mv = margin_v if margin_v is not None else int(height * 0.14)
+    out = [ASS_HEADER.format(w=width, h=height, mv=mv)]
+    for g in bursts(words, max_words=max_words):
+        parts = []
+        for j, (word, start) in enumerate(g["words"]):
+            col = _ass_color(word_color(word))
+            delay = int(max(0.0, start - g["start"]) * 1000)
+            tag = (f"{{\\c{col}\\fscx80\\fscy80"
+                   f"\\t({delay},{delay + 40},\\fscx124\\fscy124)"
+                   f"\\t({delay + 40},{delay + 80},\\fscx100\\fscy100)}}")
+            parts.append(tag + word.replace("{", "(").replace("}", ")"))
+        out.append(f"Dialogue: 0,{_ass_ts(g['start'])},{_ass_ts(g['end'])},KineticPop,,0,0,0,,{' '.join(parts)}")
+    return "\n".join(out) + "\n"

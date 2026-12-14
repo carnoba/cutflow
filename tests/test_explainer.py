@@ -100,7 +100,7 @@ def test_camera_push_in_and_shake():
     zoom, dx, dy = reel.camera_at(CFG, 0.0)
     assert abs(zoom - 1.0) < 1e-6
     zoom, _, _ = reel.camera_at(CFG, 2.5)
-    assert 1.0 < zoom <= 1.05
+    assert 1.0 < zoom <= 1.15 + 1e-6  # scene push + 1.6s dopamine punch, capped by safe bounds
     sc = dict(CFG)
     sc["scenes"] = [{"start": 0.0, "end": 4.0, "events": [{"t": 1.0, "kind": "speed_pill"}]}]
     _, dx, dy = reel.camera_at(sc, 1.02)

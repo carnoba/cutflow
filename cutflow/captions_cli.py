@@ -10,6 +10,8 @@ from cutflow.subtitles import ASPECTS, srt_to_segments, transcribe
 from cutflow.utils import ensure_dir, ffmpeg
 
 SAMPLE = "The quick brown fox jumps over the lazy dog"
+KINETIC_STYLE = "kinetic_pop"
+ALL_STYLE_NAMES = STYLE_NAMES + (KINETIC_STYLE,)
 
 
 def _text_segments(text: str, duration: float) -> list[dict]:
@@ -38,11 +40,21 @@ def _ff_path(p: Path) -> str:
 
 
 def _list_styles() -> None:
-    print(f"{len(STYLE_NAMES)} caption presets (libass, no colorkey):")
+    print(f"{len(ALL_STYLE_NAMES)} caption presets (libass, no colorkey):")
     for name in STYLE_NAMES:
         st = STYLES[name]
         kind = "boxless outline" if st.border == 1 else f"border={st.border}"
         print(f"  {name:<16} {kind:<16} effect={st.effect:<9} uppercase={st.uppercase}")
+    print(f"  {KINETIC_STYLE:<16} {'boxless outline':<16} effect=bursts    uppercase=False")
+
+
+def _ass_for(segments: list[dict], aspect: str, style: str) -> str:
+    """Route to the word-burst kinetic renderer or the classic libass presets."""
+    if style == KINETIC_STYLE:
+        from cutflow.explainer.kinetic_captions import to_ass
+        words = [(str(w["word"]), float(w["start"])) for s in segments for w in s.get("words", [])]
+        return to_ass(words, *ASPECTS[aspect])
+    return segments_to_ass(segments, *ASPECTS[aspect], style)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -62,14 +74,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.list:
         _list_styles()
         return
-    if args.style not in STYLES:
-        raise SystemExit(f"unknown caption style: {args.style}. choices={', '.join(STYLE_NAMES)}")
+    if args.style not in ALL_STYLE_NAMES:
+        raise SystemExit(f"unknown caption style: {args.style}. choices={', '.join(ALL_STYLE_NAMES)}")
 
     if args.media:
         if not args.out:
             raise SystemExit("--media requires --out (a .mp4 to burn captions into)")
         result = transcribe(args.media, model=args.model)
-        ass_text = segments_to_ass(result["segments"], *ASPECTS[args.aspect], args.style)
+        ass_text = _ass_for(result["segments"], args.aspect, args.style)
         ass_path = args.out.with_suffix(".ass")
         ensure_dir(ass_path.parent)
         ass_path.write_text(ass_text, encoding="utf-8")
@@ -87,17 +99,21 @@ def main(argv: list[str] | None = None) -> None:
         segments = _text_segments(args.text, args.duration)
     else:
         # bare `cutflow captions --style X`: print a live text preview
-        st = STYLES[args.style]
-        sample = SAMPLE.upper() if st.uppercase else SAMPLE
-        print(f"style={args.style} border={st.border} effect={st.effect} uppercase={st.uppercase}")
-        print(f"preview: {sample}")
-        ev = segments_to_ass(_text_segments(SAMPLE, 3.0), *ASPECTS[args.aspect], args.style)
+        st = STYLES.get(args.style)
+        if st is None:  # kinetic_pop
+            print(f"style={args.style} bursts=2-3 spring=1.0->1.24->1.0 highlights=neon")
+            ev = _ass_for(_text_segments(SAMPLE, 3.0), args.aspect, args.style)
+        else:
+            sample = SAMPLE.upper() if st.uppercase else SAMPLE
+            print(f"style={args.style} border={st.border} effect={st.effect} uppercase={st.uppercase}")
+            print(f"preview: {sample}")
+            ev = _ass_for(_text_segments(SAMPLE, 3.0), args.aspect, args.style)
         dialogue = [ln for ln in ev.splitlines() if ln.startswith("Dialogue:")]
         if dialogue:
             print(dialogue[0])
         return
 
-    ass_text = segments_to_ass(segments, *ASPECTS[args.aspect], args.style)
+    ass_text = _ass_for(segments, args.aspect, args.style)
     out = args.out or Path(f"captions_{args.style}.ass")
     ensure_dir(out.parent)
     out.write_text(ass_text, encoding="utf-8")

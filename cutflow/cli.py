@@ -232,6 +232,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("video", type=Path)
     p.add_argument("--strict", action="store_true", help="exit non-zero when any gate fails")
     p.add_argument("--ass", type=Path, default=None, help="subtitle file to check for overlapping cues")
+    p.add_argument("--viral", action="store_true", help="viral gates: silent gaps <= 0.15s")
     p.add_argument("--json", type=Path, default=None, help="write the measured report as JSON")
 
     p = sub.add_parser("themes", help="List explainer themes and mascot styles")
@@ -241,7 +242,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--duration", type=float, default=20.0)
 
     p = sub.add_parser("explainer", help="Render an animated terminal explainer reel from JSON")
-    p.add_argument("--config", type=Path, required=True)
+    p.add_argument("--config", type=Path, default=None)
+    p.add_argument("--viral-mode", action="store_true",
+                   help="retention-tuned Shorts/Reels mode (uses a built-in demo script without --config)")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--workdir", type=Path, default=None)
     p.add_argument("--no-clean", action="store_true")
@@ -420,7 +423,7 @@ def main(argv: list[str] | None = None) -> None:
         _m()
     elif args.cmd == "qa":
         from cutflow.core.qa import audit_video
-        rep = audit_video(args.video, ass_path=args.ass)
+        rep = audit_video(args.video, ass_path=args.ass, viral=args.viral)
         ch = rep["checks"]
 
         def _v(x, suffix: str = "") -> str:
@@ -434,10 +437,11 @@ def main(argv: list[str] | None = None) -> None:
             ("subtitle overlaps", str(ch["subtitle_overlaps"]["measured"])),
             ("blank frames", str(ch["blank_frames"]["measured"])),
             ("A/V sync", f"{_v(ch['av_sync']['delta_ms'], ' ms')} (limit 100)"),
-            ("silent gaps", f"{_v(ch['silence']['max_gap_s'], ' s')} (limit 0.8)"),
+            ("silent gaps", f"{_v(ch['silence']['max_gap_s'], ' s')} (limit {ch['silence']['limit_s']})"),
+            ("safe margins", f"{ch['safe_margins']['frames_over_margin']} frames over ({ch['safe_margins']['margin_px']}px)"),
         ]
         for (name, measured), gate in zip(rows, ["loudness", "true_peak", "subtitle_overlaps",
-                                                 "blank_frames", "av_sync", "silence"]):
+                                                 "blank_frames", "av_sync", "silence", "safe_margins"]):
             print(f"{name:<20}{measured:<34}{'PASS' if ch[gate]['ok'] else 'FAIL'}")
         print("RESULT:", "PASS" if rep["ok"] else "FAIL")
         if args.json:
@@ -456,7 +460,11 @@ def main(argv: list[str] | None = None) -> None:
         _m()
     elif args.cmd == "explainer":
         from cutflow.explainer.reel import main as _m
-        sys.argv = ["explainer", "--config", str(args.config), "--out", str(args.out)]
+        sys.argv = ["explainer", "--out", str(args.out)]
+        if args.config:
+            sys.argv += ["--config", str(args.config)]
+        if args.viral_mode:
+            sys.argv += ["--viral-mode"]
         if args.workdir:
             sys.argv += ["--workdir", str(args.workdir)]
         if args.no_clean:

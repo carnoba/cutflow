@@ -14,7 +14,8 @@ import numpy as np
 
 from cutflow.utils import ensure_dir
 
-SFX_TYPES = ["sub_drop", "glitch_zap", "ui_pop", "pop", "click", "tick", "ding"]
+SFX_TYPES = ["sub_drop", "glitch_zap", "ui_pop", "pop", "click", "tick", "ding",
+             "sub_bass_thump", "keystroke_burst", "glitch_beep"]
 
 # subtle studio SFX: no harsh >600Hz beeps
 _DBFS = 10.0 ** (-24.0 / 20.0)  # ~0.063
@@ -104,6 +105,36 @@ def ding(duration: float = 0.18, sr: int = 44100) -> np.ndarray:
     return _norm(sig.astype(np.float32)) * _DBFS * 1.2
 
 
+def sub_bass_thump(duration: float = 0.20, sr: int = 44100) -> np.ndarray:
+    """Clean low thump for punch zooms - pitched sine, zero noise."""
+    n = max(1, int(duration * sr))
+    t = np.arange(n) / sr
+    freq = 74 * np.exp(-9 * t) + 42
+    phase = 2 * math.pi * np.cumsum(freq) / sr
+    sig = np.sin(phase) * np.exp(-14 * t) + 0.25 * np.sin(2 * phase) * np.exp(-20 * t)
+    return _norm(sig.astype(np.float32)) * _DBFS * 1.6
+
+
+def keystroke_burst(duration: float = 0.055, sr: int = 44100) -> np.ndarray:
+    """Crisp mechanical key tick - stacked decaying tones, zero noise."""
+    n = max(1, int(duration * sr))
+    t = np.arange(n) / sr
+    sig = np.sin(2 * math.pi * 1900 * t) * np.exp(-220 * t)
+    sig += 0.5 * np.sin(2 * math.pi * 900 * t) * np.exp(-160 * t)
+    sig += 0.2 * np.sin(2 * math.pi * 300 * t) * np.exp(-120 * t)
+    return _norm(sig.astype(np.float32)) * _DBFS * 0.8
+
+
+def glitch_beep(duration: float = 0.12, sr: int = 44100) -> np.ndarray:
+    """Tonal error/easter-egg blip (alternating pitched beep, zero noise)."""
+    n = max(1, int(duration * sr))
+    t = np.arange(n) / sr
+    freq = np.where((t * 24).astype(int) % 2 == 0, 1180.0, 1560.0)
+    phase = 2 * math.pi * np.cumsum(freq) / sr
+    sig = (np.sign(np.sin(phase)) * 0.6 + np.sin(phase) * 0.4) * np.exp(-16 * t)
+    return _norm(sig.astype(np.float32)) * _DBFS * 0.9
+
+
 GENERATORS = {
     "sub_drop": sub_drop,
     "glitch_zap": glitch_zap,
@@ -112,6 +143,9 @@ GENERATORS = {
     "click": click,
     "tick": tick,
     "ding": ding,
+    "sub_bass_thump": sub_bass_thump,
+    "keystroke_burst": keystroke_burst,
+    "glitch_beep": glitch_beep,
 }
 
 

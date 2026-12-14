@@ -46,8 +46,30 @@ def av_sync(path: Path) -> dict:
             "delta_ms": round(abs(vdur - adur) * 1000.0, 1)}
 
 
+def check_safe_margins(paths: list[Path], margin: int = 26) -> dict:
+    """Caption/terminal safe-margin bounds: no text-bright content inside the frame border."""
+    try:
+        from PIL import Image
+    except Exception:
+        return {"ok": True, "frames_over_margin": 0, "worst_band_fraction": 0.0, "margin_px": margin}
+    bad, worst = 0, 0.0
+    for p in paths:
+        arr = np.asarray(Image.open(p).convert("RGB")).astype(int)
+        h, w = arr.shape[:2]
+        m = max(2, int(margin * w / 1080))
+        band = np.concatenate([arr[:m].reshape(-1, 3), arr[-m:].reshape(-1, 3),
+                               arr[:, :m].reshape(-1, 3), arr[:, -m:].reshape(-1, 3)])
+        bg = np.median(band, axis=0)
+        frac = float((np.abs(band - bg).sum(axis=1) > 110).mean())
+        worst = max(worst, frac)
+        if frac > 0.005:
+            bad += 1
+    return {"ok": bad == 0, "frames_over_margin": bad,
+            "worst_band_fraction": round(worst, 5), "margin_px": margin}
+
+
 def audit_video(video: Path, ass_path: Path | None = None,
-                samples: int = 7) -> dict:
+                samples: int = 7, viral: bool = False) -> dict:
     """Measured export audit used by `cutflow qa` (and strict mode).
 
     Checks: ASS cue overlaps, loudness (-14.0 +/- 0.5 LUFS), true peak
@@ -71,11 +93,13 @@ def audit_video(video: Path, ass_path: Path | None = None,
                  for i in range(samples)]
         frames = extract_keyframes(video, times, wd / "frames")
         fcheck = check_frames(frames)
+        margins = check_safe_margins(frames)
         wav = wd / "a.wav"
         subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(video), "-vn",
                         "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", str(wav)],
                        capture_output=True)
-        cont = (speech_continuity_audit(wav, [(0.0, duration)], max_gap=0.8)
+        max_gap = 0.15 if viral else 0.8
+        cont = (speech_continuity_audit(wav, [(0.0, duration)], max_gap=max_gap)
                 if wav.exists() else {"ok": True, "max_silent_gap": 0.0})
     finally:
         import shutil
@@ -88,7 +112,8 @@ def audit_video(video: Path, ass_path: Path | None = None,
                          "duplicate_adjacent": fcheck.get("duplicate_adjacent", 0)},
         "av_sync": {"ok": bool(sync_ok), **sync, "limit_ms": 100.0},
         "silence": {"ok": bool(cont["ok"]), "max_gap_s": cont.get("max_silent_gap", 0.0),
-                    "limit_s": cont.get("max_gap", 0.8)},
+                    "limit_s": cont.get("max_gap", max_gap), "viral": viral},
+        "safe_margins": margins,
     }
     return {"video": str(video), "duration": round(duration, 3), "fps": fps,
             "checks": checks, "ok": all(c["ok"] for c in checks.values())}
