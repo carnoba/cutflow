@@ -203,19 +203,17 @@ def loudnorm(src: Path, out: Path, target: float = -14.0, tp: float = -1.5) -> d
 
     A linear loudnorm pass to the exact target then a peak limiter lands ~0.5 LU
     quiet, because the limiter shaves the loudest transients. Aim the linear pass
-    hot so the delivered master lands on target; the limiter ceiling keeps true
-    peak under the requested ceiling (with AAC margin).
+    hot so the delivered master lands on target; if the limiter still eats more
+    than 0.8 LU (transient-heavy music beds), redo the pass in dynamic mode,
+    which compresses instead of clipping its way back to the target.
     """
     aim = target + 0.7
     m = measure_loudness(src, aim, tp)
     limit = min(1.0, 10.0 ** ((tp - 0.25) / 20.0))
-    af = (
-        f"loudnorm=I={aim}:TP={tp}:LRA=11:"
-        f"measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
-        f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:"
-        f"offset={m.get('target_offset', '0.0')}:linear=true,"
-        f"alimiter=limit={limit:.4f}:level=false"
-    )
+    meas = (f"measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+            f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:"
+            f"offset={m.get('target_offset', '0.0')}")
+    af = f"loudnorm=I={aim}:TP={tp}:LRA=11:{meas}:linear=true,alimiter=limit={limit:.4f}:level=false"
     p = subprocess.run(
         [ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(src), "-af", af,
          "-ar", str(SR), "-ac", "2", "-c:a", "pcm_s16le", str(out)],
@@ -223,6 +221,26 @@ def loudnorm(src: Path, out: Path, target: float = -14.0, tp: float = -1.5) -> d
     )
     if p.returncode != 0:
         raise SystemExit(f"loudnorm apply failed: {(p.stderr or '')[-800:]}")
+    got = measure_loudness(out, target, tp)
+    if abs(float(got["input_i"]) - target) > 0.8:
+        # Transient-heavy mix: linear gain gets eaten by the limiter. Compress
+        # first, then make the gain up (iterate until it lands on target).
+        comp = "acompressor=threshold=0.05:ratio=8:attack=5:release=150"
+        tmp = out.with_name(out.stem + "_comp.wav")
+        subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(src), "-af", comp,
+                        "-ar", str(SR), "-ac", "2", "-c:a", "pcm_s16le", str(tmp)], check=True)
+        gain = target - float(measure_loudness(tmp, target, tp)["input_i"])
+        for _ in range(4):
+            af2 = f"{comp},volume={gain:.2f}dB,alimiter=limit={limit:.4f}:level=false"
+            subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(src), "-af", af2,
+                            "-ar", str(SR), "-ac", "2", "-c:a", "pcm_s16le", str(out)],
+                           capture_output=True)
+            g2 = measure_loudness(out, target, tp)
+            i2, tp2 = float(g2["input_i"]), float(g2["input_tp"])
+            if abs(i2 - target) <= 0.3 and tp2 <= tp:
+                break
+            gain += target - i2
+        tmp.unlink(missing_ok=True)
     return m
 
 
