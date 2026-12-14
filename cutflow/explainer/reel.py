@@ -1140,11 +1140,11 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                                      outline=pal["card_border"], width=2)
                 td.text((62, ry + 22), f"#{j + 1}", font=f["mono_b"],
                         fill=pal["gold"] if on else pal["card_dim"])
-                td.text((170, ry + 22), name, font=f["card_m"],
+                td.text((160, ry + 26), name, font=f["card_s"],
                         fill=pal["card_text"] if on else pal["card_dim"])
                 sc = f"{int(99999 - j * 13579)}"
-                td.text((cw - 60 - td.textlength(sc, font=f["mono_s"]), ry + 30), sc,
-                        font=f["mono_s"], fill=pal["card_text"] if on else pal["card_dim"])
+                td.text((cw - 40 - td.textlength(sc, font=f["mono_xs"]), ry + 30), sc,
+                        font=f["mono_xs"], fill=pal["card_text"] if on else pal["card_dim"])
                 if pp > 0.02:
                     td.rectangle([40, ry + 140 - 8, 40 + int((cw - 64) * min(1.0, pp)), ry + 140],
                                  fill=pal["pink"] + (int(255 * min(1.0, pp)),))
@@ -1996,12 +1996,19 @@ def content_bounds(cfg: dict, scene: dict | None = None) -> tuple[int, int, int,
 
 
 def camera_at(cfg: dict, t: float) -> tuple[float, int, int]:
-    """Eased push-in per scene, plus 1.6s spring punches/micro-shakes in dopamine mode."""
+    """Eased push-in per scene, plus 1.6s spring punches/micro-shakes in dopamine mode.
+
+    ``outer_canvas_zoom_pulse: false`` keeps the outer terminal canvas rock-steady
+    at 1.0x (no heartbeat zoom, no reset shake) - the inner cards carry the energy.
+    """
     sc = _scene_at(cfg, t)
     start = float(sc.get("start", 0))
+    pulse = bool(cfg.get("outer_canvas_zoom_pulse", True))
     maxz = float(cfg.get("camera_max_zoom", 1.05))
     push = float(cfg.get("camera_push_secs", 2.2))
-    zoom = 1.0 + (maxz - 1.0) * _ease(min(1.0, max(0.0, t - start) / max(0.2, push)))
+    zoom = 1.0
+    if pulse:
+        zoom += (maxz - 1.0) * _ease(min(1.0, max(0.0, t - start) / max(0.2, push)))
     dx = dy = 0
     shake_t = None
     for ev in sc.get("events", []):
@@ -2018,10 +2025,11 @@ def camera_at(cfg: dict, t: float) -> tuple[float, int, int]:
                                 float(cfg.get("reset_interval", dd.RESET_INTERVAL)))
         box = content_bounds(cfg, sc)
         fw, fh = int(cfg.get("width", 1080)), int(cfg.get("height", 1920))
-        zoom = min(dd.safe_zoom(fw, fh, box), zoom + dd.punch(t, resets))
-        sx, sy = dd.shake(t, resets)
-        dx += sx
-        dy += dd.focus_offset(fh, box) + sy
+        if pulse:
+            zoom = min(dd.safe_zoom(fw, fh, box), zoom + dd.punch(t, resets))
+            sx, sy = dd.shake(t, resets)
+            dx += sx
+            dy += dd.focus_offset(fh, box) + sy
     return zoom, dx, dy
 
 

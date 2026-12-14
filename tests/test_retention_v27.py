@@ -348,3 +348,64 @@ def test_vending_chips_below_header():
     head = a[card_top + 10:card_top + 58]
     cyan = ((head[:, :, 0] < 40) & (head[:, :, 1] > 220) & (head[:, :, 2] > 190)).sum()
     assert int(cyan) == 0     # no chip ink over the header title
+
+
+def test_outer_canvas_steady_when_pulse_disabled():
+    from cutflow.explainer import reel
+    cfg = {"width": 1080, "height": 1920, "duration": 20.0, "outer_canvas_zoom_pulse": False,
+           "camera_max_zoom": 1.15, "scenes": [{"start": 0.0}, {"start": 8.0}]}
+    for t in (0.0, 1.0, 1.7, 5.0, 8.4, 15.0):
+        z, dx, dy = reel.camera_at(cfg, t)
+        assert z == 1.0 and dx == 0 and dy == 0     # rock-steady outer canvas
+    cfg.pop("outer_canvas_zoom_pulse")
+    assert reel.camera_at(cfg, 3.0)[0] > 1.0        # default still pulses
+
+def test_word_gaps_survive_fit_shrink():
+    import numpy as np
+    from PIL import Image, ImageFont
+    from cutflow.explainer import kinetic_captions as kc, reel
+    font = ImageFont.truetype(str(reel.package_font("Montserrat-Bold.ttf")), 86)
+    words = [("extraordinarily", 0.0), ("watching", 0.2), ("everything", 0.4)]
+    im = Image.new("RGB", (1080, 300), (0, 0, 0))
+    assert kc.draw(im, {"caption": font}, words, 0.07, 100) is True
+    cols = (np.asarray(im.convert("L")) > 40).any(axis=0)
+    runs, start = [], None
+    for i, v in enumerate(cols):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            runs.append((start, i)); start = None
+    if start is not None:
+        runs.append((start, len(cols)))
+    big = [b - a for (_, a), (b, _) in zip(runs, runs[1:]) if b - a >= 20]
+    assert len(big) >= 2, big   # both word gaps stay >= 24px even when the line is shrunk
+
+
+
+def test_high_scores_rows_do_not_touch_scores():
+    import numpy as np
+    from cutflow.explainer import reel
+    cfg = {"theme": "arcade_obsidian", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    one = dict(cfg, scenes=[{"start": 0.0, "events": [
+        {"t": 0.0, "kind": "high_score_board", "dur": 4, "x": 120, "y": 215, "w": 600, "h": 1000,
+         "rows": ["GPT-6 LUNA", "CLAUDE SONNET", "CLAUDE HAIKU", "KIMI K3.1 PRO"],
+         "row_times": [0.2, 0.4, 0.6, 0.8]}]}])
+    frame = stage.copy()
+    reel.draw_overlays(frame, one, f, 3.0)
+    a = np.asarray(frame.convert("L")).astype(int)
+    # row 2: tile origin (100,195), row y 140 + 1*170 = 310..450 -> frame 505..645
+    row = a[505:645, 140:690]
+    dark = row < 100
+    cols = dark.any(axis=0)
+    runs, start = [], None
+    for i, v in enumerate(cols):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            runs.append((start, i)); start = None
+    if start is not None:
+        runs.append((start, len(cols)))
+    gaps = [b - a0 for (_, a0), (b, _) in zip(runs, runs[1:])]
+    assert gaps and max(gaps) >= 40   # name block never touches the score

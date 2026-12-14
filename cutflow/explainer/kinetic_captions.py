@@ -128,17 +128,17 @@ def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
     d = ImageDraw.Draw(frame)
     widths = [d.textlength(w, font=orig) for w, _ in active["words"]]
     space_w = max(24, int(round(orig.getlength(" "))))
-    gaps = space_w * max(0, len(widths) - 1)
+    gaps = space_w * max(0, len(widths) - 1)   # never scaled by fit: >= 24px always
     fit = min(1.0, int(frame.size[0] * 0.80) / max(1.0, sum(widths) + gaps))
     fit_size = max(24, int(base_size * fit))
     # clamp the spring bounce so a popped burst never overflows the frame
     scales = [spring_scale(t - start) for _, start in active["words"]]
     room = int(frame.size[0] * 0.80)
-    popped = (sum(wd * sc for wd, sc in zip(widths, scales)) + gaps) * fit
+    popped = sum(wd * sc for wd, sc in zip(widths, scales)) * fit + gaps
     if popped > room:
-        k = room / popped
+        k = (room - gaps) / max(1.0, popped - gaps)
         scales = [1.0 + (sc - 1.0) * k for sc in scales]
-    line_w = (sum(wd * sc for wd, sc in zip(widths, scales)) + gaps) * fit
+    line_w = sum(wd * sc for wd, sc in zip(widths, scales)) * fit + gaps
     x = frame.size[0] / 2 - line_w / 2
     for (word, start), wd, sc in zip(active["words"], widths, scales):
         font = _scaled_font(orig, round(fit_size * sc))
@@ -151,7 +151,7 @@ def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
                                      fill=col + (int(90 * (sc - 1.0) / BOUNCE),))
             frame.paste(glow, (0, 0), glow)
         d.text((x, yy), shown, font=font, fill=col)
-        x += wd * fit + space_w * fit
+        x += wd * fit + space_w
     return True
 
 
