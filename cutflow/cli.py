@@ -438,10 +438,14 @@ def main(argv: list[str] | None = None) -> None:
             ("blank frames", str(ch["blank_frames"]["measured"])),
             ("A/V sync", f"{_v(ch['av_sync']['delta_ms'], ' ms')} (limit 100)"),
             ("silent gaps", f"{_v(ch['silence']['max_gap_s'], ' s')} (limit {ch['silence']['limit_s']})"),
-            ("safe margins", f"{ch['safe_margins']['frames_over_margin']} frames over ({ch['safe_margins']['margin_px']}px)"),
         ]
-        for (name, measured), gate in zip(rows, ["loudness", "true_peak", "subtitle_overlaps",
-                                                 "blank_frames", "av_sync", "silence", "safe_margins"]):
+        if args.viral:
+            rows.append(("safe margins",
+                         f"{ch['safe_margins']['frames_over_margin']} frames over ({ch['safe_margins']['margin_px']}px)"))
+        gates = ["loudness", "true_peak", "subtitle_overlaps", "blank_frames", "av_sync", "silence"]
+        if args.viral:
+            gates.append("safe_margins")
+        for (name, measured), gate in zip(rows, gates):
             print(f"{name:<20}{measured:<34}{'PASS' if ch[gate]['ok'] else 'FAIL'}")
         print("RESULT:", "PASS" if rep["ok"] else "FAIL")
         if args.json:

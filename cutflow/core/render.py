@@ -441,6 +441,20 @@ def render(tl_in: Timeline | dict | str | Path, out: Path, workdir: Path | None 
         raise SystemExit("final master has no audio stream")
 
     loud = _measure_final(master)
+    # true-peak safety: AAC can overshoot the sample limiter - re-limit and remux (max 2 passes)
+    for _ in range(2):
+        if loud.get("peak_dbfs") is None or float(loud["peak_dbfs"]) <= -1.6:
+            break
+        over = float(loud["peak_dbfs"]) + 1.75  # overshoot above the master limiter ceiling
+        lim = 10 ** (max(-9.0, -1.7 - over) / 20.0)
+        safe = workdir / "master_tp.wav"
+        _run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", audio_report["master"], "-af",
+              f"alimiter=limit={lim:.5f}:level=false", "-ar", "44100", str(safe)], "audio-tp")
+        _run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(assembled),
+              "-i", str(safe), "-map", "0:v:0", "-map", "1:a:0",
+              "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "44100",
+              "-movflags", "+faststart", "-t", f"{pic_dur:.6f}", str(master)], "mux-tp")
+        loud = _measure_final(master)
     face_count = sum(1 for r in refs if r["found"])
     # Gate 9: speech continuity (no long silence during captioned speech)
     speech_windows = [(float(e["start"]), float(e["end"])) for e in (tl.caption_events or []) if "start" in e and "end" in e]

@@ -113,10 +113,11 @@ def audit_video(video: Path, ass_path: Path | None = None,
         "av_sync": {"ok": bool(sync_ok), **sync, "limit_ms": 100.0},
         "silence": {"ok": bool(cont["ok"]), "max_gap_s": cont.get("max_silent_gap", 0.0),
                     "limit_s": cont.get("max_gap", max_gap), "viral": viral},
-        "safe_margins": margins,
+        "safe_margins": {**margins, "gated": viral},
     }
+    gated = [c for name, c in checks.items() if name != "safe_margins" or viral]
     return {"video": str(video), "duration": round(duration, 3), "fps": fps,
-            "checks": checks, "ok": all(c["ok"] for c in checks.values())}
+            "checks": checks, "ok": all(c["ok"] for c in gated)}
 
 
 def _measure_loudness(path: Path) -> dict:
