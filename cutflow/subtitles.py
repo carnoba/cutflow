@@ -7,10 +7,15 @@ if __package__ in (None, ""):
 
 import argparse
 import re
+import subprocess
+import tempfile
+import wave
 from pathlib import Path
 
+import numpy as np
+
 from cutflow.core.captions import DEFAULT_STYLE, STYLE_NAMES, segments_to_ass as _ass
-from cutflow.utils import dump_json, ensure_dir
+from cutflow.utils import dump_json, ensure_dir, ffmpeg
 
 ASPECTS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080)}
 
@@ -26,6 +31,25 @@ def _require_faster_whisper():
         )
 
 
+def _load_audio_16k(media: Path) -> np.ndarray:
+    """Decode any container to 16kHz mono float32 through FFmpeg (avoids PyAV decode).
+
+    faster-whisper's own decoder goes through PyAV, which breaks on newer/older
+    container demuxers; extracting a plain WAV here keeps `cutflow subtitles` working.
+    """
+    with tempfile.TemporaryDirectory(prefix="cutflow_asr_") as td:
+        wav = Path(td) / "asr.wav"
+        p = subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", str(media),
+                            "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)],
+                           capture_output=True)
+        if p.returncode != 0 or not wav.exists():
+            raise SystemExit(f"could not decode audio from {media}: "
+                             f"{(p.stderr or b'').decode('utf-8', 'replace')[-800:]}")
+        with wave.open(str(wav), "rb") as w:
+            raw = w.readframes(w.getnframes())
+    return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe(media: Path, model: str = "small", language: str | None = None,
                initial_prompt: str | None = None) -> dict:
     """Transcribe audio/video to word-timed segments.
@@ -36,11 +60,12 @@ def transcribe(media: Path, model: str = "small", language: str | None = None,
     _require_faster_whisper()
     from faster_whisper import WhisperModel
 
+    audio = _load_audio_16k(Path(media))
     model_obj = WhisperModel(model, device="cpu", compute_type="int8")
     kwargs: dict = {"language": language, "word_timestamps": True}
     if initial_prompt:
         kwargs["initial_prompt"] = initial_prompt
-    segments, info = model_obj.transcribe(str(media), **kwargs)
+    segments, info = model_obj.transcribe(audio, **kwargs)
     out_segments = []
     for seg in segments:
         words = [{"word": w.word.strip(), "start": float(w.start), "end": float(w.end)}

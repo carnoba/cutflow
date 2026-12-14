@@ -1191,6 +1191,23 @@ def spoken_profanity(cfg: dict) -> list[tuple[float, float]]:
     return out
 
 
+def partial_onset_window(start: float, end: float, onset: float = 0.065, tail: float = 0.035,
+                         min_frac: float = 0.80) -> tuple[float, float]:
+    """Vowel-core window for comedy bleeps: consonant onset and tail stay audible.
+
+    Keeps the first ``onset`` and final ``tail`` seconds at natural volume and
+    covers the middle at least ``min_frac`` of the word (clamped for short words;
+    the spec's floor is 55%, 80% keeps short profanities from being reconstructable).
+    """
+    dur = max(0.0, end - start)
+    c0, c1 = start + onset, end - tail
+    min_span = dur * min_frac
+    if c1 - c0 < min_span:
+        mid = (start + end) / 2
+        c0, c1 = mid - min_span / 2, mid + min_span / 2
+    return max(start, c0), min(end, c1)
+
+
 def _duck(track: np.ndarray, a: float, b: float, db: float = -32.0, sr: int = SR,
           fade: float = 0.012) -> None:
     """Duck ``track`` over [a, b] with a click-free 12ms fade."""
@@ -1586,10 +1603,12 @@ def build_audio(cfg: dict, workdir: Path, voice_track: np.ndarray | None = None)
     mix = np.zeros((n, 2), dtype=np.float32)
     voice_cfg = cfg.get("voice") or {}
     vt = voice_track if voice_track is not None else build_voice_track(cfg)
-    censored: list[tuple[float, float]] = spoken_profanity(cfg) if cfg.get("censor_bleeps") else []
+    censored: list[tuple[float, float]] = ([partial_onset_window(a, b) for a, b in spoken_profanity(cfg)]
+                                          if cfg.get("censor_bleeps") else [])
     for a0, b0 in censored:
-        # TV-style censor: duck the raw vocal hard, the 1 kHz bleep covers it
-        _duck(vt, a0, b0, db=-32.0)
+        # classic TV censor: only the vowel core is ducked, the consonant
+        # onset/tail stay at natural volume so it reads "f-[beep]-ing"
+        _duck(vt, a0, b0, db=-28.0)
     if len(vt):
         m = min(n, len(vt))
         mix[:m] += vt[:m]
@@ -1649,8 +1668,8 @@ def build_audio(cfg: dict, workdir: Path, voice_track: np.ndarray | None = None)
             _place(mix, np.stack([clip, clip], axis=1), r)
 
     for a0, b0 in censored:
-        clip = sfx_engine.censor_bleep(duration=max(0.12, b0 - a0 + 0.02), sr=SR)
-        _place(mix, np.stack([clip, clip], axis=1), a0)
+        clip = sfx_engine.censor_bleep(duration=max(0.06, b0 - a0 + 0.02), sr=SR)
+        _place(mix, np.stack([clip, clip], axis=1), max(0.0, a0 - 0.01))
 
     mix = np.clip(mix, -1.0, 1.0)
     raw = workdir / "mix_raw.wav"

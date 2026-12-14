@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.7.0 - 2026-12-14
+
+### Viral Retention Engine
+- **`--viral-mode`** for `cutflow explainer` (plus the `viral_comedy` theme, `viral_presets.py` and a built-in demo script): full-frame terminal by default (`keyboard: false`), +5% natural narration, seamless-loop guard (sign-off stripping, zero tail silence), blink easter-egg injection and a dark-dev-comedy pacing preset.
+- **1.6s visual resets** (`dopamine_director.py`): damped-spring punch-ins (1.0 -> 1.15, capped by a measured safe viewport), +/-6px micro-shakes and beat-driven mascot expression swaps.
+- **Kinetic spring captions** (`kinetic_captions.py`): 2-3 word bursts, 3-frame 1.0 -> 1.24 -> 1.0 bounce, explicit word spacing, neon power/code highlights, bursts split at protected pauses; also available in `cutflow captions` as `kinetic_pop`.
+- **Loop-safe tail trimming:** the final word keeps a 120ms decay buffer and 0.0s dead silence, and explicit `[pause: Xs]` tags survive silence stripping.
+- **Platform-safe profanity handling:** captions mask profanity (`f*cking`, `sh*t`, `d*mbass`, ...) and classic partial-onset comedy bleeps (1000Hz, 10ms fades, -19.5 LUFS) cover only the vowel core while the consonant onset/tail stay audible; voice is ducked -28 dB under the bleep. Zero noise-based SFX.
+- **`cutflow qa`:** `--viral` gate (0.15s silent-gap limit) and caption/terminal safe-margin bounds check.
+- **`subtitles.py`:** decodes media to 16kHz mono through FFmpeg before Whisper, so transcription no longer depends on PyAV container demuxing.
+- Vector padlock badge icon for `punch_badge` (`icon: "lock"`).
+
 ## v2.6.0 - 2026-12-13
 
 ### Public launch-ready release

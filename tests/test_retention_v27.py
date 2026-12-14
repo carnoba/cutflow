@@ -173,12 +173,21 @@ def test_censor_bleep_is_tonal_and_faded():
     from cutflow import sfx_engine
     a = sfx_engine.censor_bleep(duration=0.2)
     assert len(a) == int(0.2 * 44100)
-    assert abs(a[0]) < 1e-3 and abs(a[-1]) < 1e-3   # 12ms fade in/out: no click
-    assert abs(float(np.abs(a).max()) - 0.22) < 0.01  # -15.5 LUFS level
+    assert abs(a[0]) < 1e-3 and abs(a[-1]) < 1e-3   # 10ms fade in/out: no click
+    assert abs(float(np.abs(a).max()) - 0.138) < 0.01  # -19.5 LUFS level
     spec = np.abs(np.fft.rfft(a))
     fr = np.fft.rfftfreq(len(a), 1 / 44100)
     assert abs(fr[int(np.argmax(spec))] - 1000) < 5   # TV-style 1 kHz tone
     assert "censor_bleep" in sfx_engine.GENERATORS
+
+
+def test_partial_onset_keeps_consonants():
+    from cutflow.explainer import reel
+    a, b = reel.partial_onset_window(10.0, 10.6)      # long word: exact 65/35
+    assert abs(a - 10.065) < 1e-6 and abs(b - 10.565) < 1e-6
+    a, b = reel.partial_onset_window(10.0, 10.1)      # short word: core >= 55%
+    assert b - a >= 0.1 * 0.55 - 1e-6
+    assert a > 10.0 and b < 10.1                      # some onset/tail still audible
 
 
 def test_trailing_word_survives_loop_trim():
