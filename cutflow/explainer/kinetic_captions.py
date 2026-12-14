@@ -41,12 +41,18 @@ def spring_scale(age: float, amount: float = BOUNCE) -> float:
 
 
 def bursts(words: list[tuple[str, float]], max_words: int = 3,
-           max_span: float = 1.7) -> list[dict]:
-    """Group (word, start) into 2-3 word bursts with start/end times."""
+           max_span: float = 1.7,
+           pauses: list[tuple[float, float]] | None = None) -> list[dict]:
+    """Group (word, start) into 2-3 word bursts with start/end times.
+
+    A burst never spans a protected pause: words before ``[pause: Xs]`` and
+    words after it are separate bursts.
+    """
     out: list[dict] = []
     cur: list[tuple[str, float]] = []
     for i, (text, start) in enumerate(words):
-        if cur and (len(cur) >= max_words or start - cur[0][1] > max_span):
+        crosses = bool(cur and pauses) and any(cur[-1][1] < p0 < start for p0, _ in pauses or [])
+        if cur and (crosses or len(cur) >= max_words or start - cur[0][1] > max_span):
             out.append(cur)
             cur = []
         cur.append((text, start))
@@ -73,11 +79,11 @@ def _scaled_font(font, px: int):
 
 
 def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
-         y: int, max_words: int = 3) -> bool:
+         y: int, max_words: int = 3, pauses: list[tuple[float, float]] | None = None) -> bool:
     """Draw the active word burst centred at ``y``. Returns False when idle."""
     if not words:
         return False
-    groups = bursts(words, max_words=max_words)
+    groups = bursts(words, max_words=max_words, pauses=pauses)
     active = None
     for g in groups:
         if g["start"] - 1e-6 <= t < g["end"]:
@@ -89,18 +95,19 @@ def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
     base_size = int(getattr(orig, "size", 86) or 86)
     d = ImageDraw.Draw(frame)
     widths = [d.textlength(w, font=orig) for w, _ in active["words"]]
-    total = sum(widths)
-    fit = min(1.0, int(frame.size[0] * 0.80) / max(1.0, total))  # leaves >=26px after the 1.15x crop
+    space_w = max(24, int(round(orig.getlength(" "))))
+    gaps = space_w * max(0, len(widths) - 1)
+    fit = min(1.0, int(frame.size[0] * 0.80) / max(1.0, sum(widths) + gaps))
     fit_size = max(24, int(base_size * fit))
-    total *= fit
     # clamp the spring bounce so a popped burst never overflows the frame
     scales = [spring_scale(t - start) for _, start in active["words"]]
-    popped = sum(wd * sc for wd, sc in zip(widths, scales)) * fit
     room = int(frame.size[0] * 0.80)
+    popped = (sum(wd * sc for wd, sc in zip(widths, scales)) + gaps) * fit
     if popped > room:
         k = room / popped
         scales = [1.0 + (sc - 1.0) * k for sc in scales]
-    x = frame.size[0] / 2 - sum(wd * sc for wd, sc in zip(widths, scales)) * fit / 2
+    line_w = (sum(wd * sc for wd, sc in zip(widths, scales)) + gaps) * fit
+    x = frame.size[0] / 2 - line_w / 2
     for (word, start), wd, sc in zip(active["words"], widths, scales):
         font = _scaled_font(orig, round(fit_size * sc))
         col = word_color(word)
@@ -111,7 +118,8 @@ def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
                                      fill=col + (int(90 * (sc - 1.0) / BOUNCE),))
             frame.paste(glow, (0, 0), glow)
         d.text((x, yy), word, font=font, fill=col)
-        x += wd * fit
+        x += wd * fit + space_w * fit
+    return True
 
 
 # ---------------------------------------------------------------- ASS (captions_cli)
@@ -142,10 +150,11 @@ def _ass_ts(t: float) -> str:
 
 
 def to_ass(words: list[tuple[str, float]], width: int = 1080, height: int = 1920,
-           max_words: int = 3, margin_v: int | None = None) -> str:
+           max_words: int = 3, margin_v: int | None = None,
+           pauses: list[tuple[float, float]] | None = None) -> str:
     mv = margin_v if margin_v is not None else int(height * 0.14)
     out = [ASS_HEADER.format(w=width, h=height, mv=mv)]
-    for g in bursts(words, max_words=max_words):
+    for g in bursts(words, max_words=max_words, pauses=pauses):
         parts = []
         for j, (word, start) in enumerate(g["words"]):
             col = _ass_color(word_color(word))

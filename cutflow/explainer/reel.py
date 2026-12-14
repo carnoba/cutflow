@@ -987,6 +987,15 @@ def _words_for_scene(cfg: dict, voice: dict | None, idx: int) -> list[tuple[str,
     return out
 
 
+def _pauses_for_scene(voice: dict | None, idx: int) -> list[tuple[float, float]]:
+    """Absolute protected-pause ranges for one beat (keeps caption bursts from merging)."""
+    if not voice or idx >= len(voice.get("beats", [])):
+        return []
+    b = voice["beats"][idx]
+    st = float(b.get("start", 0))
+    return [(st + float(a), st + float(z)) for a, z in (b.get("protected") or [])]
+
+
 def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
@@ -1023,7 +1032,8 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
     if use_kinetic(cfg, voice):
         # mutually exclusive: word-burst mode fully replaces the static beat caption
         from cutflow.explainer import kinetic_captions as kc
-        kc.draw(frame, f, _words_for_scene(cfg, voice, idx), t, int(sc.get("caption_y", 1475)))
+        kc.draw(frame, f, _words_for_scene(cfg, voice, idx), t, int(sc.get("caption_y", 1475)),
+                pauses=_pauses_for_scene(voice, idx))
         return
     if not lines:
         return

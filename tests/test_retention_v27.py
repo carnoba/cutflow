@@ -75,6 +75,34 @@ def test_word_burst_spring_captions():
     assert kc.word_color("sudo") == kc.COL_CODE
 
 
+def test_burst_words_have_horizontal_spacing():
+    import numpy as np
+    from PIL import Image, ImageFont
+    from cutflow.explainer import kinetic_captions as kc, reel
+    font = ImageFont.truetype(str(reel.package_font("Montserrat-Bold.ttf")), 86)
+
+    def ink_width(words):
+        im = Image.new("RGB", (1080, 300), (0, 0, 0))
+        assert kc.draw(im, {"caption": font}, words, 0.07, 100) is True
+        a = np.asarray(im.convert("L")) > 40
+        xs = np.where(a.any(axis=0))[0]
+        return int(xs.max() - xs.min() + 1)
+
+    one = ink_width([("watching", 0.0)])
+    two = ink_width([("watching", 0.0), ("the", 0.2)])
+    space_w = max(24, int(round(font.getlength(" "))))
+    assert two >= one + font.getlength("the") + space_w - 3  # explicit gap, not glued
+
+
+def test_bursts_split_at_protected_pauses():
+    from cutflow.explainer import kinetic_captions as kc
+    words = [("right?", 10.0), ("Right?", 10.4), ("DEAD", 11.2), ("WRONG!", 11.5)]
+    groups = kc.bursts(words, pauses=[(10.9, 11.2)])
+    assert [[w for w, _ in g["words"]] for g in groups] == [["right?", "Right?"], ["DEAD", "WRONG!"]]
+    # without the pause the same words pack into 3-word bursts
+    assert len(kc.bursts(words)[0]["words"]) == 3
+
+
 def test_loop_mode_drops_outro():
     from cutflow.explainer.viral_presets import enforce_loop
     cfg = {"loop": True,
@@ -112,7 +140,8 @@ def test_viral_mode_defaults():
     assert demo["loop"] is True and len(demo["scenes"]) == 5
     assert all(sc.get("tts_text") for sc in demo["scenes"])
     assert any("[pause: 0.65s]" in sc["tts_text"] for sc in demo["scenes"])
-    assert any("motherfucker" in sc["tts_text"] for sc in demo["scenes"])
+    assert any("DEAD WRONG" in sc["tts_text"] for sc in demo["scenes"])
+    assert "motherfucker" not in json.dumps(demo)
     assert sum(1 for sc in demo["scenes"] for e in sc["events"] if e["kind"] == "flash") >= 3
     assert "Follow for more" not in json.dumps(demo)
 

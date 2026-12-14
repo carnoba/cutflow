@@ -140,7 +140,7 @@ def viral_demo_config() -> dict:
                      "text": 'git commit -m "fixed 1 bug, created 4 worse ones"', "color": "amber"},
                 ]},
             {   # comedic setup + dramatic pause
-                "tts_text": "No code review, zero tests - because pure blind confidence is a strategy, right? Right? [pause: 0.65s] ...WRONG, motherfucker!",
+                "tts_text": "No code review, zero tests - because pure blind confidence is a strategy, right? Right? [pause: 0.65s] ...DEAD WRONG!",
                 "caption": [[["No review", "white"]], [["no tests", "pink"]]],
                 "mascot": [{"t": 0, "state": "neutral"}, {"t": 0.4, "state": "smug"},
                            {"t": 3.2, "state": "panic"}, {"t": 5.0, "state": "hype"}],
