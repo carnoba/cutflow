@@ -1030,8 +1030,9 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
         elif k == "kiosk_card":
             cw, chh = int(ov.get("w", 860)), 240
             ox = int(ov.get("x", 110))
-            # the tile is pasted 4px above the card body: keep the card below the terminal header
-            oy = max(int(ov.get("y", 160)), y + 58)
+            # the tile is pasted 4px above the card body: keep the card below the
+            # terminal header AND the first command/output lines
+            oy = max(int(ov.get("y", 160)), y + 105)
             alpha = _ease(min(1.0, ov["local"] / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
@@ -1086,16 +1087,19 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (150,), th=pal)
-            td.text((64, 30), str(ov.get("header", "FREE TOKENS / DAY")), font=f["card_m"],
+            td.text((64, 24), str(ov.get("header", "FREE TOKENS / DAY")), font=f["card_m"],
                     fill=pal["card_text"])
             shown = sum(values) * _ease(min(1.0, ov["local"] / 1.4))
-            td.text((64, 76), f"{shown:,.1f}M", font=f["card"], fill=pal["gold"])
-            coins = min(42, int(round(shown * 9)))
+            label = f"{shown:,.1f}M"
+            td.text((64, 70), label, font=f["card"], fill=pal["gold"])
+            label_right = 64 + td.textlength(label, font=f["card"])
+            coin_x = int(max(70, label_right + 22))   # coins never cover the numbers
+            coins = min(40, int(round(shown * 9)))
             for i in range(coins):
-                cy = 320 - i * 6
-                td.ellipse([70, cy, 140, cy + 18], fill=pal["gold"] + (255,),
+                cy = 330 - i * 6
+                td.ellipse([coin_x, cy, coin_x + 70, cy + 18], fill=pal["gold"] + (255,),
                            outline=(120, 80, 10, 255))
-                td.ellipse([84, cy + 5, 126, cy + 13], fill=(255, 226, 140, 255))
+                td.ellipse([coin_x + 14, cy + 5, coin_x + 56, cy + 13], fill=(255, 226, 140, 255))
             bw, bx0 = 130, 360
             hmax = 220
             for j, val in enumerate(values[:3]):
@@ -1163,7 +1167,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 td.rounded_rectangle([sx, 92, sx + 180, 470], radius=16, fill=pal["card_b"] + (255,),
                                      outline=pal["card_border"], width=2)
                 pp = _spring(min(1.0, max(0.0, ov["local"] - 0.3 - j * 0.25) / 0.45))
-                iy = int(150 - (1 - pp) * 140)
+                iy = 96 + int(pp * 54)   # chips stay below the header bar
                 td.rounded_rectangle([sx + 46, iy, sx + 134, iy + 86], radius=14,
                                      fill=pal["cyan"] + (255,))
                 td.rectangle([sx + 60, iy + 20, sx + 120, iy + 62], fill=(12, 18, 26, 255))

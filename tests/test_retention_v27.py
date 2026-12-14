@@ -311,3 +311,40 @@ def test_coin_meter_left_padding():
     strip = a[840:1200, 130:150]   # 24px inner padding: no coin/label ink touches the border
     gold = ((strip[:, :, 0] > 200) & (strip[:, :, 1] > 140) & (strip[:, :, 2] < 120)).sum()
     assert int(gold) == 0
+
+
+def test_coin_stack_never_covers_token_label():
+    import numpy as np
+    from cutflow.explainer import reel
+    cfg = {"theme": "arcade_obsidian", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    one = dict(cfg, scenes=[{"start": 0.0, "events": [
+        {"t": 0.0, "kind": "coin_meter_race", "dur": 4, "x": 110, "y": 860, "w": 680,
+         "values": [3.0, 1.5, 1.0], "labels": ["1AI", "Inferway", "Malibu"]}]}])
+    frame = stage.copy()
+    reel.draw_overlays(frame, one, f, 3.0)
+    a = np.asarray(frame.convert("RGB")).astype(int)
+    label_right = 64 + f["card"].getlength("5.5M")   # total shown at t=3.0
+    gold = (a[:, :, 0] > 240) & (a[:, :, 1] > 170) & (a[:, :, 2] < 60)
+    below = gold[980:1250]                            # below the label row
+    xs = np.where(below.any(axis=0))[0] - (110 - 20)
+    assert len(xs) and xs.min() >= label_right + 15   # coins sit right of the number
+
+
+def test_vending_chips_below_header():
+    import numpy as np
+    from cutflow.explainer import reel
+    cfg = {"theme": "arcade_obsidian", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    one = dict(cfg, scenes=[{"start": 0.0, "events": [
+        {"t": 0.0, "kind": "vending_slots", "dur": 4, "x": 110, "y": 480,
+         "slots": ["DeepSeek V4.1", "GLM 5.3", "Qwen 3.8", "GLM 5.3 Flash"]}]}])
+    frame = stage.copy()
+    reel.draw_overlays(frame, one, f, 3.0)
+    a = np.asarray(frame.convert("RGB")).astype(int)
+    card_top = 480 - 20 + 16
+    head = a[card_top + 10:card_top + 58]
+    cyan = ((head[:, :, 0] < 40) & (head[:, :, 1] > 220) & (head[:, :, 2] > 190)).sum()
+    assert int(cyan) == 0     # no chip ink over the header title
