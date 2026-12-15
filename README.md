@@ -9,7 +9,6 @@
 Vlogs. Explainers. Shorts. Montages. AMVs. — locally, for free.
 
 
-[![M8ven Score](https://m8ven.ai/badge/mcp/carnoba/cutflow)](https://m8ven.ai/mcp/carnoba/cutflow?s=readme)
 [![M8ven Score](https://m8ven.ai/badge/mcp/carnoba-cutflow-87cs98?v=cda1ce103f490b21625bd873533a7dca)](https://m8ven.ai/mcp/carnoba-cutflow-87cs98?s=readme)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-required-007808?logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
