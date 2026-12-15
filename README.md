@@ -13,6 +13,7 @@ Vlogs. Explainers. Shorts. Montages. AMVs. — locally, for free.
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-required-007808?logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
 [![MCP Ready](https://img.shields.io/badge/MCP-ready-0A7A5B)](mcp_server.py)
+[![M8ven Score](https://m8ven.ai/badge/github/carnoba/cutflow.svg)](https://m8ven.ai/servers/carnoba/cutflow)
 [![Zero Paid APIs](https://img.shields.io/badge/Zero%20Paid%20APIs-FFmpeg%20%2B%20Python-black)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
