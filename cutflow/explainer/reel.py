@@ -2062,7 +2062,6 @@ def _lower_third(frame: Image.Image, f: dict, words: list[tuple[str, float]],
             lines.append(cur)
             cur = []
         cur.append((word, start))
-        cur.append((word, start))
     if cur:
         lines.append(cur)
     active = lines[0]

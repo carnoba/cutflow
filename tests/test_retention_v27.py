@@ -648,3 +648,26 @@ def test_presentation_16x9_lower_third():
     # vertical defaults untouched by the presentation preset
     assert reel._terminal_rect({})[3] >= 1200
     assert reel.DEFAULT_THEME == "obsidian_indigo"
+
+
+def test_lower_third_draws_each_word_once():
+    from PIL import Image, ImageDraw
+    from cutflow.explainer import reel
+    seen = []
+    orig = ImageDraw.ImageDraw.text
+
+    def spy(self, xy, text, *a, **k):
+        seen.append(text)
+        return orig(self, xy, text, *a, **k)
+
+    words = [("and", 0.0), ("defense", 0.2), ("robotics", 0.4), ("or", 0.6)]
+    f = reel.fonts(reel.PRESENTATION_16X9)
+    frame = Image.new("RGB", (1920, 1080), (10, 14, 20))
+    ImageDraw.ImageDraw.text = spy
+    try:
+        reel._lower_third(frame, f, words, 0.8, 990)
+    finally:
+        ImageDraw.ImageDraw.text = orig
+    toks = seen[0].split()
+    assert toks == ["and", "defense", "robotics", "or"]
+    assert all(a.lower() != b.lower() for a, b in zip(toks, toks[1:]))
