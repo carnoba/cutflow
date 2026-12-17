@@ -89,6 +89,33 @@ def merge_tokens(words: list[tuple[str, float]]) -> list[tuple[str, float]]:
     return out
 
 
+def punctuate(words: list[tuple[str, float]], text: str) -> list[tuple[str, float]]:
+    """Re-attach sentence punctuation from the script to bare TTS word tokens.
+
+    Edge TTS reports words without punctuation (``BOM``), which makes bursts read
+    flat. Walk the script tokens in order and copy each token's trailing ``.?!``
+    onto the matching spoken word. Words without a confident match are untouched.
+    """
+    src = [tok for tok in re.sub(r"\[pause:[^\]]*\]", " ", text).split() if tok]
+    out: list[tuple[str, float]] = []
+    si = 0
+    for word, start in words:
+        key = re.sub(r"[^a-z0-9]", "", word.lower())
+        punct = ""
+        if key:
+            for j in range(si, min(len(src), si + 4)):
+                cand = re.sub(r"[^a-z0-9]", "", src[j].lower())
+                if cand == key:
+                    m = re.search(r"([.?!]+)$", src[j])
+                    punct = m.group(1) if m else ""
+                    si = j + 1
+                    break
+        if punct and not re.search(r"[.?!]$", word):
+            word += punct
+        out.append((word, start))
+    return out
+
+
 def bursts(words: list[tuple[str, float]], max_words: int = 3,
            max_span: float = 1.7,
            pauses: list[tuple[float, float]] | None = None) -> list[dict]:

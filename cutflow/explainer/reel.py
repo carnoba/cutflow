@@ -234,6 +234,7 @@ THEMES: dict[str, dict[str, str]] = {
         "card_a": "#E8E6DF", "card_b": "#DEDBD2", "card_text": "#141A22",
         "card_dim": "#5A6470", "card_border": "#B9B4A6",
         "gold": "#C88A4B", "cyan": "#5EC6D8", "pink": "#D96B6B",
+        "amber_line": "#D8A65E", "amber_fill": "#2D2618",
     },
 }
 DEFAULT_THEME = "obsidian_indigo"
@@ -738,12 +739,6 @@ class _VideoFrames:
 _VID_CACHE: dict[str, _VideoFrames] = {}
 
 
-def _video_frames(path: str) -> _VideoFrames:
-    if path not in _VID_CACHE:
-        _VID_CACHE[path] = _VideoFrames(path)
-    return _VID_CACHE[path]
-
-
 def _cover(im: Image.Image, w: int, h: int) -> Image.Image:
     sc = max(w / im.width, h / im.height)
     nw, nh = max(w, int(im.width * sc + 0.5)), max(h, int(im.height * sc + 0.5))
@@ -1033,6 +1028,7 @@ def _screen_clip(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw
         d.line([(cx0, cy0), (cx0, cy0 + sy * 22)], fill=pal["gold"] + (200,), width=2)
     tag = str(ov.get("tag", ""))
     if tag:
+        tag = _fit_text(d, tag, f["mono_xs"], dw - 60)
         tw = d.textlength(tag, font=f["mono_xs"])
         d.rounded_rectangle([px + 14, py + 12, px + 36 + tw, py + 40], radius=14,
                             fill=pal["term_bg"] + (225,), outline=pal["term_edge"] + (255,))
@@ -1056,6 +1052,7 @@ def _screen_clip(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw
             d.line([(ax, ay), (ax, ay + sy * 14)], fill=col + (235,), width=4)
         label = str(fo.get("label", ""))
         if label:
+            label = _fit_text(d, label, f["mono_s"], dw - 40)
             lw = d.textlength(label, font=f["mono_s"])
             lx = min(max(px + 8, box[0]), px + dw - lw - 34)
             ly = max(py + 8, box[1] - 34)
@@ -1063,25 +1060,34 @@ def _screen_clip(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw
             d.text((lx + 10, ly + 3), label, font=f["mono_s"], fill=(14, 20, 26))
 
 
+_BOM_NODE_W = 250
+_BOM_NODE_PAD = 20
+_CNX_CODE_W = 140
+_CNX_GAP = 24
+
+
 def _bom_xray_graph(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
                     f: dict, pal: dict) -> None:
-    """Three-level BOM trace: part -> company -> fab, with animated packets."""
+    """Three-level BOM trace on a solid graphite card (no app bleed-through)."""
     ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 440)))
     alpha = _overlay_alpha(ov)
     tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
     td = ImageDraw.Draw(tile)
-    _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (170,), th=pal)
-    td.text((40, 24), str(ov.get("header", "BOM X-RAY")), font=f["card_m"], fill=pal["card_text"])
-    td.text((40, 64), str(ov.get("sub", "3-LEVEL TRACE  \u2022  PART \u2192 COMPANY \u2192 FAB")),
-            font=f["mono_xs"], fill=pal["card_dim"])
+    td.rounded_rectangle([16, 16, cw + 16, chh + 16], radius=26,
+                         fill=pal["term_bg"] + (255,), outline=pal["cyan"] + (255,), width=2)
+    td.rounded_rectangle([16, 16, cw + 16, 76], radius=26, fill=pal["term_head"] + (255,))
+    td.rectangle([16, 50, cw + 16, 76], fill=pal["term_head"] + (255,))
+    td.text((40, 24), str(ov.get("header", "BOM X-RAY")), font=f["card_m"], fill=pal["ink"])
+    td.text((40, 84), str(ov.get("sub", "3-LEVEL TRACE  \u2022  PART \u2192 COMPANY \u2192 FAB")),
+            font=f["mono_xs"], fill=pal["term_dim"])
     rows = ov.get("rows") or [{"part": "STM32H743ZIT6", "company": "STMicro", "fab": "Crolles 300mm"},
                               {"part": "BMI088", "company": "Bosch", "fab": "Dresden Fab"}]
-    colx = (88, cw // 2, cw - 88)
-    top = 118
-    rh = max(88, (chh - 190) // max(1, len(rows)))
+    colx = (160, cw // 2, cw - 160)
+    top = 150
+    rh = max(92, (chh - 230) // max(1, len(rows)))
     for li, lab in enumerate(("PART", "COMPANY", "FAB")):
-        td.text((colx[li] - td.textlength(lab, font=f["mono_xs"]) / 2, top - 30), lab,
-                font=f["mono_xs"], fill=pal["card_dim"])
+        td.text((colx[li] - td.textlength(lab, font=f["mono_xs"]) / 2, top - 28), lab,
+                font=f["mono_xs"], fill=pal["term_dim"])
     for i, row in enumerate(rows):
         ry = top + i * rh + rh / 2
         p = _spring(min(1.0, max(0.0, (ov["local"] - 0.15 - i * 0.2) / 0.4)))
@@ -1091,30 +1097,32 @@ def _bom_xray_graph(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageD
         edges = []
         for li, key in enumerate(("part", "company", "fab")):
             text = str(row.get(key, ""))
-            font = f["mono_b"] if li == 0 else f["mono_s"]
-            text = _fit_text(td, text, font, cw / 2 - 96)
-            tw = td.textlength(text, font=font)
-            bw = min(cw / 2 - 60, tw + 34)
+            text = _fit_text(td, text, f["mono_s"], _BOM_NODE_W - 2 * _BOM_NODE_PAD)
+            tw = td.textlength(text, font=f["mono_s"])
+            bw = min(_BOM_NODE_W, tw + 2 * _BOM_NODE_PAD)
             bx = colx[li] - bw / 2
             col = pal.get(str(cols[li]), pal["cyan"])
-            td.rounded_rectangle([bx, ry - 24, bx + bw, ry + 24], radius=12,
-                                 fill=pal["card_b"] + (255,), outline=col + (220,), width=2)
-            td.text((bx + 17, ry - 12), text, font=font, fill=pal["card_text"])
+            td.rounded_rectangle([bx, ry - 28, bx + bw, ry + 28], radius=14,
+                                 fill=pal["card_a"] + (255,), outline=col + (255,), width=2)
+            td.text((bx + _BOM_NODE_PAD, ry - 13), text, font=f["mono_s"],
+                    fill=pal["card_text"])
             edges.append((bx, bx + bw))
         for li in (0, 1):
-            a, b = edges[li][1] + 5, edges[li + 1][0] - 5
+            a, b = edges[li][1] + 6, edges[li + 1][0] - 6
             if b <= a:
                 continue
-            td.line([(a, ry), (b, ry)], fill=pal["card_border"] + (255,), width=2)
+            td.line([(a, ry), (b, ry)], fill=pal["term_edge"] + (255,), width=2)
             ph = (float(ov["local"]) * 0.55 + i * 0.4 + li * 0.22) % 1.0
             px = a + (b - a) * ph
-            td.ellipse([px - 5, ry - 5, px + 5, ry + 5], fill=pal["cyan"] + (255,))
+            td.ellipse([px - 5, ry - 5, px + 5, ry + 5],
+                       fill=(pal["cyan"] if li == 0 else pal["gold"]) + (255,))
     foot = str(ov.get("footer", "AIR-GAPPED \u2022 0 BYTES SENT TO CLOUD"))
     fw = td.textlength(foot, font=f["mono_s"]) + 40
-    fx, fy = (cw - fw) / 2, chh - 58
-    td.rounded_rectangle([fx, fy, fx + fw, fy + 38], radius=19, fill=pal["cyan"] + (38,),
-                         outline=pal["cyan"] + (200,))
-    td.text((fx + 20, fy + 6), foot, font=f["mono_s"], fill=pal["card_text"])
+    fx, fy = (cw - fw) / 2, chh - 54
+    pill = tuple(int(pal["term_bg"][i] * 0.86 + pal["cyan"][i] * 0.14) for i in range(3))
+    td.rounded_rectangle([fx, fy, fx + fw, fy + 38], radius=19, fill=pill + (255,),
+                         outline=pal["cyan"] + (255,))
+    td.text((fx + 20, fy + 6), foot, font=f["mono_s"], fill=pal["ink"])
     if alpha < 0.999:
         tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
     frame.paste(tile, (ox - 20, oy - 20), tile)
@@ -1125,42 +1133,53 @@ def _connector_status_grid(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw
     """Five enterprise connectors, all honestly UNVERIFIED while offline."""
     ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 500)))
     alpha = _overlay_alpha(ov)
+    amber = pal.get("amber_line", pal["gold"])
+    amber_fill = pal.get("amber_fill", pal["term_head"])
     tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
     td = ImageDraw.Draw(tile)
-    _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["gold"] + (170,), th=pal)
+    td.rounded_rectangle([16, 16, cw + 16, chh + 16], radius=26,
+                         fill=pal["term_bg"] + (255,), outline=amber + (255,), width=2)
+    td.rounded_rectangle([16, 16, cw + 16, 76], radius=26, fill=pal["term_head"] + (255,))
+    td.rectangle([16, 50, cw + 16, 76], fill=pal["term_head"] + (255,))
     td.text((40, 24), str(ov.get("header", "ENTERPRISE CONNECTORS")),
-            font=f["card_m"], fill=pal["card_text"])
+            font=f["card_m"], fill=pal["ink"])
     ver = str(ov.get("version", "OFFLINE v1.0.0"))
-    td.text((cw - 40 - td.textlength(ver, font=f["mono_xs"]), 34), ver,
-            font=f["mono_xs"], fill=pal["card_dim"])
+    td.text((cw - 40 - td.textlength(ver, font=f["mono_xs"]), 30), ver,
+            font=f["mono_xs"], fill=pal["term_dim"])
     rows = ov.get("rows") or []
-    top = 100
-    rh = min(64, (chh - 190) // max(1, len(rows)))
+    top = 96
+    rh = min(64, (chh - 160) // max(1, len(rows)))
+    code_x = 56
+    label_x = code_x + _CNX_CODE_W + _CNX_GAP
+    pill_w = 168
+    pill_x = cw - 40 - pill_w
     for i, row in enumerate(rows):
         p = _spring(min(1.0, max(0.0, (ov["local"] - 0.1 - i * 0.12) / 0.35)))
         if p <= 0.01:
             continue
         yy = top + i * rh
         slide = int((1 - p) * 40)
-        td.rounded_rectangle([40 + slide, yy, cw - 24 + slide, yy + rh - 10], radius=12,
-                             fill=pal["card_b"] + (255,), outline=pal["card_border"] + (255,), width=1)
-        td.text((56 + slide, yy + 9), str(row.get("id", "")), font=f["mono_b"],
-                fill=pal["card_text"])
-        what = _fit_text(td, str(row.get("what", "")), f["card_s"], cw - 560)
-        td.text((190 + slide, yy + 12), what, font=f["card_s"], fill=pal["card_dim"])
-        stat = str(row.get("status", "UNVERIFIED (OFFLINE)"))
-        sw = td.textlength(stat, font=f["mono_xs"]) + 32
-        sx = cw - 32 - sw + slide
-        td.rounded_rectangle([sx, yy + 7, sx + sw, yy + rh - 17], radius=12,
-                             fill=pal["gold"] + (36,), outline=pal["gold"] + (220,))
-        td.ellipse([sx + 10, yy + rh / 2 - 12, sx + 18, yy + rh / 2 - 4], fill=pal["gold"] + (255,))
-        td.text((sx + 24, yy + 11), stat, font=f["mono_xs"], fill=pal["gold"])
+        td.rounded_rectangle([40 + slide, yy, cw - 40 + slide, yy + rh - 10], radius=12,
+                             fill=pal["term_head"] + (255,), outline=pal["term_edge"] + (255,),
+                             width=1)
+        td.text((code_x + slide, yy + 9), str(row.get("id", "")), font=f["mono_b"],
+                fill=pal["ink"])
+        td.text((label_x + slide, yy + 12), str(row.get("what", "")), font=f["card_s"],
+                fill=pal["term_dim"])
+        td.rounded_rectangle([pill_x + slide, yy + 8, pill_x + pill_w + slide, yy + rh - 18],
+                             radius=12, fill=amber_fill + (255,), outline=amber + (255,), width=2)
+        td.ellipse([pill_x + 12 + slide, yy + rh / 2 - 9, pill_x + 20 + slide, yy + rh / 2 - 1],
+                   fill=amber + (255,))
+        td.text((pill_x + 28 + slide, yy + 11), "UNVERIFIED", font=f["mono_xs"], fill=amber)
     foot = str(ov.get("footer", "15m Enterprise Polling Ready"))
-    td.text((40, chh - 48), foot, font=f["mono_s"], fill=pal["card_dim"])
-    td.ellipse([cw - 54, chh - 44, cw - 42, chh - 32], fill=pal["gold"] + (200,))
+    td.text((40, chh - 46), foot, font=f["mono_s"], fill=pal["term_dim"])
+    note = str(ov.get("note", "ALL 5 OFFLINE"))
+    td.text((cw - 40 - td.textlength(note, font=f["mono_xs"]), chh - 42), note,
+            font=f["mono_xs"], fill=amber)
     if alpha < 0.999:
         tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
     frame.paste(tile, (ox - 20, oy - 20), tile)
+
 
 
 

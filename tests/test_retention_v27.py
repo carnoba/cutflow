@@ -609,3 +609,11 @@ def test_mascot_cubic_glide():
     assert reel.mascot_at(cfg, 1.0)[0] == 200
     assert reel.mascot_at(cfg, 1.16)[0] > 500
     assert reel.mascot_at(cfg, 1.32)[0] == 800
+
+
+def test_caption_punctuation_restored():
+    from cutflow.explainer import kinetic_captions as kc
+    words = [("BOM", 0.0), ("has", 0.2), ("outage", 0.4), ("Dresden", 0.6), ("unknowns", 0.8)]
+    text = "every BOM. has an outage? Dresden? unknowns."
+    assert kc.punctuate(words, text) == [
+        ("BOM.", 0.0), ("has", 0.2), ("outage?", 0.4), ("Dresden?", 0.6), ("unknowns.", 0.8)]
