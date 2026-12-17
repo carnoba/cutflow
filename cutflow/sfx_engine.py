@@ -194,6 +194,10 @@ GENERATORS = {
     "scan_ping": scan_ping,
     "tick_click": tick_click,
     "lock_click": lock_click,
+    # reel vocabulary aliases (same tonal generators, product-facing names)
+    "chip_tick": tick_click,
+    "radar_ping": scan_ping,
+    "verified_chime": ding,
 }
 
 

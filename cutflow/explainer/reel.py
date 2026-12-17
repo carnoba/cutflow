@@ -221,6 +221,20 @@ THEMES: dict[str, dict[str, str]] = {
         "card_dim": "#5E686E", "card_border": "#414D54",
         "gold": "#D8A65E", "cyan": "#6EB8A8", "pink": "#CF6E6E",
     },
+    # Offline silicon-supply vault: matte graphite-navy, slate-ivory cards, copper/cyan.
+    "silicon_vault": {
+        "bg": "#10151C", "center": "#18202B", "dot": "#1C2632",
+        "grid": "#19212B", "reticle": "#C88A4B", "trace": "#1F2B38", "spark": "#5EC6D8",
+        "ink": "#E8E6DF", "caption_hi": "#5EC6D8", "accent2": "#C88A4B",
+        "term_bg": "#0D1218", "term_head": "#161E28", "term_edge": "#2A3644",
+        "term_text": "#E8E6DF", "term_dim": "#7C8A99",
+        "key_deck": "#121922", "key_deck_edge": "#26313F", "key_cap": "#1B2430",
+        "key_cap_top": "#273342", "key_front": "#0E151D",
+        "glow_a": "#5EC6D8", "glow_b": "#C88A4B",
+        "card_a": "#E8E6DF", "card_b": "#DEDBD2", "card_text": "#141A22",
+        "card_dim": "#5A6470", "card_border": "#B9B4A6",
+        "gold": "#C88A4B", "cyan": "#5EC6D8", "pink": "#D96B6B",
+    },
 }
 DEFAULT_THEME = "obsidian_indigo"
 
@@ -297,6 +311,25 @@ def _background(w: int, h: int, cfg: dict | None = None) -> Image.Image:
         for gy in range(step, h, step):
             d.line([(0, gy), (w, gy)], fill=grid, width=1)
             d.line([(26, gy), (38, gy)], fill=th["term_dim"], width=2)
+    if th.get("trace"):
+        # sparse PCB routing: right-angle traces ending in via pads
+        d = ImageDraw.Draw(img)
+        trng = np.random.default_rng(23)
+        col = th["trace"]
+        for _ in range(14):
+            x0, y0 = int(trng.integers(60, w - 60)), int(trng.integers(60, h - 60))
+            pts = [(x0, y0)]
+            for _ in range(3):
+                if trng.random() < 0.5:
+                    x0 = int(np.clip(x0 + int(trng.integers(70, 240)) * (1 if trng.random() < 0.5 else -1),
+                                    24, w - 24))
+                else:
+                    y0 = int(np.clip(y0 + int(trng.integers(70, 240)) * (1 if trng.random() < 0.5 else -1),
+                                    24, h - 24))
+                pts.append((x0, y0))
+            d.line(pts, fill=col, width=1)
+            ex, ey = pts[-1]
+            d.ellipse([ex - 3, ey - 3, ex + 3, ey + 3], outline=col)
     return img
 
 
@@ -631,7 +664,8 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "caption_preview", "qa_card", "github_card", "punch_badge",
                                   "compare", "meta_pill", "menu_card", "kiosk_card", "stamped_window",
                                   "coin_meter_race", "high_score_board", "vending_slots",
-                                  "blind_pen_tracker", "shredder_rebuild", "security_threat_board"}:
+                                  "blind_pen_tracker", "shredder_rebuild", "security_threat_board",
+                                  "screen_clip", "bom_xray_graph", "connector_status_grid"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
                 if nxt is not None:  # an overlay never bleeds into the next beat
@@ -842,6 +876,52 @@ def _video_frames(path: str, ss: float, dur: float, crop,
     return frames
 
 
+class _SeqVideo:
+    """Forward-only source reader with a last-frame cache (repeated indices are free)."""
+
+    def __init__(self, path: str):
+        if path not in _VID_CACHE:
+            _VID_CACHE[path] = _VideoFrames(path)
+        self.reader = _VID_CACHE[path]
+        self.idx = -1
+        self.frame: Image.Image | None = None
+
+    def get(self, idx: int) -> Image.Image | None:
+        idx = max(0, idx)
+        if idx == self.idx and self.frame is not None:
+            return self.frame
+        im = self.reader.get(idx)
+        if im is not None:
+            self.idx, self.frame = idx, im
+        return im if im is not None else self.frame
+
+
+_SEQ_VIDEO: dict[str, _SeqVideo] = {}
+
+
+def _seq_video(path: str) -> _SeqVideo:
+    if path not in _SEQ_VIDEO:
+        _SEQ_VIDEO[path] = _SeqVideo(path)
+    return _SEQ_VIDEO[path]
+
+
+def _crop_at(crop, local: float) -> tuple[float, float, float, float]:
+    """Normalized source crop at ``local`` seconds: static rect or [t, x0, y0, x1, y1] keys."""
+    if not crop:
+        return (0.0, 0.0, 1.0, 1.0)
+    if len(crop) == 4 and not isinstance(crop[0], (list, tuple)):
+        return tuple(float(v) for v in crop)
+    keys = sorted(([float(k[0])] + [float(v) for v in k[1:5]] for k in crop), key=lambda k: k[0])
+    if local <= keys[0][0]:
+        return tuple(keys[0][1:5])
+    for a, b in zip(keys, keys[1:]):
+        if a[0] <= local <= b[0]:
+            p = (local - a[0]) / max(1e-6, b[0] - a[0])
+            p = p * p * (3 - 2 * p)
+            return tuple(a[i] + (b[i] - a[i]) * p for i in range(1, 5))
+    return tuple(keys[-1][1:5])
+
+
 def pen_layout(chh: int, track: bool) -> dict:
     """Vertical layout for the CASE #1 card: thumb strip, main viewport, privacy pane."""
     thumb_y = 78
@@ -899,6 +979,191 @@ def _rainbow_text(base: Image.Image, font, text: str, progress: float,
     base.paste(tile, (int(xy[0]), int(xy[1])), tile)
 
 
+def _fit_text(d: ImageDraw.ImageDraw, text: str, font, max_w: float) -> str:
+    """Truncate with an ellipsis so labels never spill out of their card."""
+    if d.textlength(text, font=font) <= max_w:
+        return text
+    while text and d.textlength(text + "\u2026", font=font) > max_w:
+        text = text[:-1]
+    return text + "\u2026"
+
+
+def _focus_map(rect, crop: tuple, px: float, py: float, dw: float, dh: float,
+               bounds: tuple) -> tuple[float, float, float, float]:
+    """Map a normalized source rect through the active crop into frame space."""
+    cx0, cy0, cx1, cy1 = crop
+    sx, sy = dw / max(1e-6, cx1 - cx0), dh / max(1e-6, cy1 - cy0)
+    x0, y0 = px + (float(rect[0]) - cx0) * sx, py + (float(rect[1]) - cy0) * sy
+    x1, y1 = px + (float(rect[2]) - cx0) * sx, py + (float(rect[3]) - cy0) * sy
+    bx0, by0, bx1, by1 = bounds
+    return max(bx0, x0), max(by0, y0), min(bx1, x1), min(by1, y1)
+
+
+def _screen_clip(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                 f: dict, pal: dict) -> None:
+    """Source recording inside the phone viewport, with crop keyframes + focus callouts."""
+    src = str(ov.get("src", ""))
+    if not src or not Path(src).exists():
+        return
+    local = max(0.0, float(ov["local"]))
+    fps = float(ov.get("src_fps", 30.0))
+    loop = float(ov.get("loop", 0.0))
+    st = float(ov.get("ss", 0.0)) + (local % loop if loop > 0 else local)
+    im = _seq_video(src).get(int(st * fps))
+    if im is None:
+        return
+    bx, by, bw, bh = [int(v) for v in (ov.get("box") or (48, 240, 984, 940))]
+    crop = _crop_at(ov.get("crop"), local)
+    sw, sh = im.size
+    x0, y0 = int(round(crop[0] * sw)), int(round(crop[1] * sh))
+    x1, y1 = int(round(crop[2] * sw)), int(round(crop[3] * sh))
+    x0, y0 = max(0, min(sw - 8, x0)), max(0, min(sh - 8, y0))
+    x1, y1 = max(x0 + 8, min(sw, x1)), max(y0 + 8, min(sh, y1))
+    tile = im.crop((x0, y0, x1, y1))
+    sc = min(bw / tile.width, bh / tile.height)
+    dw, dh = max(1, int(tile.width * sc + 0.5)), max(1, int(tile.height * sc + 0.5))
+    tile = tile.resize((dw, dh), Image.LANCZOS)
+    px, py = bx + (bw - dw) // 2, by + (bh - dh) // 2
+    d.rounded_rectangle([px - 6, py - 6, px + dw + 6, py + dh + 6], radius=20,
+                        fill=pal["term_bg"] + (255,), outline=pal["term_edge"] + (255,), width=2)
+    frame.paste(tile, (px, py))
+    for cx0, cy0, sx, sy in ((px, py, 1, 1), (px + dw, py, -1, 1),
+                            (px, py + dh, 1, -1), (px + dw, py + dh, -1, -1)):
+        d.line([(cx0, cy0), (cx0 + sx * 22, cy0)], fill=pal["gold"] + (200,), width=2)
+        d.line([(cx0, cy0), (cx0, cy0 + sy * 22)], fill=pal["gold"] + (200,), width=2)
+    tag = str(ov.get("tag", ""))
+    if tag:
+        tw = d.textlength(tag, font=f["mono_xs"])
+        d.rounded_rectangle([px + 14, py + 12, px + 36 + tw, py + 40], radius=14,
+                            fill=pal["term_bg"] + (225,), outline=pal["term_edge"] + (255,))
+        d.text((px + 25, py + 17), tag, font=f["mono_xs"], fill=pal["term_text"])
+    for fo in ov.get("focus") or []:
+        ft, fdur = float(fo.get("t", 0.0)), float(fo.get("dur", 1.6))
+        if not (ft - 0.15 <= local <= ft + fdur):
+            continue
+        p = _spring(min(1.0, max(0.0, (local - ft) / 0.3)))
+        col = pal.get(str(fo.get("color", "cyan")), pal["cyan"])
+        fx0, fy0, fx1, fy1 = _focus_map(fo.get("rect") or (0, 0, 1, 1), crop, px, py, dw, dh,
+                                       (px, py, px + dw, py + dh))
+        if fx1 - fx0 < 6 or fy1 - fy0 < 6:
+            continue
+        grow = int((1 - p) * 14)
+        box = [fx0 - 6 - grow, fy0 - 6 - grow, fx1 + 6 + grow, fy1 + 6 + grow]
+        d.rounded_rectangle(box, radius=12, outline=col + (int(235 * p),), width=3)
+        for ax, ay, sx, sy in ((box[0], box[1], 1, 1), (box[2], box[1], -1, 1),
+                              (box[0], box[3], 1, -1), (box[2], box[3], -1, -1)):
+            d.line([(ax, ay), (ax + sx * 14, ay)], fill=col + (235,), width=4)
+            d.line([(ax, ay), (ax, ay + sy * 14)], fill=col + (235,), width=4)
+        label = str(fo.get("label", ""))
+        if label:
+            lw = d.textlength(label, font=f["mono_s"])
+            lx = min(max(px + 8, box[0]), px + dw - lw - 34)
+            ly = max(py + 8, box[1] - 34)
+            d.rounded_rectangle([lx, ly, lx + lw + 20, ly + 30], radius=10, fill=col + (235,))
+            d.text((lx + 10, ly + 3), label, font=f["mono_s"], fill=(14, 20, 26))
+
+
+def _bom_xray_graph(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                    f: dict, pal: dict) -> None:
+    """Three-level BOM trace: part -> company -> fab, with animated packets."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 440)))
+    alpha = _overlay_alpha(ov)
+    tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (170,), th=pal)
+    td.text((40, 24), str(ov.get("header", "BOM X-RAY")), font=f["card_m"], fill=pal["card_text"])
+    td.text((40, 64), str(ov.get("sub", "3-LEVEL TRACE  \u2022  PART \u2192 COMPANY \u2192 FAB")),
+            font=f["mono_xs"], fill=pal["card_dim"])
+    rows = ov.get("rows") or [{"part": "STM32H743ZIT6", "company": "STMicro", "fab": "Crolles 300mm"},
+                              {"part": "BMI088", "company": "Bosch", "fab": "Dresden Fab"}]
+    colx = (88, cw // 2, cw - 88)
+    top = 118
+    rh = max(88, (chh - 190) // max(1, len(rows)))
+    for li, lab in enumerate(("PART", "COMPANY", "FAB")):
+        td.text((colx[li] - td.textlength(lab, font=f["mono_xs"]) / 2, top - 30), lab,
+                font=f["mono_xs"], fill=pal["card_dim"])
+    for i, row in enumerate(rows):
+        ry = top + i * rh + rh / 2
+        p = _spring(min(1.0, max(0.0, (ov["local"] - 0.15 - i * 0.2) / 0.4)))
+        if p <= 0.01:
+            continue
+        cols = (row.get("color", "cyan"), "gold", row.get("fab_color", "pink"))
+        edges = []
+        for li, key in enumerate(("part", "company", "fab")):
+            text = str(row.get(key, ""))
+            font = f["mono_b"] if li == 0 else f["mono_s"]
+            text = _fit_text(td, text, font, cw / 2 - 96)
+            tw = td.textlength(text, font=font)
+            bw = min(cw / 2 - 60, tw + 34)
+            bx = colx[li] - bw / 2
+            col = pal.get(str(cols[li]), pal["cyan"])
+            td.rounded_rectangle([bx, ry - 24, bx + bw, ry + 24], radius=12,
+                                 fill=pal["card_b"] + (255,), outline=col + (220,), width=2)
+            td.text((bx + 17, ry - 12), text, font=font, fill=pal["card_text"])
+            edges.append((bx, bx + bw))
+        for li in (0, 1):
+            a, b = edges[li][1] + 5, edges[li + 1][0] - 5
+            if b <= a:
+                continue
+            td.line([(a, ry), (b, ry)], fill=pal["card_border"] + (255,), width=2)
+            ph = (float(ov["local"]) * 0.55 + i * 0.4 + li * 0.22) % 1.0
+            px = a + (b - a) * ph
+            td.ellipse([px - 5, ry - 5, px + 5, ry + 5], fill=pal["cyan"] + (255,))
+    foot = str(ov.get("footer", "AIR-GAPPED \u2022 0 BYTES SENT TO CLOUD"))
+    fw = td.textlength(foot, font=f["mono_s"]) + 40
+    fx, fy = (cw - fw) / 2, chh - 58
+    td.rounded_rectangle([fx, fy, fx + fw, fy + 38], radius=19, fill=pal["cyan"] + (38,),
+                         outline=pal["cyan"] + (200,))
+    td.text((fx + 20, fy + 6), foot, font=f["mono_s"], fill=pal["card_text"])
+    if alpha < 0.999:
+        tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+    frame.paste(tile, (ox - 20, oy - 20), tile)
+
+
+def _connector_status_grid(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                           f: dict, pal: dict) -> None:
+    """Five enterprise connectors, all honestly UNVERIFIED while offline."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 500)))
+    alpha = _overlay_alpha(ov)
+    tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["gold"] + (170,), th=pal)
+    td.text((40, 24), str(ov.get("header", "ENTERPRISE CONNECTORS")),
+            font=f["card_m"], fill=pal["card_text"])
+    ver = str(ov.get("version", "OFFLINE v1.0.0"))
+    td.text((cw - 40 - td.textlength(ver, font=f["mono_xs"]), 34), ver,
+            font=f["mono_xs"], fill=pal["card_dim"])
+    rows = ov.get("rows") or []
+    top = 100
+    rh = min(64, (chh - 190) // max(1, len(rows)))
+    for i, row in enumerate(rows):
+        p = _spring(min(1.0, max(0.0, (ov["local"] - 0.1 - i * 0.12) / 0.35)))
+        if p <= 0.01:
+            continue
+        yy = top + i * rh
+        slide = int((1 - p) * 40)
+        td.rounded_rectangle([40 + slide, yy, cw - 24 + slide, yy + rh - 10], radius=12,
+                             fill=pal["card_b"] + (255,), outline=pal["card_border"] + (255,), width=1)
+        td.text((56 + slide, yy + 9), str(row.get("id", "")), font=f["mono_b"],
+                fill=pal["card_text"])
+        what = _fit_text(td, str(row.get("what", "")), f["card_s"], cw - 560)
+        td.text((190 + slide, yy + 12), what, font=f["card_s"], fill=pal["card_dim"])
+        stat = str(row.get("status", "UNVERIFIED (OFFLINE)"))
+        sw = td.textlength(stat, font=f["mono_xs"]) + 32
+        sx = cw - 32 - sw + slide
+        td.rounded_rectangle([sx, yy + 7, sx + sw, yy + rh - 17], radius=12,
+                             fill=pal["gold"] + (36,), outline=pal["gold"] + (220,))
+        td.ellipse([sx + 10, yy + rh / 2 - 12, sx + 18, yy + rh / 2 - 4], fill=pal["gold"] + (255,))
+        td.text((sx + 24, yy + 11), stat, font=f["mono_xs"], fill=pal["gold"])
+    foot = str(ov.get("footer", "15m Enterprise Polling Ready"))
+    td.text((40, chh - 48), foot, font=f["mono_s"], fill=pal["card_dim"])
+    td.ellipse([cw - 54, chh - 44, cw - 42, chh - 32], fill=pal["gold"] + (200,))
+    if alpha < 0.999:
+        tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+    frame.paste(tile, (ox - 20, oy - 20), tile)
+
+
+
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     w, h = frame.size
     x, y, tw, th = _terminal_rect(cfg)
@@ -906,7 +1171,13 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     d = ImageDraw.Draw(frame)
     for ov in _badges(cfg, f, t):
         k = ov["kind"]
-        if k == "check":
+        if k == "screen_clip":
+            _screen_clip(frame, cfg, ov, d, f, pal)
+        elif k == "bom_xray_graph":
+            _bom_xray_graph(frame, cfg, ov, d, f, pal)
+        elif k == "connector_status_grid":
+            _connector_status_grid(frame, cfg, ov, d, f, pal)
+        elif k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":
             star_col = ov.get("color")
@@ -2405,7 +2676,7 @@ def mascot_at(cfg: dict, t: float) -> tuple[int, int, float, float]:
         py = min(py, 1460)
     moving = abs(tx - px) + abs(ty - py) > 20
     p = min(1.0, max(0.0, (t - float(sc.get("start", 0))) / MASCOT_GLIDE_SECS)) if moving else 1.0
-    e = _spring(p)
+    e = _ease(p) if str(cfg.get("mascot_glide", "spring")) == "cubic" else _spring(p)
     x = px + (tx - px) * e
     y = py + (ty - py) * e
     hop = 44.0 * math.sin(math.pi * min(1.0, p)) if moving else 0.0

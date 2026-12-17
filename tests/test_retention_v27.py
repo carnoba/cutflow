@@ -535,3 +535,77 @@ def test_overlay_handoff_is_contiguous():
         {"start": 5.0, "events": [{"t": 0.0, "kind": "blind_pen_tracker", "dur": 99}]}]}
     for t in (4.98, 5.0, 5.02, 5.4):
         assert reel._badges(cfg, {}, t), t
+
+
+def test_silicon_vault_theme_and_wafer_bot():
+    import numpy as np
+    from cutflow.explainer import reel, mascot
+    th = reel.theme({"theme": "silicon_vault"})
+    assert th["bg"] == (16, 21, 28) and th["card_a"] == (232, 230, 223)
+    assert th["cyan"] == (94, 198, 216) and th["gold"] == (200, 138, 75)
+    assert th["pink"] == (217, 107, 107)
+    assert "wafer_bot" in mascot.MASCOT_STYLES
+    for state in ("curious", "scanning", "alert", "proud", "idle", "amazed"):
+        tile = mascot.mascot_tile("wafer_bot", 1.2, state, mouth=0.6)
+        arr = np.asarray(tile)
+        assert arr.shape[:2] == (mascot.TH, mascot.TW)
+        assert int(arr[..., 3].max()) > 0
+
+
+def test_silicon_vault_overlays_render():
+    import numpy as np
+    from cutflow.explainer import reel
+    events = [
+        {"t": 0.0, "kind": "bom_xray_graph", "dur": 4, "y": 560, "h": 460},
+        {"t": 0.0, "kind": "connector_status_grid", "dur": 4, "y": 520, "h": 520,
+         "rows": [{"id": "CNX-003", "what": "DET-01"}, {"id": "CNX-004", "what": "Sanctions"},
+                  {"id": "CNX-006", "what": "PCN / EOL / DET-03"},
+                  {"id": "CNX-007", "what": "Lead-Times"}, {"id": "CNX-008", "what": "ISO / IATF"}]},
+    ]
+    cfg = {"theme": "silicon_vault", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    for ev in events:
+        one = dict(cfg, scenes=[{"start": 0.0, "events": [ev]}])
+        frame = stage.copy()
+        reel.draw_overlays(frame, one, f, 2.0)
+        diff = int(np.abs(np.asarray(frame).astype(int) - np.asarray(stage).astype(int)).sum())
+        assert diff > 0, ev["kind"]
+
+
+def test_crop_keyframes_and_focus_mapping():
+    from cutflow.explainer import reel
+    static = (0.2, 0.1, 0.8, 0.9)
+    assert reel._crop_at(static, 3.0) == static
+    keys = [[0.0, 0.0, 0.0, 0.5, 0.5], [2.0, 0.5, 0.5, 1.0, 1.0]]
+    assert reel._crop_at(keys, -1.0) == (0.0, 0.0, 0.5, 0.5)
+    assert reel._crop_at(keys, 2.0) == (0.5, 0.5, 1.0, 1.0)
+    assert reel._crop_at(keys, 1.0) == (0.25, 0.25, 0.75, 0.75)
+    mapped = reel._focus_map((0.25, 0.25, 0.5, 0.5), (0.0, 0.0, 0.5, 0.5),
+                             0, 0, 500, 500, (0, 0, 500, 500))
+    assert mapped == (250, 250, 500, 500)
+
+
+def test_token_joining_keeps_technical_tokens():
+    from cutflow.explainer import kinetic_captions as kc
+    merged = [w for w, _ in kc.merge_tokens(
+        [("COV-01", 0.0), ("and", 0.2), ("COV-02", 0.4), ("v1.0.0", 0.6),
+         ("DET-03", 0.8), ("BMI088", 1.0), ("STM32H743ZIT6", 1.2)])]
+    for tok in ("COV-01", "COV-02", "v1.0.0", "DET-03", "BMI088", "STM32H743ZIT6"):
+        assert tok in merged
+
+
+def test_sfx_reel_aliases():
+    from cutflow import sfx_engine
+    for name in ("sub_bass_thump", "chip_tick", "radar_ping", "verified_chime", "lock_click"):
+        assert name in sfx_engine.GENERATORS
+
+
+def test_mascot_cubic_glide():
+    from cutflow.explainer import reel
+    cfg = {"mascot_glide": "cubic", "scenes": [
+        {"start": 0.0, "mascot_anchor": [200, 1330]},
+        {"start": 1.0, "mascot_anchor": [800, 1330]}]}
+    assert reel.mascot_at(cfg, 1.0)[0] == 200
+    assert reel.mascot_at(cfg, 1.16)[0] > 500
+    assert reel.mascot_at(cfg, 1.32)[0] == 800

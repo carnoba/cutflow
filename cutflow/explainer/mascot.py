@@ -879,8 +879,109 @@ def _drone_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
     return img.resize((TW, TH), Image.LANCZOS)
 
 
+def _wafer_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+                blink_period: float = BLINK_PERIOD, pose: str = "") -> Image.Image:
+    """wafer_bot: microchip die, gold bonding pins, cyan visor, four moods."""
+    W, H = TW * SS, TH * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    s = SS
+    st = state if state in ("curious", "scanning", "alert", "proud") else {
+        "happy": "proud", "hype": "proud", "cool": "scanning", "smug": "scanning",
+        "amazed": "alert", "panic": "alert", "shocked": "alert", "point": "curious",
+    }.get(state, "curious")
+    hover = -abs(math.sin(t * 2.4)) * 4.0
+    dy = hover + head_dy
+    cx = 100.0
+    top, bot = 62.0 + dy, 186.0 + dy
+    left, right = 46.0, 154.0
+
+    die, die_lo = (24, 32, 43), (14, 20, 28)
+    edge, copper = (58, 74, 92), (200, 138, 75)
+    cyan, sage, coral = (94, 198, 216), (79, 181, 138), (217, 107, 107)
+    visor_col = coral if st == "alert" else (sage if st == "proud" else cyan)
+
+    d.ellipse([62 * s, 206 * s, 138 * s, 222 * s], fill=(0, 0, 0, 60))
+    if st == "alert":
+        pulse = 0.5 + 0.5 * math.sin(t * 8.0)
+        for k, a in ((18, int(20 + 34 * pulse)), (9, int(34 + 44 * pulse))):
+            d.rounded_rectangle([(left - k) * s, (top - k) * s, (right + k) * s, (bot + k) * s],
+                                radius=int((18 + k) * s), fill=coral + (a,))
+
+    for i in range(5):
+        py = top + 16 + i * 20
+        d.rounded_rectangle([(left - 12) * s, py * s, left * s, (py + 7) * s],
+                            radius=2 * s, fill=copper + (255,))
+        d.rounded_rectangle([right * s, py * s, (right + 12) * s, (py + 7) * s],
+                            radius=2 * s, fill=copper + (255,))
+    for i in range(3):
+        px = cx - 30 + i * 30
+        d.rounded_rectangle([px * s, (top - 12) * s, (px + 7) * s, top * s],
+                            radius=2 * s, fill=copper + (255,))
+        d.rounded_rectangle([px * s, bot * s, (px + 7) * s, (bot + 12) * s],
+                            radius=2 * s, fill=copper + (255,))
+
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle([left * s, top * s, right * s, bot * s],
+                                          radius=18 * s, fill=255)
+    grad = Image.new("RGBA", img.size)
+    gd = ImageDraw.Draw(grad)
+    for yy in range(int(top * s), int(bot * s)):
+        tt = (yy - top * s) / max(1, (bot - top) * s)
+        gd.line([(0, yy), (img.width, yy)], fill=_lerp(die, die_lo, tt) + (255,))
+    img.paste(grad, (0, 0), mask)
+    d.rounded_rectangle([left * s, top * s, right * s, bot * s], radius=18 * s,
+                        outline=edge + (255,), width=2 * s)
+    d.line([(left + 20) * s, (top + 3) * s, (right - 20) * s, (top + 3) * s],
+           fill=(84, 102, 122, 255), width=2 * s)
+    d.pieslice([(cx - 7) * s, (top - 4) * s, (cx + 7) * s, (top + 8) * s], 0, 180,
+               fill=(10, 14, 20, 255))
+    for gx in (left + 10, right - 16):
+        for gy in (bot - 18, bot - 34):
+            d.rectangle([gx * s, gy * s, (gx + 6) * s, (gy + 6) * s], fill=copper + (140,))
+
+    vx0, vy0, vx1, vy1 = cx - 40, top + 22, cx + 40, top + 62
+    d.rounded_rectangle([vx0 * s, vy0 * s, vx1 * s, vy1 * s], radius=9 * s,
+                        fill=(5, 9, 13, 255), outline=visor_col + (255,), width=2 * s)
+    blink = _blink(t, blink_period)
+    ey = (vy0 + vy1) / 2
+    for ex in (cx - 15, cx + 15):
+        if blink:
+            d.line([(ex - 7) * s, ey * s, (ex + 7) * s, ey * s],
+                   fill=visor_col + (255,), width=3 * s)
+        elif st == "proud":
+            d.arc([(ex - 8) * s, (ey - 2) * s, (ex + 8) * s, (ey + 10) * s], 200, 340,
+                  fill=visor_col + (255,), width=3 * s)
+        elif st == "scanning":
+            d.rounded_rectangle([(ex - 8) * s, (ey - 2) * s, (ex + 8) * s, (ey + 2) * s],
+                                radius=2 * s, fill=visor_col + (255,))
+        else:
+            rr = 7 if st == "alert" else 6
+            lift = 2 if (st == "curious" and ex > cx) else 0
+            d.ellipse([(ex - rr) * s, (ey - rr - lift) * s, (ex + rr) * s, (ey + rr - lift) * s],
+                      fill=visor_col + (255,))
+            d.ellipse([(ex - 1.5) * s, (ey - 2 - lift) * s, (ex + 1.5) * s, (ey + 1 - lift) * s],
+                      fill=(8, 12, 18, 255))
+    if st == "scanning":
+        sx = cx - 34 + ((t * 42) % 68)
+        d.line([sx * s, (vy0 + 4) * s, sx * s, (vy1 - 4) * s], fill=(255, 255, 255, 90), width=2 * s)
+
+    _led_mouth(d, s, cx, vy1 + 16, mouth, visor_col)
+
+    if st == "proud":
+        p = 0.7 + 0.3 * math.sin(t * 5.0)
+        d.ellipse([(cx + 42) * s, (bot - 34) * s, (cx + 58) * s, (bot - 18) * s],
+                  fill=sage + (int(120 * p),))
+        d.line([(cx + 46) * s, (bot - 26) * s, (cx + 50) * s, (bot - 22) * s,
+                (cx + 55) * s, (bot - 30) * s], fill=(255, 255, 255, 255), width=2 * s)
+    d.line([cx * s, (top - 12) * s, cx * s, (top - 24) * s], fill=edge + (255,), width=2 * s)
+    d.ellipse([(cx - 4) * s, (top - 30) * s, (cx + 4) * s, (top - 22) * s],
+              fill=(coral if st == "alert" else (sage if st == "proud" else cyan)) + (255,))
+    return img.resize((TW, TH), Image.LANCZOS)
+
+
 MASCOT_STYLES = ("director_bot", "cyber_orb", "pixel_fox", "keycap_classic", "cyber_raccoon",
-                 "cipher_drone")
+                 "cipher_drone", "wafer_bot")
 
 
 _GLOW: Image.Image | None = None
@@ -918,6 +1019,9 @@ def mascot_tile(style: str, t: float, state: str, mouth: float = 0.0, head_dy: f
                              pose=pose)
     if style == "cipher_drone":
         return _drone_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period,
+                           pose=pose)
+    if style == "wafer_bot":
+        return _wafer_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period,
                            pose=pose)
     return _tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
 
