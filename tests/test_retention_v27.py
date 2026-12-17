@@ -489,3 +489,20 @@ def test_caption_slots_never_collide_at_peak_scale():
                  for (x, sw), wd in zip(slots, widths)]
         for (a0, b0), (a1, _) in zip(boxes, boxes[1:]):
             assert b0 <= a1 - 20, (scale, boxes)
+
+def test_normalized_reference_crops():
+    from cutflow.explainer import reel
+    assert reel._crop_px([0.095, 0.380, 0.470, 0.680], 720, 1280) == (68, 486, 270, 384)
+    assert reel._crop_px([20, 700, 480, 260], 720, 1280) == (20, 700, 480, 260)
+    x, y, w, h = reel._crop_px([0.110, 0.458, 0.850, 0.572], 720, 1280)
+    assert x == 79 and y == 586 and w == 533 and h == 146
+
+
+def test_pen_layout_compact_privacy_strip():
+    from cutflow.explainer import reel
+    lay = reel.pen_layout(820, track=True)
+    assert lay["main_y"] == lay["thumb_y"] + lay["thumb_h"] + 16   # 16px margin
+    core = lay["main_h"] - (lay["pane_y0"] - lay["main_y"])
+    assert abs(core / lay["main_h"] - 0.22) < 0.01                  # pane = bottom 22%
+    lay2 = reel.pen_layout(820, track=False)
+    assert lay2["thumb_h"] == 0 and lay2["main_h"] > lay["main_h"]

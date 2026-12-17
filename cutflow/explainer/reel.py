@@ -790,25 +790,60 @@ def _stamp(base: Image.Image, td: ImageDraw.ImageDraw, text: str, cx: float, cy:
 _CLIP_CACHE: dict = {}
 
 
-def _video_frames(path: str, ss: float, dur: float, crop: tuple[int, int, int, int],
-                  size: tuple[int, int], fps: int = 8) -> list:
-    """Extract (and cache) aspect-cover cropped frames from a reference clip."""
-    key = (str(path), round(ss, 2), round(dur, 2), tuple(crop), size, fps)
+def _crop_px(crop, src_w: int, src_h: int) -> tuple[int, int, int, int]:
+    """Crop rect in pixels: (x, y, w, h) or normalized (x0, y0, x1, y1) fractions."""
+    vals = [float(v) for v in crop]
+    if all(0.0 <= v <= 1.0 for v in vals) and any(v < 1.0 for v in vals):
+        x0, y0, x1, y1 = vals
+        return (int(round(x0 * src_w)), int(round(y0 * src_h)),
+                max(2, int(round((x1 - x0) * src_w))), max(2, int(round((y1 - y0) * src_h))))
+    x, y, w, h = [int(v) for v in vals]
+    return x, y, w, h
+
+
+def _video_frames(path: str, ss: float, dur: float, crop,
+                  size: tuple[int, int], fps: int = 8, mode: str = "cover") -> list:
+    """Extract (and cache) cropped frames from a reference clip.
+
+    ``crop`` accepts pixel (x, y, w, h) or normalized (x0, y0, x1, y1) fractions of
+    the probed source size. ``mode="contain"`` pillarboxes instead of stretching.
+    """
+    key = (str(path), round(ss, 2), round(dur, 2), tuple(crop), size, fps, mode)
     if key in _CLIP_CACHE:
         return _CLIP_CACHE[key]
     import shutil
     import tempfile
+    from cutflow.utils import ffprobe
+    info = json.loads(subprocess.run([ffprobe(), "-v", "error", "-select_streams", "v:0",
+                                     "-show_entries", "stream=width,height", "-of", "json",
+                                     str(path)], capture_output=True, text=True).stdout or "{}")
+    st = (info.get("streams") or [{}])[0]
+    x, y, w, h = _crop_px(crop, int(st.get("width", 720)), int(st.get("height", 1280)))
     td = Path(tempfile.mkdtemp(prefix="cutflow_clip_"))
-    x, y, w, h = [int(v) for v in crop]
-    vf = (f"crop={w}:{h}:{x}:{y},"
-          f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=increase,"
-          f"crop={size[0]}:{size[1]},fps={fps}")
+    if mode == "contain":
+        vf = (f"crop={w}:{h}:{x}:{y},"
+              f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=decrease,"
+              f"pad={size[0]}:{size[1]}:(ow-iw)/2:(oh-ih)/2:color=0x141A1D,fps={fps}")
+    else:
+        vf = (f"crop={w}:{h}:{x}:{y},"
+              f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=increase,"
+              f"crop={size[0]}:{size[1]},fps={fps}")
     subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-ss", str(ss), "-t", str(dur),
                     "-i", str(path), "-vf", vf, str(td / "f_%04d.png")], check=True)
     frames = [Image.open(fp).convert("RGB") for fp in sorted(td.glob("f_*.png"))]
     shutil.rmtree(td, ignore_errors=True)
     _CLIP_CACHE[key] = frames
     return frames
+
+
+def pen_layout(chh: int, track: bool) -> dict:
+    """Vertical layout for the CASE #1 card: thumb strip, main viewport, privacy pane."""
+    thumb_y = 78
+    thumb_h = 104 if track else 0
+    main_y = thumb_y + thumb_h + (16 if track else 26)
+    main_h = max(120, chh - main_y - 40)
+    return {"thumb_y": thumb_y, "thumb_h": thumb_h, "main_y": main_y,
+            "main_h": main_h, "pane_y0": main_y + int(main_h * 0.78)}   # bottom 22%
 
 
 def _pen_path(text: str, font, box_w: int, box_h: int,
@@ -1315,9 +1350,11 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
         elif k == "blind_pen_tracker":
-            ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 540)))
+            ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 820)))
             stage_name = str(ov.get("stage", "blind"))
             local = ov["local"]
+            is_track = stage_name == "track"
+            is_reveal = stage_name == "reveal"
             alpha = _ease(min(1.0, local / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
@@ -1329,135 +1366,114 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                     font=f["mono_s"], fill=pal["card_text"])
             reveal_text = str(ov.get("reveal_text", "Ai is scary"))
             video = str(ov.get("video") or "")
+            has_video = bool(video) and Path(video).exists()
+            lay = pen_layout(chh, is_track)
+            view_w, view_h = cw - 140, lay["main_h"]
             clip: list = []
-            if video and Path(video).exists():
+            if has_video and not is_reveal:
                 clip = _video_frames(video, float(ov.get("clip_ss", 0.0)),
-                                     float(ov.get("clip_dur", 10.5)),
-                                     tuple(ov.get("clip_crop") or (0, 0, 720, 1280)),
-                                     (cw - 140, int(chh * 0.44)))
+                                     float(ov.get("clip_dur", 10.0)),
+                                     tuple(ov.get("clip_crop") or (0, 0, 1, 1)),
+                                     (view_w, view_h), mode="contain")
             path_origin = (64, 214)
             strokes = _pen_path(reveal_text, f["card"], cw - 150, 130, origin=path_origin)
             total = sum(len(st) for st in strokes)
-
-            def _upto(frac: float):
-                out, n, lim = [], 0, frac * total
-                for st in strokes:
-                    take = []
-                    for pt in st:
-                        if n >= lim:
-                            break
-                        take.append(pt)
-                        n += 1
-                    if take:
-                        out.append(take)
+            write_p = _ease(min(1.0, max(0.0, local) / 2.8))
+            drawn, n, lim = [], 0, write_p * total
+            for st in strokes:
+                take = []
+                for pt in st:
                     if n >= lim:
                         break
-                return out
-
-            write_p = _ease(min(1.0, max(0.0, local) / 2.8))
-            drawn = _upto(write_p)
-            if clip:
-                idx = int(max(0.0, local) * 8) % len(clip)
-                tile.paste(clip[idx], (48, 118))
-            else:
-                ink = (30, 38, 43, 255)
-                for st in drawn:  # handwriting under the pane
-                    if len(st) > 1:
-                        td.line(st, fill=ink, width=6, joint="curve")
-                # angled ball-point pen at the current stroke point
-                tip = drawn[-1][-1] if drawn and drawn[-1] else (path_origin[0], path_origin[1] + 40)
-                ang = math.radians(-58 + 8 * math.sin(local * 3.0))
-                blen, bwid = 190, 22
-                bx, by = tip[0] - math.cos(ang) * blen, tip[1] - math.sin(ang) * blen
-                nx, ny = -math.sin(ang) * bwid / 2, math.cos(ang) * bwid / 2
-                td.polygon([(tip[0] + nx, tip[1] + ny), (bx + nx, by + ny),
-                            (bx - nx, by - ny), (tip[0] - nx, tip[1] - ny)],
-                           fill=(58, 74, 120, 255))
-                td.polygon([(tip[0], tip[1]), (tip[0] - math.cos(ang) * 20 + nx, tip[1] - math.sin(ang) * 20 + ny),
-                            (tip[0] - math.cos(ang) * 20 - nx, tip[1] - math.sin(ang) * 20 - ny)],
-                           fill=(190, 196, 205, 255))
-                td.polygon([(tip[0] - math.cos(ang) * 6, tip[1] - math.sin(ang) * 6),
-                            (tip[0] - math.cos(ang) * 34 + nx * 0.5, tip[1] - math.sin(ang) * 34 + ny * 0.5),
-                            (tip[0] - math.cos(ang) * 34 - nx * 0.5, tip[1] - math.sin(ang) * 34 - ny * 0.5)],
-                           fill=(20, 24, 30, 255))
-                td.rounded_rectangle([bx - nx * 1.4, by - ny * 1.4, bx + nx * 1.4, by + ny * 1.4],
-                                     radius=8, fill=(58, 74, 120, 255))
-                td.line([(bx, by), (bx - math.cos(ang) * 26, by - math.sin(ang) * 26)],
-                        fill=(210, 216, 224, 255), width=5)
-
-            if stage_name == "track":
-                for j in range(4):
-                    fx, fy = 44 + j * 178, 86
-                    td.rounded_rectangle([fx, fy, fx + 162, fy + 104], radius=10,
-                                         fill=(24, 30, 34, 255), outline=pal["card_border"])
-                    if clip:
-                        ti = int(len(clip) * (0.15 + 0.22 * j)) % len(clip)
-                        th2 = clip[ti]
-                        cw2 = max(1, int(th2.height * 162 / 104))
-                        left2 = max(0, (th2.width - cw2) // 2)
-                        tile.paste(th2.crop((left2, 0, left2 + cw2, th2.height))
-                                   .resize((162, 104), Image.LANCZOS), (fx, fy))
-                    cx0, cy0 = fx + 66 + 8 * math.sin(local * 2 + j), fy + 46 + 6 * math.cos(local * 2 + j)
-                    pang = math.radians(-58 + j * 9)
-                    td.polygon([(cx0, cy0), (cx0 - math.cos(pang) * 70, cy0 - math.sin(pang) * 70),
-                                (cx0 - math.cos(pang) * 70 + 10, cy0 - math.sin(pang) * 70 + 10),
-                                (cx0 + 6, cy0 + 6)], fill=(58, 74, 120, 255))
-                    td.line([(fx + 8, fy + 92), (fx + 154, fy + 92)], fill=pal["cyan"] + (180,), width=2)
-                    # crosshair dropping toward the hidden nib
-                    hx = fx + 81
-                    td.line([(hx, fy + 104), (hx, fy + 150)], fill=pal["pink"] + (200,), width=2)
-                    td.line([(hx - 10, fy + 140), (hx + 10, fy + 140)], fill=pal["pink"] + (200,), width=2)
-                coord = f"({int(max(60, 195 - local * 22))}, {int(375 + local * 12)})"
-                td.text((cw - 40 - td.textlength(coord, font=f["mono_b"]), 196), coord,
-                        font=f["mono_b"], fill=pal["pink"])
-                meta = "IMG_0288.MOV \u2022 6m 26s"
-                td.text((cw - 40 - td.textlength(meta, font=f["mono_s"]), chh - 42), meta,
-                        font=f["mono_s"], fill=pal["card_dim"])
-            elif stage_name == "reveal":
-                for st in drawn:
-                    if len(st) > 1:
-                        td.line(st, fill=pal["cyan"] + (230,), width=4, joint="curve")
-                p = _spring(min(1.0, max(0.0, local - 1.4) / 0.5))
-                if p > 0.02:
-                    sy = 292
-                    paper_img = None
-                    if video and Path(video).exists():
-                        pf = _video_frames(video, float(ov.get("paper_ss", 48.0)), 0.4,
-                                           tuple(ov.get("paper_crop") or (0, 0, 720, 1280)),
-                                           (cw - 128, 88), fps=2)
-                        paper_img = pf[0] if pf else None
-                    td.rounded_rectangle([60, sy, cw - 60, sy + 92], radius=8,
-                                        fill=(238, 234, 224, 255), outline=pal["card_border"])
-                    if paper_img is not None:
-                        tile.paste(paper_img, (64, sy + 4))
-                    else:
-                        td.text((78, sy + 10), reveal_text, font=f["card"], fill=(30, 38, 43))
-                    td.text((78, sy + 72), "REAL PAPER \u2022 RECOVERED", font=f["mono_xs"],
-                            fill=pal["card_dim"])
-                    _stamp(tile, td, "MATCHED", cw - 148, chh - 74, -14, (52, 128, 96), f["pill"],
-                           alpha=int(255 * p))
-
-            # frosted privacy pane over the lower 60% (slides down on the reveal)
-            slide = 0.0
-            if stage_name == "reveal":
-                slide = _ease(min(1.0, max(0.0, local - 1.6) / 1.2)) * (chh - int(chh * 0.65))
-            py0 = int(chh * 0.65 + slide)
-            py1 = chh - 8
-            if py1 - py0 > 30:
-                region = tile.crop((28, py0, cw + 12, py1)).filter(ImageFilter.GaussianBlur(12))
-                shade = Image.new("RGBA", region.size, (24, 30, 34, 190))
+                    take.append(pt)
+                    n += 1
+                if take:
+                    drawn.append(take)
+                if n >= lim:
+                    break
+            if not is_reveal:
+                vx, vy = 62, lay["main_y"]
+                td.rounded_rectangle([vx - 6, vy - 6, vx + view_w + 6, vy + view_h + 6], radius=12,
+                                     fill=(22, 28, 32, 255), outline=pal["card_border"])
+                if clip:
+                    idx = int(max(0.0, local) * 8) % len(clip)
+                    tile.paste(clip[idx], (vx, vy))
+                else:
+                    for st in drawn:
+                        if len(st) > 1:
+                            td.line(st, fill=(30, 38, 43, 255), width=6, joint="curve")
+                if is_track:
+                    for j in range(4):
+                        fx = 44 + j * ((cw - 88) // 4)
+                        fw2 = (cw - 88) // 4 - 12
+                        fy = lay["thumb_y"]
+                        td.rounded_rectangle([fx, fy, fx + fw2, fy + lay["thumb_h"]], radius=10,
+                                             fill=(24, 30, 34, 255), outline=pal["card_border"])
+                        if clip:
+                            ti = int(len(clip) * (0.15 + 0.22 * j)) % len(clip)
+                            th2 = clip[ti]
+                            cw2 = max(1, int(th2.height * fw2 / lay["thumb_h"]))
+                            left2 = max(0, (th2.width - cw2) // 2)
+                            tile.paste(th2.crop((left2, 0, left2 + cw2, th2.height))
+                                       .resize((fw2, lay["thumb_h"]), Image.LANCZOS), (fx, fy))
+                    hx = vx + int(view_w * (0.35 + 0.10 * math.sin(local * 1.6)))
+                    hy = vy + int(view_h * (0.32 + 0.08 * math.cos(local * 1.9)))
+                    for a0, b0 in (((hx - 34, hy), (hx - 8, hy)), ((hx + 8, hy), (hx + 34, hy)),
+                                   ((hx, hy - 34), (hx, hy - 8)), ((hx, hy + 8), (hx, hy + 34))):
+                        td.line([a0, b0], fill=pal["pink"] + (255,), width=3)
+                    td.ellipse([hx - 5, hy - 5, hx + 5, hy + 5], fill=pal["pink"] + (255,))
+                    for di in range(0, 90, 14):
+                        td.line([(hx, hy + 40 + di), (hx - 6, hy + 48 + di)],
+                                fill=pal["gold"] + (200,), width=2)
+                    coord = f"({int(max(60, 195 - local * 22))}, {int(375 + local * 12)})"
+                    td.text((cw - 40 - td.textlength(coord, font=f["mono_b"]), chh - 74), coord,
+                            font=f["mono_b"], fill=pal["pink"])
+                    meta = "IMG_0288.MOV \u2022 6m 26s"
+                    td.text((cw - 40 - td.textlength(meta, font=f["mono_s"]), chh - 42), meta,
+                            font=f["mono_s"], fill=pal["card_dim"])
+                # compact privacy strip: bottom 22% of the viewport only
+                py0, py1 = lay["pane_y0"], vy + view_h
+                region = tile.crop((vx, py0, vx + view_w, py1)).filter(ImageFilter.GaussianBlur(10))
+                shade = Image.new("RGBA", region.size, (24, 30, 34, 170))
                 region = Image.alpha_composite(region, shade)
                 mask = Image.new("L", region.size, 0)
                 ImageDraw.Draw(mask).rounded_rectangle([0, 0, region.width - 1, region.height - 1],
-                                                      radius=18, fill=255)
-                tile.paste(region, (28, py0), mask)
-                if py1 - py0 > 90:
-                    pill = "TIP & PAPER HIDDEN"
-                    pw = td.textlength(pill, font=f["mono_s"]) + 34
-                    cxp = cw / 2 - pw / 2
-                    td.rounded_rectangle([cxp, py0 + 14, cxp + pw, py0 + 54], radius=20,
-                                         fill=pal["pink"] + (210,))
-                    td.text((cxp + 17, py0 + 20), pill, font=f["mono_s"], fill=(20, 24, 28))
+                                                      radius=12, fill=255)
+                tile.paste(region, (vx, py0), mask)
+                pill = "TIP & PAPER HIDDEN"
+                pw = td.textlength(pill, font=f["mono_s"]) + 34
+                cxp = cw / 2 - pw / 2
+                td.rounded_rectangle([cxp, py0 + 10, cxp + pw, py0 + 48], radius=19,
+                                     fill=pal["pink"] + (210,))
+                td.text((cxp + 17, py0 + 15), pill, font=f["mono_s"], fill=(20, 24, 28))
+            else:
+                for st in drawn:
+                    if len(st) > 1:
+                        td.line(st, fill=pal["cyan"] + (230,), width=4, joint="curve")
+                p = _spring(min(1.0, max(0.0, local - 1.2) / 0.5))
+                if p > 0.02 and has_video:
+                    top_rect = tuple(ov.get("panel_top") or (0.11, 0.458, 0.85, 0.572))
+                    bot_rect = tuple(ov.get("panel_bottom") or (0.07, 0.625, 0.89, 0.775))
+                    top_img = _video_frames(video, float(ov.get("paper_ss", 51.0)), 0.2, top_rect,
+                                            (cw - 140, 104), fps=2)
+                    bot_img = _video_frames(video, float(ov.get("paper_ss", 51.0)), 0.2, bot_rect,
+                                            (cw - 140, 120), fps=2)
+                    ty = 258
+                    td.text((62, ty - 24), "ASTRA RECONSTRUCTION", font=f["mono_xs"],
+                            fill=pal["card_dim"])
+                    td.rounded_rectangle([56, ty - 4, cw - 40, ty + 108], radius=8,
+                                         fill=(250, 248, 242, 255), outline=pal["card_border"])
+                    if top_img:
+                        tile.paste(top_img[0], (62, ty + 2))
+                    by = ty + 140
+                    td.text((62, by - 24), "REAL PAPER \u2022 RECOVERED", font=f["mono_xs"],
+                            fill=pal["card_dim"])
+                    td.rounded_rectangle([56, by - 4, cw - 40, by + 124], radius=8,
+                                         fill=(238, 234, 224, 255), outline=pal["card_border"])
+                    if bot_img:
+                        tile.paste(bot_img[0], (62, by + 2))
+                    _stamp(tile, td, "MATCHED", cw - 150, chh - 70, -12, (52, 128, 96), f["pill"],
+                           alpha=int(255 * p))
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
