@@ -414,9 +414,9 @@ def test_forensic_noir_theme_and_drone():
     import numpy as np
     from cutflow.explainer import reel, mascot
     th = reel.theme({"theme": "forensic_noir"})
-    assert th["bg"] == (12, 14, 18) and th["card_a"] == (240, 234, 214)
-    assert th["pink"] == (255, 46, 76) and th["gold"] == (255, 184, 0)
-    assert th["cyan"] == (56, 242, 175)
+    assert th["bg"] == (27, 34, 38) and th["card_a"] == (231, 226, 216)
+    assert th["pink"] == (207, 110, 110) and th["gold"] == (216, 166, 94)
+    assert th["cyan"] == (110, 184, 168)
     assert "cipher_drone" in mascot.MASCOT_STYLES
     for state in ("curious", "scanning", "shocked", "smirk", "alert"):
         tile = mascot.mascot_tile("cipher_drone", 1.2, state, mouth=0.6)

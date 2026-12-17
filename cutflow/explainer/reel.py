@@ -207,19 +207,19 @@ THEMES: dict[str, dict[str, str]] = {
         "card_dim": "#5B6B84", "card_border": "#C9BFA8",
         "gold": "#FFB703", "cyan": "#00F5D4", "pink": "#FF4D6D",
     },
-    # Forensic intelligence desk: charcoal, bone evidence cards, crimson/amber/mint.
+    # Forensic intelligence desk: warm matte sage-slate, parchment evidence cards, muted accents.
     "forensic_noir": {
-        "bg": "#0C0E12", "center": "#161B24", "dot": "#232A36",
-        "grid": "#1D2430", "reticle": "#FF2E4C",
-        "ink": "#F0EAD6", "caption_hi": "#FFB800", "accent2": "#38F2AF",
-        "term_bg": "#0F1319", "term_head": "#1A212C", "term_edge": "#2C3646",
-        "term_text": "#E8EDF5", "term_dim": "#8A96A8",
-        "key_deck": "#0D1117", "key_deck_edge": "#212936", "key_cap": "#181F2A",
-        "key_cap_top": "#242E3D", "key_front": "#0A0D12",
-        "glow_a": "#FF2E4C", "glow_b": "#38F2AF",
-        "card_a": "#F0EAD6", "card_b": "#E4DCC4", "card_text": "#11151C",
-        "card_dim": "#5A6472", "card_border": "#B9AF95",
-        "gold": "#FFB800", "cyan": "#38F2AF", "pink": "#FF2E4C",
+        "bg": "#1B2226", "center": "#252F34", "dot": "#2E3A3E",
+        "grid": "#2A3438", "reticle": "#CF6E6E",
+        "ink": "#E7E2D8", "caption_hi": "#D8A65E", "accent2": "#6EB8A8",
+        "term_bg": "#171D21", "term_head": "#222A2F", "term_edge": "#414D54",
+        "term_text": "#E7E2D8", "term_dim": "#8A979D",
+        "key_deck": "#1A2125", "key_deck_edge": "#2C363B", "key_cap": "#242D31",
+        "key_cap_top": "#313C41", "key_front": "#141A1D",
+        "glow_a": "#6EB8A8", "glow_b": "#D8A65E",
+        "card_a": "#E7E2D8", "card_b": "#DED8CB", "card_text": "#1E262B",
+        "card_dim": "#5E686E", "card_border": "#414D54",
+        "gold": "#D8A65E", "cyan": "#6EB8A8", "pink": "#CF6E6E",
     },
 }
 DEFAULT_THEME = "obsidian_indigo"
@@ -759,6 +759,29 @@ def _stamp(base: Image.Image, td: ImageDraw.ImageDraw, text: str, cx: float, cy:
     base.paste(tile, (int(cx - tile.width / 2), int(cy - tile.height / 2)), tile)
 
 
+
+def _pen_path(text: str, font, box_w: int, box_h: int,
+              origin: tuple[int, int]) -> list[list[tuple[float, float]]]:
+    """Stroke polylines traced from the text ink (column centroids) in tile coords."""
+    bb = font.getbbox(text)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    mask = Image.new("L", (tw + 4, th + 4), 0)
+    ImageDraw.Draw(mask).text((2 - bb[0], 2 - bb[1]), text, font=font, fill=255)
+    m = np.asarray(mask) > 60
+    sx, sy = box_w / max(1, tw), box_h / max(1, th)
+    strokes, cur = [], []
+    for x in range(0, tw + 4, 2):
+        ys = np.where(m[:, x])[0]
+        if len(ys) == 0:
+            if cur:
+                strokes.append(cur)
+                cur = []
+            continue
+        cur.append((origin[0] + x * sx, origin[1] + float(ys.mean()) * sy))
+    if cur:
+        strokes.append(cur)
+    return strokes
+
 def _rainbow_text(base: Image.Image, font, text: str, progress: float,
                   xy: tuple[int, int]) -> None:
     """Write ``text`` stroke-by-stroke in a rainbow gradient (revealed left to right)."""
@@ -1239,139 +1262,204 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
         elif k == "blind_pen_tracker":
-            cw, chh = int(ov.get("w", 860)), int(ov.get("h", 640))
-            ox, oy = int(ov.get("x", 110)), int(ov.get("y", 220))
+            cw, chh = int(ov.get("w", 740)), int(ov.get("h", 540))
+            ox, oy = int(ov.get("x", 170)), int(ov.get("y", 180))
             stage_name = str(ov.get("stage", "blind"))
             local = ov["local"]
             alpha = _ease(min(1.0, local / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
-            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["pink"] + (170,), th=pal)
-            td.text((40, 28), str(ov.get("header", "CASE #1 \u2022 PEN RECONSTRUCTION")),
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (150,), th=pal)
+            td.text((40, 24), str(ov.get("header", "CASE #1 \u2022 PEN RECONSTRUCTION")),
                     font=f["card_m"], fill=pal["card_text"])
             badge = "GPT-6.3 ASTRA"
-            td.text((cw - 40 - td.textlength(badge, font=f["mono_s"]), 34), badge,
+            td.text((cw - 40 - td.textlength(badge, font=f["mono_s"]), 30), badge,
                     font=f["mono_s"], fill=pal["pink"])
-            # top-down pen: blue cap + clear barrel
-            px = 150 + 70 * math.sin(local * 1.2)
-            py = 96 + 16 * math.sin(local * 2.0)
-            td.rounded_rectangle([px, py, px + 150, py + 36], radius=18, fill=(38, 92, 220, 255))
-            td.rounded_rectangle([px + 150, py + 9, px + 268, py + 27], radius=9,
-                                 fill=(205, 224, 244, 170))
-            td.ellipse([px - 14, py + 6, px + 14, py + 30], fill=(26, 56, 150, 255))
-            td.line([(px + 30, py + 8), (px + 120, py + 8)], fill=(130, 170, 250, 255), width=3)
-            if stage_name == "blind":
-                my0 = py + 64
-                for i, sx in enumerate(range(40, cw - 16, 26)):
-                    td.rectangle([sx, my0, sx + 13, chh - 24],
-                                 fill=((pal["pink"] if i % 2 == 0 else pal["gold"]) + (200,)))
-                td.rounded_rectangle([60, my0 + 70, cw - 60, my0 + 146], radius=14,
-                                     fill=(10, 12, 16, 230))
-                label = "BLIND CROP \u2014 TIP HIDDEN"
-                td.text(((cw - td.textlength(label, font=f["pill"])) / 2, my0 + 86), label,
-                        font=f["pill"], fill=(255, 255, 255))
-            elif stage_name == "track":
-                for j in range(5):
-                    fx, fy = 40 + j * 160, 150
-                    td.rounded_rectangle([fx, fy, fx + 140, fy + 190], radius=10,
-                                         fill=(18, 22, 30, 255), outline=pal["card_border"])
-                    capx = fx + 22 + 8 * j + 8 * math.sin(local * 2 + j)
-                    td.rounded_rectangle([capx, fy + 40, capx + 58, fy + 58], radius=9,
-                                         fill=(38, 92, 220, 255))
-                    td.rounded_rectangle([capx + 58, fy + 46, capx + 96, fy + 53], radius=4,
-                                         fill=(205, 224, 244, 150))
-                    sy = fy + ((local * 120 + j * 37) % 190)
-                    td.line([(fx + 4, sy), (fx + 136, sy)], fill=pal["cyan"] + (220,), width=2)
-                rx = 40 + 2 * 160 + 22 + 16 + 29 + 8 * math.sin(local * 2 + 2)
-                ry = 150 + 49
-                td.ellipse([rx - 30, ry - 30, rx + 30, ry + 30], outline=pal["pink"] + (255,), width=3)
-                for a0, b0 in (((rx - 46, ry), (rx - 14, ry)), ((rx + 14, ry), (rx + 46, ry)),
-                               ((rx, ry - 46), (rx, ry - 14)), ((rx, ry + 14), (rx, ry + 46))):
-                    td.line([a0, b0], fill=pal["pink"], width=2)
-                coord = f"({int(max(60, 195 - local * 25))}, {int(375 + local * 15)})"
-                td.text((cw - 40 - td.textlength(coord, font=f["mono_b"]), 152), coord,
+            reveal_text = str(ov.get("reveal_text", "Ai is scary"))
+            path_origin = (64, 214)
+            strokes = _pen_path(reveal_text, f["card"], cw - 150, 130, origin=path_origin)
+            total = sum(len(st) for st in strokes)
+
+            def _upto(frac: float):
+                out, n, lim = [], 0, frac * total
+                for st in strokes:
+                    take = []
+                    for pt in st:
+                        if n >= lim:
+                            break
+                        take.append(pt)
+                        n += 1
+                    if take:
+                        out.append(take)
+                    if n >= lim:
+                        break
+                return out
+
+            write_p = _ease(min(1.0, max(0.0, local) / 2.8))
+            drawn = _upto(write_p)
+            ink = (30, 38, 43, 255)
+            for st in drawn:  # handwriting under the pane
+                if len(st) > 1:
+                    td.line(st, fill=ink, width=6, joint="curve")
+            # angled ball-point pen at the current stroke point
+            tip = drawn[-1][-1] if drawn and drawn[-1] else (path_origin[0], path_origin[1] + 40)
+            ang = math.radians(-58 + 8 * math.sin(local * 3.0))
+            blen, bwid = 190, 22
+            bx, by = tip[0] - math.cos(ang) * blen, tip[1] - math.sin(ang) * blen
+            nx, ny = -math.sin(ang) * bwid / 2, math.cos(ang) * bwid / 2
+            td.polygon([(tip[0] + nx, tip[1] + ny), (bx + nx, by + ny),
+                        (bx - nx, by - ny), (tip[0] - nx, tip[1] - ny)],
+                       fill=(58, 74, 120, 255))
+            td.polygon([(tip[0], tip[1]), (tip[0] - math.cos(ang) * 20 + nx, tip[1] - math.sin(ang) * 20 + ny),
+                        (tip[0] - math.cos(ang) * 20 - nx, tip[1] - math.sin(ang) * 20 - ny)],
+                       fill=(190, 196, 205, 255))
+            td.polygon([(tip[0] - math.cos(ang) * 6, tip[1] - math.sin(ang) * 6),
+                        (tip[0] - math.cos(ang) * 34 + nx * 0.5, tip[1] - math.sin(ang) * 34 + ny * 0.5),
+                        (tip[0] - math.cos(ang) * 34 - nx * 0.5, tip[1] - math.sin(ang) * 34 - ny * 0.5)],
+                       fill=(20, 24, 30, 255))
+            td.rounded_rectangle([bx - nx * 1.4, by - ny * 1.4, bx + nx * 1.4, by + ny * 1.4],
+                                 radius=8, fill=(58, 74, 120, 255))
+            td.line([(bx, by), (bx - math.cos(ang) * 26, by - math.sin(ang) * 26)],
+                    fill=(210, 216, 224, 255), width=5)
+
+            if stage_name == "track":
+                for j in range(4):
+                    fx, fy = 44 + j * 178, 86
+                    td.rounded_rectangle([fx, fy, fx + 162, fy + 104], radius=10,
+                                         fill=(24, 30, 34, 255), outline=pal["card_border"])
+                    cx0, cy0 = fx + 66 + 8 * math.sin(local * 2 + j), fy + 46 + 6 * math.cos(local * 2 + j)
+                    pang = math.radians(-58 + j * 9)
+                    td.polygon([(cx0, cy0), (cx0 - math.cos(pang) * 70, cy0 - math.sin(pang) * 70),
+                                (cx0 - math.cos(pang) * 70 + 10, cy0 - math.sin(pang) * 70 + 10),
+                                (cx0 + 6, cy0 + 6)], fill=(58, 74, 120, 255))
+                    td.line([(fx + 8, fy + 92), (fx + 154, fy + 92)], fill=pal["cyan"] + (180,), width=2)
+                    # crosshair dropping toward the hidden nib
+                    hx = fx + 81
+                    td.line([(hx, fy + 104), (hx, fy + 150)], fill=pal["pink"] + (200,), width=2)
+                    td.line([(hx - 10, fy + 140), (hx + 10, fy + 140)], fill=pal["pink"] + (200,), width=2)
+                coord = f"({int(max(60, 195 - local * 22))}, {int(375 + local * 12)})"
+                td.text((cw - 40 - td.textlength(coord, font=f["mono_b"]), 196), coord,
                         font=f["mono_b"], fill=pal["pink"])
-                for di in range(0, 150, 16):
-                    td.line([(rx + di * 0.2, ry + 34 + di), (rx - 6 + di * 0.2, ry + 46 + di)],
-                            fill=pal["gold"] + (200,), width=2)
                 meta = "IMG_0288.MOV \u2022 6m 26s"
-                td.text((cw - 40 - td.textlength(meta, font=f["mono_s"]), chh - 48), meta,
+                td.text((cw - 40 - td.textlength(meta, font=f["mono_s"]), chh - 42), meta,
                         font=f["mono_s"], fill=pal["card_dim"])
-            else:
-                for gx in range(60, cw - 40, 40):
-                    td.line([(gx, 96), (gx, 360)], fill=pal["card_border"] + (110,), width=1)
-                for gy in range(96, 361, 40):
-                    td.line([(60, gy), (cw - 40, gy)], fill=pal["card_border"] + (110,), width=1)
-                reveal = str(ov.get("reveal_text", "Ai is scary"))
-                prog = _ease(min(1.0, max(0.0, local - 0.2) / 1.6))
-                _rainbow_text(tile, f["card"], reveal, prog, (76, 176))
-                if local > 2.0:
-                    p = _spring(min(1.0, (local - 2.0) / 0.5))
-                    off = int((1 - p) * cw)
-                    sy0 = 300
-                    td.rounded_rectangle([70 + off, sy0, 70 + off + 470, sy0 + 92], radius=8,
-                                         fill=(250, 246, 236, 255), outline=pal["card_border"])
-                    td.text((92 + off, sy0 + 12), reveal, font=f["card"], fill=(20, 24, 32))
-                    _stamp(tile, td, "MATCHED", 320, sy0 + 44, -14, (46, 160, 90), f["pill"],
+            elif stage_name == "reveal":
+                for st in drawn:
+                    if len(st) > 1:
+                        td.line(st, fill=pal["cyan"] + (230,), width=4, joint="curve")
+                p = _spring(min(1.0, max(0.0, local - 1.4) / 0.5))
+                if p > 0.02:
+                    sy = 292
+                    td.rounded_rectangle([60, sy, cw - 60, sy + 92], radius=8,
+                                        fill=(238, 234, 224, 255), outline=pal["card_border"])
+                    td.text((78, sy + 10), reveal_text, font=f["card"], fill=(30, 38, 43))
+                    td.text((78, sy + 72), "REAL PAPER \u2022 RECOVERED", font=f["mono_xs"],
+                            fill=pal["card_dim"])
+                    _stamp(tile, td, "MATCHED", cw - 148, chh - 74, -14, (52, 128, 96), f["pill"],
                            alpha=int(255 * p))
+
+            # frosted privacy pane over the lower 60% (slides down on the reveal)
+            slide = 0.0
+            if stage_name == "reveal":
+                slide = _ease(min(1.0, max(0.0, local - 1.6) / 1.2)) * (chh - 210)
+            py0 = int(210 + slide)
+            py1 = chh - 8
+            if py1 - py0 > 30:
+                region = tile.crop((28, py0, cw + 12, py1)).filter(ImageFilter.GaussianBlur(12))
+                shade = Image.new("RGBA", region.size, (24, 30, 34, 190))
+                region = Image.alpha_composite(region, shade)
+                mask = Image.new("L", region.size, 0)
+                ImageDraw.Draw(mask).rounded_rectangle([0, 0, region.width - 1, region.height - 1],
+                                                      radius=18, fill=255)
+                tile.paste(region, (28, py0), mask)
+                if py1 - py0 > 90:
+                    pill = "TIP & PAPER HIDDEN"
+                    pw = td.textlength(pill, font=f["mono_s"]) + 34
+                    cxp = cw / 2 - pw / 2
+                    td.rounded_rectangle([cxp, py0 + 14, cxp + pw, py0 + 54], radius=20,
+                                         fill=pal["pink"] + (210,))
+                    td.text((cxp + 17, py0 + 20), pill, font=f["mono_s"], fill=(20, 24, 28))
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
         elif k == "shredder_rebuild":
-            cw, chh = int(ov.get("w", 860)), int(ov.get("h", 620))
-            ox, oy = int(ov.get("x", 110)), int(ov.get("y", 220))
+            cw, chh = int(ov.get("w", 740)), int(ov.get("h", 560))
+            ox, oy = int(ov.get("x", 170)), int(ov.get("y", 180))
             local = ov["local"]
             alpha = _ease(min(1.0, local / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
-            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["gold"] + (170,), th=pal)
-            td.text((40, 26), "CASE #2 \u2022 SHREDDED PAPER", font=f["card_m"],
+            _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["gold"] + (150,), th=pal)
+            td.text((40, 22), "CASE #2 \u2022 SHREDDED PAPER", font=f["card_m"],
                     fill=pal["card_text"])
-            td.text((40, chh - 40), "ILLUSTRATIVE DEMO \u2022 CASE #2", font=f["mono_xs"],
+            td.text((40, chh - 38), "ILLUSTRATIVE DEMO \u2022 CASE #2", font=f["mono_xs"],
                     fill=pal["card_dim"])
-            doc_w, doc_h = 480, 330
-            doc_x, doc_y = (cw - doc_w) // 2, 106
+            doc_w, doc_h = 440, 280
+            doc_x, doc_y = (cw - doc_w) // 2, 110
             doc = Image.new("RGBA", (doc_w, doc_h), (0, 0, 0, 0))
             dd = ImageDraw.Draw(doc)
-            dd.rectangle([0, 0, doc_w - 1, doc_h - 1], fill=(250, 246, 236, 255),
-                         outline=(178, 168, 146, 255))
-            dd.text((16, 12), "CONFIDENTIAL", font=f["card_s"], fill=(150, 30, 40))
-            dd.text((16, 48), "BANK ACCT \u2022\u2022\u2022\u2022\u2022\u2022", font=f["mono_s"], fill=(30, 34, 42))
-            dd.text((16, 76), "SECRET MEMO", font=f["mono_s"], fill=(30, 34, 42))
-            for i in range(6):
-                dd.rectangle([16, 116 + i * 30, doc_w - 40 - i * 20, 124 + i * 30],
-                             fill=(90, 96, 110, 255))
-            n_strips = 20
-            sw = doc_w / n_strips
+            dd.rectangle([0, 0, doc_w - 1, doc_h - 1], fill=(238, 234, 224, 255),
+                         outline=(150, 144, 128, 255))
+            dd.text((14, 8), "CONFIDENTIAL", font=f["card_s"], fill=(140, 50, 55))
+            dd.text((14, 42), "BANK ACCT \u2022\u2022\u2022\u2022\u2022\u2022", font=f["mono_s"], fill=(30, 38, 43))
+            dd.text((14, 68), "SECRET MEMO", font=f["mono_s"], fill=(30, 38, 43))
+            for i in range(5):
+                dd.rectangle([14, 104 + i * 28, doc_w - 30 - i * 18, 112 + i * 28],
+                             fill=(96, 102, 110, 255))
+            cols, rows = 16, 5
+            pw, ph = doc_w / cols, doc_h / rows
             rng = np.random.default_rng(7)
-            scatter = [(float(rng.uniform(-50, 50)), float(rng.uniform(30, 150))) for _ in range(n_strips)]
-            for i in range(n_strips):
-                strip = doc.crop((int(i * sw), 0, int((i + 1) * sw), doc_h))
-                app = _spring(min(1.0, max(0.0, local - 0.9 - i * 0.02) / 0.35))
-                back = _spring(min(1.0, max(0.0, local - 3.3 - i * 0.03) / 0.40))
-                mix = app * (1.0 - back)
-                sx = doc_x + i * sw + scatter[i][0] * mix
-                sy = doc_y + scatter[i][1] * mix
-                tile.paste(strip, (int(sx), int(sy)), strip)
-            # shredder teeth over the top edge of the document
-            td.rectangle([doc_x - 10, doc_y - 26, doc_x + doc_w + 10, doc_y - 4], fill=(28, 33, 42, 255))
-            for i in range(0, doc_w + 20, 18):
-                td.polygon([(doc_x - 10 + i, doc_y - 4), (doc_x + 8 + i, doc_y - 4),
-                            (doc_x - 1 + i, doc_y + 8)], fill=(58, 66, 80, 255))
-            # scanner sweep + torn-edge match lines
-            if 1.8 <= local <= 3.4:
-                sp = (local - 1.8) / 1.6
-                sx = doc_x + sp * doc_w
-                td.line([(sx, doc_y - 10), (sx, doc_y + doc_h + 20)], fill=pal["cyan"] + (230,), width=3)
-                for i in range(1, n_strips):
-                    ex = doc_x + i * sw
-                    if abs(ex - sx) < 60:
-                        ty = doc_y + 120 + (i % 4) * 30
-                        td.line([(ex - 14, ty), (ex + 14, ty)], fill=pal["gold"] + (220,), width=2)
-            if local > 4.8:
-                p = _spring(min(1.0, (local - 4.8) / 0.45))
-                _stamp(tile, td, "RECONSTRUCTED", cw / 2 + 10, doc_y + doc_h / 2, -16,
-                       pal["pink"], f["pill"], alpha=int(245 * p))
+            n = cols * rows
+            scatter = [(float(rng.uniform(-80, 80)), float(rng.uniform(10, 120)),
+                        float(rng.uniform(-42, 42))) for _ in range(n)]
+            jitter = [int(rng.integers(0, 4)) for _ in range(n * 8)]
+            for j in range(rows):
+                for i in range(cols):
+                    idx = j * cols + i
+                    piece = doc.crop((int(i * pw), int(j * ph), int((i + 1) * pw), int((j + 1) * ph)))
+                    mask = Image.new("L", piece.size, 255)
+                    md = ImageDraw.Draw(mask)
+                    for yy in range(0, piece.height, 5):
+                        no = jitter[(idx * 8 + yy // 5) % len(jitter)]
+                        md.rectangle([0, yy, no, yy + 4], fill=0)
+                        md.rectangle([piece.width - 1 - no, yy, piece.width - 1, yy + 4], fill=0)
+                    app = _spring(min(1.0, max(0.0, local - 0.9 - idx * 0.004) / 0.30))
+                    back = _spring(min(1.0, max(0.0, local - 3.6 - idx * 0.012) / 0.35))
+                    mix = app * (1.0 - back)
+                    px = doc_x + i * pw + scatter[idx][0] * mix
+                    py = doc_y + j * ph + scatter[idx][1] * mix
+                    ang = scatter[idx][2] * mix
+                    if abs(ang) > 2:
+                        piece = piece.rotate(ang, expand=True, resample=Image.BICUBIC)
+                        mask = mask.rotate(ang, expand=True, resample=Image.BICUBIC)
+                    if mix > 0.05:
+                        sh = Image.new("RGBA", (piece.width + 6, piece.height + 6), (0, 0, 0, 0))
+                        sh.paste(piece, (3, 3), mask)
+                        tile.paste(sh, (int(px), int(py)), sh.point(lambda v: int(v * 0.35)))
+                    tile.paste(piece, (int(px), int(py)), mask)
+            # shredder teeth over the document top
+            td.rectangle([doc_x - 12, doc_y - 26, doc_x + doc_w + 12, doc_y - 4], fill=(28, 34, 38, 255))
+            for i in range(0, doc_w + 24, 16):
+                td.polygon([(doc_x - 12 + i, doc_y - 4), (doc_x + 4 + i, doc_y - 4),
+                            (doc_x - 4 + i, doc_y + 8)], fill=(64, 74, 80, 255))
+            # scan beam + torn-edge match vectors
+            if 1.8 <= local <= 3.6:
+                sp = (local - 1.8) / 1.8
+                sx = doc_x - 40 + sp * (doc_w + 80)
+                td.line([(sx, doc_y - 16), (sx, doc_y + doc_h + 40)], fill=pal["cyan"] + (220,), width=3)
+                matched = int(12 + sp * 52)
+                td.text((cw - 40 - td.textlength(f"edges matched: {matched}", font=f["mono_s"]), 214),
+                        f"edges matched: {matched}", font=f["mono_s"], fill=pal["cyan"])
+                mrng = np.random.default_rng(3)
+                for i in range(14):
+                    ex = doc_x + float(mrng.uniform(20, doc_w - 20))
+                    ey = doc_y + float(mrng.uniform(0, doc_h))
+                    if abs(ex - sx) < 120:
+                        td.line([(ex - 12, ey), (ex + 12, ey + 8)], fill=pal["gold"] + (200,), width=2)
+            if local > 5.2:
+                p = _spring(min(1.0, (local - 5.2) / 0.45))
+                _stamp(tile, td, "RECONSTRUCTED", cw - 152, chh - 70, -16, pal["pink"], f["pill"],
+                       alpha=int(240 * p))
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)

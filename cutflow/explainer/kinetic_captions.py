@@ -127,7 +127,7 @@ def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
     base_size = int(getattr(orig, "size", 86) or 86)
     d = ImageDraw.Draw(frame)
     widths = [d.textlength(w, font=orig) for w, _ in active["words"]]
-    space_w = max(24, int(round(orig.getlength(" "))))
+    space_w = max(28, int(round(orig.getlength(" "))))
     gaps = space_w * max(0, len(widths) - 1)   # never scaled by fit: >= 24px always
     fit = min(1.0, int(frame.size[0] * 0.80) / max(1.0, sum(widths) + gaps))
     fit_size = max(24, int(base_size * fit))

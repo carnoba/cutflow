@@ -780,11 +780,11 @@ def _drone_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
     body = (30, 38, 52)
     body_hi = (56, 68, 88)
     edge = (128, 142, 166)
-    crimson = (255, 46, 76)
-    mint = (56, 242, 175)
+    crimson = (207, 110, 110)
+    mint = (110, 184, 168)
     visor = crimson if state in ("alert", "shocked") else mint
     if state == "smirk":
-        visor = (255, 184, 0)
+        visor = (216, 166, 94)
 
     cx, cy = ox + 6 * cell, oy + 5.0 * cell
 
