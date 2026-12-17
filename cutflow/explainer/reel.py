@@ -1326,7 +1326,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                     font=f["card_m"], fill=pal["card_text"])
             badge = "GPT-6.3 ASTRA"
             td.text((cw - 40 - td.textlength(badge, font=f["mono_s"]), 30), badge,
-                    font=f["mono_s"], fill=pal["pink"])
+                    font=f["mono_s"], fill=pal["card_text"])
             reveal_text = str(ov.get("reveal_text", "Ai is scary"))
             video = str(ov.get("video") or "")
             clip: list = []
@@ -1334,7 +1334,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 clip = _video_frames(video, float(ov.get("clip_ss", 0.0)),
                                      float(ov.get("clip_dur", 10.5)),
                                      tuple(ov.get("clip_crop") or (0, 0, 720, 1280)),
-                                     (cw - 140, 250))
+                                     (cw - 140, int(chh * 0.44)))
             path_origin = (64, 214)
             strokes = _pen_path(reveal_text, f["card"], cw - 150, 130, origin=path_origin)
             total = sum(len(st) for st in strokes)
@@ -1440,8 +1440,8 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             # frosted privacy pane over the lower 60% (slides down on the reveal)
             slide = 0.0
             if stage_name == "reveal":
-                slide = _ease(min(1.0, max(0.0, local - 1.6) / 1.2)) * (chh - 210)
-            py0 = int(210 + slide)
+                slide = _ease(min(1.0, max(0.0, local - 1.6) / 1.2)) * (chh - int(chh * 0.65))
+            py0 = int(chh * 0.65 + slide)
             py1 = chh - 8
             if py1 - py0 > 30:
                 region = tile.crop((28, py0, cw + 12, py1)).filter(ImageFilter.GaussianBlur(12))
@@ -1536,7 +1536,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                         td.line([(ex - 12, ey), (ex + 12, ey + 8)], fill=pal["gold"] + (200,), width=2)
             if local > 5.2:
                 p = _spring(min(1.0, (local - 5.2) / 0.45))
-                _stamp(tile, td, "RECONSTRUCTED", cw - 152, chh - 70, -16, pal["pink"], f["pill"],
+                _stamp(tile, td, "RECONSTRUCTED", cw - 232, chh - 74, -16, pal["pink"], f["pill"],
                        alpha=int(240 * p))
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
@@ -1570,7 +1570,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 td.text((cw - 30 - pw + 15, ry + 34), chip, font=f["mono_s"], fill=(16, 18, 24))
                 if 0 < pp < 1:
                     td.rectangle([40, ry, cw - 24, ry + 96], fill=(255, 255, 255, int(110 * (1 - pp))))
-            my = 96 + len(rows[:4]) * 116 + 16
+            my = 96 + len(rows[:4]) * 116 + 20
             val = _ease(min(1.0, local / 3.0))
             td.rounded_rectangle([40, my, cw - 24, my + 42], radius=21, fill=(20, 24, 30, 255))
             fw = int((cw - 64) * val)
@@ -1580,12 +1580,12 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 td.line([(40 + kk, my + 4), (40 + kk, my + 38)], fill=col + (255,))
             td.text((54, my + 10), "OLD AI", font=f["mono_xs"], fill=(10, 12, 16))
             lab = "GPT-6.3 ASTRA"
-            td.text((cw - 30 - td.textlength(lab, font=f["mono_xs"]), my + 10), lab,
+            td.text((cw - 46 - td.textlength(lab, font=f["mono_xs"]), my + 10), lab,
                     font=f["mono_xs"], fill=(10, 12, 16))
             if val > 0.9:
                 pulse = 0.5 + 0.5 * math.sin(local * 8.0)
                 crit = "CRITICAL"
-                td.text(((cw - td.textlength(crit, font=f["pill"])) / 2, my + 54), crit,
+                td.text(((cw - td.textlength(crit, font=f["pill"])) / 2, my + 58), crit,
                         font=f["pill"], fill=pal["pink"] + (int(150 + 100 * pulse),))
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))

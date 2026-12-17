@@ -109,6 +109,23 @@ def _scaled_font(font, px: int):
     return _FONT_CACHE[key]
 
 
+def layout_slots(widths: list[float], space_w: int = 28) -> tuple[list[tuple[float, float]], float]:
+    """Fixed centre slots sized for the peak spring scale, so pops never collide.
+
+    Each word gets a slot of ``width * (1 + BOUNCE)`` and slots are separated by
+    ``space_w``; a word at any scale up to the peak stays inside its slot.
+    Returns [(slot_x, slot_w)], total_width.
+    """
+    gap = max(int(space_w), 34)
+    slots = [(wd * (1.0 + BOUNCE), gap) for wd in widths]
+    total = sum(s for s, _ in slots) + gap * max(0, len(slots) - 1)
+    out, x = [], 0.0
+    for sw, _ in slots:
+        out.append((x, sw))
+        x += sw + gap
+    return out, total
+
+
 def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
          y: int, max_words: int = 3, pauses: list[tuple[float, float]] | None = None,
          mask: bool = False) -> bool:
@@ -128,22 +145,18 @@ def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
     d = ImageDraw.Draw(frame)
     widths = [d.textlength(w, font=orig) for w, _ in active["words"]]
     space_w = max(28, int(round(orig.getlength(" "))))
-    gaps = space_w * max(0, len(widths) - 1)   # never scaled by fit: >= 24px always
-    fit = min(1.0, int(frame.size[0] * 0.80) / max(1.0, sum(widths) + gaps))
+    slots, total = layout_slots(widths, space_w)
+    fit = min(1.0, int(frame.size[0] * 0.80) / max(1.0, total))
     fit_size = max(24, int(base_size * fit))
-    # clamp the spring bounce so a popped burst never overflows the frame
-    scales = [spring_scale(t - start) for _, start in active["words"]]
-    room = int(frame.size[0] * 0.80)
-    popped = sum(wd * sc for wd, sc in zip(widths, scales)) * fit + gaps
-    if popped > room:
-        k = (room - gaps) / max(1.0, popped - gaps)
-        scales = [1.0 + (sc - 1.0) * k for sc in scales]
-    line_w = sum(wd * sc for wd, sc in zip(widths, scales)) * fit + gaps
-    x = frame.size[0] / 2 - line_w / 2
-    for (word, start), wd, sc in zip(active["words"], widths, scales):
+    line_w = total * fit
+    x0 = frame.size[0] / 2 - line_w / 2
+    for (word, start), wd, (sx, sw) in zip(active["words"], widths, slots):
+        sc = spring_scale(t - start)
         font = _scaled_font(orig, round(fit_size * sc))
         col = word_color(word)
         shown = mask_word(word, mask)
+        drawn_w = wd * fit * sc
+        x = x0 + (sx + sw / 2) * fit - drawn_w / 2
         yy = y - (font.size - base_size) * 0.6
         if sc > 1.02:  # soft glow while popping
             glow = Image.new("RGBA", frame.size, (0, 0, 0, 0))
@@ -151,7 +164,6 @@ def draw(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
                                      fill=col + (int(90 * (sc - 1.0) / BOUNCE),))
             frame.paste(glow, (0, 0), glow)
         d.text((x, yy), shown, font=font, fill=col)
-        x += wd * fit + space_w
     return True
 
 

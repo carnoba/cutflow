@@ -478,3 +478,14 @@ def test_show_terminal_false_omits_chrome_and_widens_cards():
     ox, oy, cw, chh = reel.card_box(cfg, {}, 540)
     assert cw == 920 and ox == 80
     assert reel.card_box({"show_terminal": True}, {}, 540)[2] == 740
+
+def test_caption_slots_never_collide_at_peak_scale():
+    from cutflow.explainer import kinetic_captions as kc
+    widths = [210.0, 120.0, 260.0]   # e.g. "watching the whole"
+    slots, total = kc.layout_slots(widths, space_w=28)
+    assert total > sum(widths)
+    for scale in (1.0, 1.05, 1.12, 1.2, 1.24, 1.25):
+        boxes = [(x + (sw - wd * scale) / 2, x + (sw - wd * scale) / 2 + wd * scale)
+                 for (x, sw), wd in zip(slots, widths)]
+        for (a0, b0), (a1, _) in zip(boxes, boxes[1:]):
+            assert b0 <= a1 - 20, (scale, boxes)
