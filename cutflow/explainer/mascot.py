@@ -768,7 +768,119 @@ def _raccoon_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0
     return img.resize((TW, TH), Image.LANCZOS)
 
 
-MASCOT_STYLES = ("director_bot", "cyber_orb", "pixel_fox", "keycap_classic", "cyber_raccoon")
+def _drone_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+                blink_period: float = BLINK_PERIOD, pose: str = "") -> Image.Image:
+    W, H = TW * SS, TH * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    s = SS
+    hover = math.sin(t * 2.6) * 7 * s
+    ox, oy = 40 * s, 118 * s + hover + head_dy * s
+    cell = 10 * s
+    body = (30, 38, 52)
+    body_hi = (56, 68, 88)
+    edge = (128, 142, 166)
+    crimson = (255, 46, 76)
+    mint = (56, 242, 175)
+    visor = crimson if state in ("alert", "shocked") else mint
+    if state == "smirk":
+        visor = (255, 184, 0)
+
+    cx, cy = ox + 6 * cell, oy + 5.0 * cell
+
+    # studio rim glow
+    halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(halo)
+    for k, a in ((12, 18), (6, 30)):
+        hd.ellipse([cx - 8 * cell - k, cy - 6 * cell - k, cx + 8 * cell + k, cy + 6 * cell + k],
+                   fill=visor + (a,))
+    img.alpha_composite(halo)
+
+    # dual hovering fins
+    fin_y = oy + 2.6 * cell
+    scan = (math.sin(t * 5.0) * 0.5 + 0.5) if state == "scanning" else 0.3
+    for fx, flip in ((-1.6, 1), (11.6, -1)):
+        d.rounded_rectangle([ox + fx * cell, fin_y, ox + (fx + 2.0) * cell, fin_y + 2.2 * cell],
+                            radius=int(0.8 * cell), fill=body_hi + (255,),
+                            outline=edge + (255,), width=2)
+        d.ellipse([ox + (fx + 0.5) * cell, fin_y + 2.6 * cell,
+                   ox + (fx + 1.5) * cell, fin_y + 3.6 * cell],
+                  fill=visor + (int(120 + 120 * scan),))
+
+    # rounded-hex tactical body
+    r = 4.4 * cell
+    pts = [(cx + r * math.cos(math.radians(30 + 60 * i)),
+            cy + r * math.sin(math.radians(30 + 60 * i))) for i in range(6)]
+    d.polygon(pts, fill=body + (255,))
+    d.line(pts + [pts[0]], fill=edge + (255,), width=4)
+    d.line([(pts[1][0], pts[1][1]), (pts[2][0], pts[2][1])], fill=body_hi + (255,), width=6)
+
+    # visor lens
+    vx0, vy0, vx1, vy1 = ox + 2.2 * cell, oy + 3.6 * cell, ox + 9.8 * cell, oy + 5.8 * cell
+    d.rounded_rectangle([vx0, vy0, vx1, vy1], radius=int(1.0 * cell), fill=(10, 14, 20, 255),
+                        outline=edge + (255,), width=2)
+    pad = 0.35 * cell
+    if state == "shocked":
+        d.rounded_rectangle([vx0 + pad, vy0 + pad, vx1 - pad, vy1 - pad], radius=int(0.8 * cell),
+                            fill=visor + (235,))
+    elif state == "smirk":
+        d.rounded_rectangle([vx0 + pad, vy0 + pad, vx1 - 2.2 * cell, vy1 - pad],
+                            radius=int(0.8 * cell), fill=visor + (235,))
+    else:
+        d.rounded_rectangle([vx0 + pad, vy0 + pad, vx1 - pad, vy1 - pad], radius=int(0.8 * cell),
+                            fill=visor + (220,))
+    # iris + scan sweep
+    blink = _blink(t, blink_period)
+    ex = (vx0 + vx1) / 2 + (math.sin(t * 1.7) * 0.6 * cell if state == "scanning" else 0)
+    ey = (vy0 + vy1) / 2
+    if blink:
+        d.line([(ex - 0.7 * cell, ey), (ex + 0.7 * cell, ey)], fill=(12, 16, 24, 255), width=4)
+    else:
+        d.ellipse([ex - 0.55 * cell, ey - 0.55 * cell, ex + 0.55 * cell, ey + 0.55 * cell],
+                  fill=(12, 16, 24, 255))
+        d.ellipse([ex - 0.2 * cell, ey - 0.3 * cell, ex + 0.15 * cell, ey - 0.0 * cell],
+                  fill=(255, 255, 255, 230))
+    sweep = (t * 1.4) % 1.0
+    d.line([(vx0 + pad + sweep * (vx1 - vx0 - 2 * pad), vy0 + pad),
+            (vx0 + pad + sweep * (vx1 - vx0 - 2 * pad), vy1 - pad)],
+           fill=(255, 255, 255, 70), width=3)
+
+    # five-shape lip-sync mouth bar
+    shape = mouth_shape(mouth)
+    my = oy + 7.4 * cell
+    mx = cx
+    if shape == "closed_smile":
+        d.line([(mx - 14, my), (mx + 14, my)], fill=visor + (255,), width=4)
+    elif shape == "small_o":
+        d.ellipse([mx - 6, my - 6, mx + 6, my + 6], outline=visor + (255,), width=4)
+    elif shape == "mid_open":
+        d.ellipse([mx - 10, my - 8, mx + 10, my + 8], outline=visor + (255,), width=4)
+    elif shape == "wide_ah":
+        d.ellipse([mx - 14, my - 9, mx + 14, my + 9], fill=visor + (200,))
+    else:
+        d.rounded_rectangle([mx - 16, my - 8, mx + 16, my + 8], radius=8, fill=visor + (220,))
+
+    # antenna
+    d.line([(cx, cy - r), (cx, cy - r - 1.6 * cell)], fill=edge + (255,), width=3)
+    d.ellipse([cx - 4, cy - r - 2.0 * cell, cx + 4, cy - r - 1.2 * cell],
+              fill=(crimson if state == "alert" else mint) + (255,))
+
+    # pointing laser beam
+    if pose in ("pointing", "pointing_r"):
+        bx = cx - 8 * cell if pose == "pointing" else cx + 8 * cell
+        by = cy + 1.0 * cell
+        puls = 0.6 + 0.4 * math.sin(t * 9.0)
+        d.line([(bx, by), (bx + (-3.4 if pose == "pointing" else 3.4) * cell, by - 0.6 * cell)],
+               fill=crimson + (int(150 * puls),), width=3)
+        d.ellipse([bx + (-3.4 if pose == "pointing" else 3.0) * cell,
+                   by - 1.0 * cell,
+                   bx + (-2.4 if pose == "pointing" else 4.0) * cell,
+                   by - 0.0 * cell], fill=crimson + (200,))
+    return img.resize((TW, TH), Image.LANCZOS)
+
+
+MASCOT_STYLES = ("director_bot", "cyber_orb", "pixel_fox", "keycap_classic", "cyber_raccoon",
+                 "cipher_drone")
 
 
 _GLOW: Image.Image | None = None
@@ -804,6 +916,9 @@ def mascot_tile(style: str, t: float, state: str, mouth: float = 0.0, head_dy: f
     if style == "cyber_raccoon":
         return _raccoon_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period,
                              pose=pose)
+    if style == "cipher_drone":
+        return _drone_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period,
+                           pose=pose)
     return _tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
 
 

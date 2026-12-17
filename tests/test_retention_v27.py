@@ -409,3 +409,51 @@ def test_high_scores_rows_do_not_touch_scores():
         runs.append((start, len(cols)))
     gaps = [b - a0 for (_, a0), (b, _) in zip(runs, runs[1:])]
     assert gaps and max(gaps) >= 40   # name block never touches the score
+
+def test_forensic_noir_theme_and_drone():
+    import numpy as np
+    from cutflow.explainer import reel, mascot
+    th = reel.theme({"theme": "forensic_noir"})
+    assert th["bg"] == (12, 14, 18) and th["card_a"] == (240, 234, 214)
+    assert th["pink"] == (255, 46, 76) and th["gold"] == (255, 184, 0)
+    assert th["cyan"] == (56, 242, 175)
+    assert "cipher_drone" in mascot.MASCOT_STYLES
+    for state in ("curious", "scanning", "shocked", "smirk", "alert"):
+        tile = mascot.mascot_tile("cipher_drone", 1.2, state, mouth=0.6)
+        arr = np.asarray(tile)
+        assert arr.shape[:2] == (mascot.TH, mascot.TW)
+        assert int(arr[..., 3].max()) > 0
+
+
+def test_forensic_overlays_render():
+    import numpy as np
+    from cutflow.explainer import reel
+    events = [
+        {"t": 0.0, "kind": "blind_pen_tracker", "dur": 6, "stage": "blind",
+         "x": 110, "y": 190, "w": 680, "h": 620},
+        {"t": 0.0, "kind": "blind_pen_tracker", "dur": 6, "stage": "track"},
+        {"t": 0.0, "kind": "blind_pen_tracker", "dur": 6, "stage": "reveal"},
+        {"t": 0.0, "kind": "shredder_rebuild", "dur": 6},
+        {"t": 0.0, "kind": "security_threat_board", "dur": 6},
+    ]
+    cfg = {"theme": "forensic_noir", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    for ev in events:
+        one = dict(cfg, scenes=[{"start": 0.0, "events": [ev]}])
+        frame = stage.copy()
+        reel.draw_overlays(frame, one, f, 4.0)
+        diff = int(np.abs(np.asarray(frame).astype(int) - np.asarray(stage).astype(int)).sum())
+        assert diff > 0, ev["kind"]
+        da = np.abs(np.asarray(frame.convert("L")).astype(int)
+                    - np.asarray(stage.convert("L")).astype(int))
+        xs = np.where((da > 30).any(axis=0))[0]
+        assert xs.min() >= 40 and xs.max() <= 1040, ev["kind"]
+
+
+def test_forensic_sfx_are_tonal():
+    from cutflow import sfx_engine
+    for name in ("scan_ping", "tick_click", "lock_click"):
+        assert name in sfx_engine.GENERATORS
+        a = sfx_engine.GENERATORS[name]()
+        assert len(a) > 100
