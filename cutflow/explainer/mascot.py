@@ -977,6 +977,16 @@ def _wafer_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
     d.line([cx * s, (top - 12) * s, cx * s, (top - 24) * s], fill=edge + (255,), width=2 * s)
     d.ellipse([(cx - 4) * s, (top - 30) * s, (cx + 4) * s, (top - 22) * s],
               fill=(coral if st == "alert" else (sage if st == "proud" else cyan)) + (255,))
+    if pose in ("pointing", "pointing_r"):
+        side = -1 if pose == "pointing" else 1
+        bx = left if side < 0 else right
+        by = bot - 34
+        ex, ey = bx + side * 22, by + 16
+        d.line([(bx, by), (ex, ey)], fill=copper + (255,), width=5)
+        d.polygon([(ex, ey - 6), (ex + side * 10, ey + 2), (ex, ey + 10)], fill=cyan + (255,))
+        for k in range(3):
+            gx = ex + side * (12 + k * 8)
+            d.line([(gx, ey - 6 + k), (gx + side * 5, ey)], fill=cyan + (170 - k * 45,), width=2)
     return img.resize((TW, TH), Image.LANCZOS)
 
 

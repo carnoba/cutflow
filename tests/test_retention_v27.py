@@ -617,3 +617,34 @@ def test_caption_punctuation_restored():
     text = "every BOM. has an outage? Dresden? unknowns."
     assert kc.punctuate(words, text) == [
         ("BOM.", 0.0), ("has", 0.2), ("outage?", 0.4), ("Dresden?", 0.6), ("unknowns.", 0.8)]
+
+
+def test_presentation_16x9_lower_third():
+    import numpy as np
+    from cutflow.explainer import reel, mascot
+    cfg = dict(reel.PRESENTATION_16X9, theme="silicon_vault")
+    assert (cfg["width"], cfg["height"], cfg["fps"]) == (1920, 1080, 60)
+    assert cfg["caption_style"] == "lower_third" and cfg["show_terminal"] is False
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    assert stage.size == (1920, 1080)
+    voice = {"beats": [{"start": 0.0, "words": [
+        {"word": "BOM.", "start": 0.0, "dur": 0.2},
+        {"word": "COV-01", "start": 0.2, "dur": 0.2},
+        {"word": "DET-01", "start": 0.4, "dur": 0.2}]}]}
+    frame = stage.copy()
+    reel.draw_captions(frame, dict(cfg, scenes=[{"start": 0.0, "caption_y": 990}]), f, 0.6, voice)
+    band = np.asarray(frame.crop((0, 976, 1920, 1070)).convert("L")).astype(int)
+    rest = np.asarray(stage.crop((0, 976, 1920, 1070)).convert("L")).astype(int)
+    assert int(np.abs(band - rest).sum()) > 0
+    one = dict(cfg, scenes=[{"start": 0.0, "events": [
+        {"t": 0.0, "kind": "title_banner", "dur": 4, "y": 200, "h": 500, "w": 1300},
+        {"t": 0.0, "kind": "chapter_pill", "dur": 4, "text": "01 / THE PROBLEM"}]}])
+    frame2 = stage.copy()
+    reel.draw_overlays(frame2, one, f, 1.0)
+    assert np.asarray(frame2).tobytes() != np.asarray(stage).tobytes()
+    tile = mascot.mascot_tile("wafer_bot", 1.2, "proud", mouth=0.6, pose="pointing_r")
+    assert np.asarray(tile).shape[:2] == (mascot.TH, mascot.TW)
+    # vertical defaults untouched by the presentation preset
+    assert reel._terminal_rect({})[3] >= 1200
+    assert reel.DEFAULT_THEME == "obsidian_indigo"

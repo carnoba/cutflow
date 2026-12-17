@@ -90,6 +90,7 @@ def fonts(cfg: dict) -> dict:
     tsize = int(cfg.get("terminal_font_size", 34))
     return {
         "caption": _font(sans, 86),
+        "subtitle": _font(sans, int(cfg.get("subtitle_font_size", 46))),
         "mono": _font(mono_all, tsize),
         "mono_b": _font(mono_b_all, tsize),
         "mono_s": _font(mono_all, max(14, int(tsize * 0.83))),
@@ -238,6 +239,16 @@ THEMES: dict[str, dict[str, str]] = {
     },
 }
 DEFAULT_THEME = "obsidian_indigo"
+
+# 16:9 judge/presentation mode: merge into any config (backward compatible - the
+# portrait reels never read it). Lower-third subtitles, no terminal, no pulses.
+PRESENTATION_16X9 = {
+    "width": 1920, "height": 1080, "fps": 60,
+    "show_terminal": False, "keyboard": False,
+    "caption_style": "lower_third", "caption_y": 990, "subtitle_font_size": 46,
+    "outer_canvas_zoom_pulse": False, "dopamine": False, "viral": False,
+    "mascot_scale": 0.9, "mascot_glide": "cubic",
+}
 
 
 def theme(cfg: dict) -> dict:
@@ -666,7 +677,8 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "compare", "meta_pill", "menu_card", "kiosk_card", "stamped_window",
                                   "coin_meter_race", "high_score_board", "vending_slots",
                                   "blind_pen_tracker", "shredder_rebuild", "security_threat_board",
-                                  "screen_clip", "bom_xray_graph", "connector_status_grid"}:
+                                  "screen_clip", "bom_xray_graph", "connector_status_grid",
+                                  "title_banner", "chapter_pill"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
                 if nxt is not None:  # an overlay never bleeds into the next beat
@@ -1183,6 +1195,61 @@ def _connector_status_grid(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw
 
 
 
+def _title_banner(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                  f: dict, pal: dict) -> None:
+    """Presentation title/summary card: title + version pill + optional line list."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 460)))
+    alpha = _overlay_alpha(ov)
+    tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    td.rounded_rectangle([16, 16, cw + 16, chh + 16], radius=26,
+                         fill=pal["term_bg"] + (255,), outline=pal["cyan"] + (255,), width=2)
+    td.rounded_rectangle([16, 16, cw + 16, 76], radius=26, fill=pal["term_head"] + (255,))
+    td.rectangle([16, 50, cw + 16, 76], fill=pal["term_head"] + (255,))
+    td.text((40, 24), str(ov.get("header", "SISILIC OS")), font=f["card_m"], fill=pal["ink"])
+    kicker = str(ov.get("kicker", ""))
+    if kicker:
+        td.text((cw - 40 - td.textlength(kicker, font=f["mono_xs"]), 30), kicker,
+                font=f["mono_xs"], fill=pal["gold"])
+    title = str(ov.get("title", "SISILIC OS"))
+    td.text((44, 104), title, font=f["caption"], fill=pal["ink"])
+    ver = str(ov.get("version", "v1.0.0"))
+    if ver:
+        tw = td.textlength(title, font=f["caption"])
+        pw = td.textlength(ver, font=f["mono_b"]) + 30
+        vx = min(cw - 40 - pw, 44 + tw + 24)
+        td.rounded_rectangle([vx, 128, vx + pw, 172], radius=22,
+                             fill=pal["cyan"] + (38,), outline=pal["cyan"] + (255,))
+        td.text((vx + 15, 137), ver, font=f["mono_b"], fill=pal["cyan"])
+    for i, line in enumerate(str(x) for x in (ov.get("lines") or [])):
+        td.text((44, 214 + i * 42), line, font=f["mono_s"],
+                fill=pal["ink"] if i == 0 else pal["term_dim"])
+    foot = str(ov.get("footer", ""))
+    if foot:
+        td.text((44, chh - 42), foot, font=f["mono_xs"], fill=pal["term_dim"])
+    if alpha < 0.999:
+        tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+    frame.paste(tile, (ox - 20, oy - 20), tile)
+
+
+def _chapter_pill(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                  f: dict, pal: dict) -> None:
+    """Subtle ``03 / DET-01 NOISE FILTER`` chapter marker."""
+    label = str(ov.get("text", ""))
+    if not label:
+        return
+    x, y = int(ov.get("x", 48)), int(ov.get("y", 18))
+    tw = d.textlength(label, font=f["mono_s"])
+    p = _spring(min(1.0, max(0.0, float(ov["local"]) / 0.4)))
+    if p <= 0.01:
+        return
+    x0 = x - int((1 - p) * 30)
+    d.rounded_rectangle([x0, y, x0 + tw + 44, y + 38], radius=19,
+                        fill=pal["term_bg"] + (235,), outline=pal["gold"] + (220,))
+    d.ellipse([x0 + 14, y + 15, x0 + 22, y + 23], fill=pal["gold"] + (255,))
+    d.text((x0 + 30, y + 6), label, font=f["mono_s"], fill=pal["ink"])
+
+
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     w, h = frame.size
     x, y, tw, th = _terminal_rect(cfg)
@@ -1196,6 +1263,10 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             _bom_xray_graph(frame, cfg, ov, d, f, pal)
         elif k == "connector_status_grid":
             _connector_status_grid(frame, cfg, ov, d, f, pal)
+        elif k == "title_banner":
+            _title_banner(frame, cfg, ov, d, f, pal)
+        elif k == "chapter_pill":
+            _chapter_pill(frame, cfg, ov, d, f, pal)
         elif k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":
@@ -1975,6 +2046,47 @@ def use_kinetic(cfg: dict, voice: dict | None) -> bool:
     return bool(voice and cfg.get("kinetic_captions", True))
 
 
+def _lower_third(frame: Image.Image, f: dict, words: list[tuple[str, float]],
+                 t: float, y: int) -> bool:
+    """Calm single-line presentation subtitle with a soft fade; False when nothing is due."""
+    from cutflow.explainer import kinetic_captions as kc
+    toks = kc.merge_tokens(words)
+    if not toks:
+        return False
+    lines: list[list[tuple[str, float]]] = []
+    cur: list[tuple[str, float]] = []
+    for word, start in toks:
+        if cur and (cur[-1][0][-1:] in ".?!" or len(cur) >= 8
+                    or sum(len(x) + 1 for x in cur) + len(word) > 64
+                    or start - cur[-1][1] > 0.9):
+            lines.append(cur)
+            cur = []
+        cur.append((word, start))
+        cur.append((word, start))
+    if cur:
+        lines.append(cur)
+    active = lines[0]
+    for ln in lines:
+        if t >= ln[0][1] - 1e-6:
+            active = ln
+    p = _ease(min(1.0, max(0.0, (t - active[0][1]) / 0.20)))
+    if p <= 0.01:
+        return True
+    text = " ".join(w for w, _ in active)
+    font = f.get("subtitle") or f["caption"]
+    w = frame.size[0]
+    tw = ImageDraw.Draw(frame).textlength(text, font=font)
+    tile = Image.new("RGBA", (w, 90), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    x, yy = (w - tw) / 2, 14 + int((1 - p) * 10)
+    td.rounded_rectangle([x - 26, yy - 8, x + tw + 26, yy + 54], radius=16,
+                         fill=(10, 14, 20, int(170 * p)))
+    td.text((x + 1, yy + 1), text, font=font, fill=(0, 0, 0, int(160 * p)))
+    td.text((x, yy), text, font=font, fill=(232, 230, 223, int(255 * p)))
+    frame.paste(tile, (0, int(y) - 14), tile)
+    return True
+
+
 def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict | None) -> None:
     scenes = cfg.get("scenes", [])
     idx = 0
@@ -1983,6 +2095,10 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
             idx = i
     sc = scenes[idx]
     lines, appear = caption_at(sc, t - float(sc.get("start", 0)))
+    if str(cfg.get("caption_style", "")) == "lower_third":
+        if _lower_third(frame, f, _words_for_scene(cfg, voice, idx), t,
+                        int(sc.get("caption_y", cfg.get("caption_y", 990)))):
+            return
     if use_kinetic(cfg, voice):
         # mutually exclusive: word-burst mode fully replaces the static beat caption
         from cutflow.explainer import kinetic_captions as kc
@@ -2601,6 +2717,12 @@ def build_audio(cfg: dict, workdir: Path, voice_track: np.ndarray | None = None)
     for a0, b0 in censored:
         clip = sfx_engine.censor_bleep(duration=max(0.06, b0 - a0 + 0.02), sr=SR)
         _place(mix, np.stack([clip, clip], axis=1), max(0.0, a0 - 0.01))
+
+    fade = float(cfg.get("fade_out", 0.0))
+    if fade > 0:
+        nf = min(n, int(fade * SR))
+        if nf > 1:
+            mix[n - nf:] *= (np.linspace(1.0, 0.0, nf, dtype=np.float32) ** 1.5)[:, None]
 
     mix = np.clip(mix, -1.0, 1.0)
     raw = workdir / "mix_raw.wav"
