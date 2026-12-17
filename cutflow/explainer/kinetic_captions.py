@@ -71,6 +71,24 @@ def spring_scale(age: float, amount: float = BOUNCE) -> float:
     return 1.0 + amount * math.sin(math.pi * age / BOUNCE_SECS)
 
 
+def merge_tokens(words: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    """Join version/decimal tokens so ``GPT-6.3`` never renders as ``GPT-6 . 3``."""
+    out: list[tuple[str, float]] = []
+    for text, start in words:
+        if out:
+            prev, pstart = out[-1]
+            join = (
+                (prev.endswith(("-", ".")) and text[:1].isdigit())
+                or (prev[-1:].isdigit() and re.fullmatch(r"[.\-]\d+.*", text) is not None)
+                or (text == "." and prev[-1:].isalnum())
+            )
+            if join:
+                out[-1] = (prev + text, pstart)
+                continue
+        out.append((text, start))
+    return out
+
+
 def bursts(words: list[tuple[str, float]], max_words: int = 3,
            max_span: float = 1.7,
            pauses: list[tuple[float, float]] | None = None) -> list[dict]:
@@ -79,6 +97,7 @@ def bursts(words: list[tuple[str, float]], max_words: int = 3,
     A burst never spans a protected pause: words before ``[pause: Xs]`` and
     words after it are separate bursts.
     """
+    words = merge_tokens(words)
     out: list[dict] = []
     cur: list[tuple[str, float]] = []
     for i, (text, start) in enumerate(words):

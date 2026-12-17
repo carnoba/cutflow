@@ -759,6 +759,12 @@ def _draw_lock_icon(d: ImageDraw.ImageDraw, x: int, y: int, size: int, col: tupl
               fill=(255, 255, 255))
 
 
+def _overlay_alpha(ov: dict) -> float:
+    """Overlay entrance alpha: 0.35s ease by default, instant with ``fade: 0``."""
+    fade = float(ov.get("fade", 0.35))
+    return 1.0 if fade <= 0 else _ease(min(1.0, float(ov.get("local", 0.0)) / fade))
+
+
 def _awning(td: ImageDraw.ImageDraw, box: tuple, pal: dict, stripes: int = 9) -> None:
     """Retro storefront awning: alternating stripes with a scalloped gold lip."""
     x0, y0, x1, y1 = box
@@ -1072,7 +1078,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             ox, oy = int(ov.get("x", 70)), int(ov.get("y", 400))
             items = ov.get("items") or []
             times = ov.get("row_times") or []
-            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (130,), th=pal)
@@ -1108,7 +1114,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             row_h = 74
             chh = 150 + row_h * max(1, len(items)) + 40
             ox, oy = int(ov.get("x", 70)), int(ov.get("y", 520))
-            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (150,), th=pal)
@@ -1168,7 +1174,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             rows_cfg = ov.get("rows") or []
             cw, chh = 720, max(400, 120 + len(rows_cfg) * 88)
             ox, oy = int(ov.get("x", 60)), int(ov.get("y", 420))
-            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (140,), th=pal)
@@ -1202,7 +1208,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             oy = int(ov.get("y", 160))
             if show_terminal(cfg):
                 oy = max(oy, y + 105)
-            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (160,), th=pal)
@@ -1220,7 +1226,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             cw, chh = int(ov.get("w", 860)), 380
             ox, oy = int(ov.get("x", 110)), int(ov.get("y", 420))
             models = [str(m) for m in (ov.get("models") or ["DeepSeek V4.1", "GLM 5.3"])]
-            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["gold"] + (170,), th=pal)
@@ -1252,7 +1258,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             ox, oy = int(ov.get("x", 110)), int(ov.get("y", 820))
             values = [float(v) for v in (ov.get("values") or [3.0])]
             labels = [str(v) for v in (ov.get("labels") or ["1AI", "Inferway", "Malibu"])]
-            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (150,), th=pal)
@@ -1290,7 +1296,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             rows = [str(r) for r in (ov.get("rows") or ["GPT-6 LUNA", "CLAUDE SONNET",
                                                         "CLAUDE HAIKU", "KIMI K3.1 PRO"])]
             row_times = [float(x) for x in (ov.get("row_times") or [0.2, 0.6, 1.0, 1.4])]
-            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["gold"] + (170,), th=pal)
@@ -1325,7 +1331,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             ox, oy = int(ov.get("x", 110)), int(ov.get("y", 480))
             slots = [str(x) for x in (ov.get("slots") or ["DeepSeek V4.1", "GLM 5.3",
                                                           "Qwen 3.8", "GLM 5.3 Flash"])]
-            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["pink"] + (170,), th=pal)
@@ -1355,7 +1361,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             local = ov["local"]
             is_track = stage_name == "track"
             is_reveal = stage_name == "reveal"
-            alpha = _ease(min(1.0, local / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["cyan"] + (150,), th=pal)
@@ -1426,11 +1432,11 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                         td.line([(hx, hy + 40 + di), (hx - 6, hy + 48 + di)],
                                 fill=pal["gold"] + (200,), width=2)
                     coord = f"({int(max(60, 195 - local * 22))}, {int(375 + local * 12)})"
-                    td.text((cw - 40 - td.textlength(coord, font=f["mono_b"]), chh - 74), coord,
-                            font=f["mono_b"], fill=pal["pink"])
+                    strip_y = chh - 46
                     meta = "IMG_0288.MOV \u2022 6m 26s"
-                    td.text((cw - 40 - td.textlength(meta, font=f["mono_s"]), chh - 42), meta,
-                            font=f["mono_s"], fill=pal["card_dim"])
+                    td.text((40, strip_y), meta, font=f["mono_s"], fill=pal["card_dim"])
+                    td.text((cw - 40 - td.textlength(coord, font=f["mono_b"]), strip_y - 4), coord,
+                            font=f["mono_b"], fill=(255, 138, 128))
                 # compact privacy strip: bottom 22% of the viewport only
                 py0, py1 = lay["pane_y0"], vy + view_h
                 region = tile.crop((vx, py0, vx + view_w, py1)).filter(ImageFilter.GaussianBlur(10))
@@ -1447,40 +1453,39 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                                      fill=pal["pink"] + (210,))
                 td.text((cxp + 17, py0 + 15), pill, font=f["mono_s"], fill=(20, 24, 28))
             else:
-                for st in drawn:
-                    if len(st) > 1:
-                        td.line(st, fill=pal["cyan"] + (230,), width=4, joint="curve")
-                p = _spring(min(1.0, max(0.0, local - 1.2) / 0.5))
-                if p > 0.02 and has_video:
-                    top_rect = tuple(ov.get("panel_top") or (0.11, 0.458, 0.85, 0.572))
+                ty = 240
+                td.text((62, ty - 34), "ASTRA RECONSTRUCTION", font=f["mono_xs"],
+                        fill=pal["card_dim"])
+                td.rounded_rectangle([56, ty, cw - 40, ty + 148], radius=8,
+                                     fill=(250, 248, 242, 255), outline=pal["card_border"])
+                for gx in range(70, cw - 52, 34):
+                    td.line([(gx, ty + 8), (gx, ty + 140)], fill=(214, 224, 226, 255), width=1)
+                for gy in range(ty + 12, ty + 140, 28):
+                    td.line([(66, gy), (cw - 52, gy)], fill=(214, 224, 226, 255), width=1)
+                write = _ease(min(1.0, max(0.0, local) / 1.6))
+                _rainbow_text(tile, f["card"], reveal_text, write, (86, ty + 30))
+                by = 420
+                td.text((62, by - 34), "REAL PAPER \u2022 RECOVERED", font=f["mono_xs"],
+                        fill=pal["card_dim"])
+                td.rounded_rectangle([56, by, cw - 40, by + 148], radius=8,
+                                     fill=(238, 234, 224, 255), outline=pal["card_border"])
+                if has_video:
                     bot_rect = tuple(ov.get("panel_bottom") or (0.07, 0.625, 0.89, 0.775))
-                    top_img = _video_frames(video, float(ov.get("paper_ss", 51.0)), 0.2, top_rect,
-                                            (cw - 140, 104), fps=2)
                     bot_img = _video_frames(video, float(ov.get("paper_ss", 51.0)), 0.2, bot_rect,
-                                            (cw - 140, 120), fps=2)
-                    ty = 258
-                    td.text((62, ty - 24), "ASTRA RECONSTRUCTION", font=f["mono_xs"],
-                            fill=pal["card_dim"])
-                    td.rounded_rectangle([56, ty - 4, cw - 40, ty + 108], radius=8,
-                                         fill=(250, 248, 242, 255), outline=pal["card_border"])
-                    if top_img:
-                        tile.paste(top_img[0], (62, ty + 2))
-                    by = ty + 140
-                    td.text((62, by - 24), "REAL PAPER \u2022 RECOVERED", font=f["mono_xs"],
-                            fill=pal["card_dim"])
-                    td.rounded_rectangle([56, by - 4, cw - 40, by + 124], radius=8,
-                                         fill=(238, 234, 224, 255), outline=pal["card_border"])
+                                            (cw - 140, 140), fps=2)
                     if bot_img:
-                        tile.paste(bot_img[0], (62, by + 2))
-                    _stamp(tile, td, "MATCHED", cw - 150, chh - 70, -12, (52, 128, 96), f["pill"],
-                           alpha=int(255 * p))
+                        tile.paste(bot_img[0], (62, by + 4))
+                p = _spring(min(1.0, max(0.0, local - 1.2) / 0.5))
+                if p > 0.02:
+                    _stamp(tile, td, "MATCHED", cw - 152, chh - 74, -12, (52, 128, 96),
+                           f["pill"], alpha=int(235 * p))
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
         elif k == "shredder_rebuild":
             ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 560)))
             local = ov["local"]
-            alpha = _ease(min(1.0, local / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["gold"] + (150,), th=pal)
@@ -1552,7 +1557,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                         td.line([(ex - 12, ey), (ex + 12, ey + 8)], fill=pal["gold"] + (200,), width=2)
             if local > 5.2:
                 p = _spring(min(1.0, (local - 5.2) / 0.45))
-                _stamp(tile, td, "RECONSTRUCTED", cw - 232, chh - 74, -16, pal["pink"], f["pill"],
+                _stamp(tile, td, "RECONSTRUCTED", cw - 244, chh - 74, -16, pal["pink"], f["pill"],
                        alpha=int(240 * p))
             if alpha < 0.999:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
@@ -1564,7 +1569,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                                       ["Phone filming from 6 ft", "EXPOSED"]]
             row_times = [float(x) for x in (ov.get("row_times") or [0.4, 1.2, 2.0])]
             local = ov["local"]
-            alpha = _ease(min(1.0, local / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["pink"] + (160,), th=pal)
@@ -1596,7 +1601,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 td.line([(40 + kk, my + 4), (40 + kk, my + 38)], fill=col + (255,))
             td.text((54, my + 10), "OLD AI", font=f["mono_xs"], fill=(10, 12, 16))
             lab = "GPT-6.3 ASTRA"
-            td.text((cw - 46 - td.textlength(lab, font=f["mono_xs"]), my + 10), lab,
+            td.text((cw - 52 - td.textlength(lab, font=f["mono_xs"]), my + 10), lab,
                     font=f["mono_xs"], fill=(10, 12, 16))
             if val > 0.9:
                 pulse = 0.5 + 0.5 * math.sin(local * 8.0)
@@ -1609,7 +1614,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
         elif k == "github_card":
             cw, chh = 700, 380
             ox, oy = int(ov.get("x", 80)), int(ov.get("y", 430))
-            alpha = _ease(min(1.0, ov["local"] / 0.35))
+            alpha = _overlay_alpha(ov)
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
             _glass_card(td, [16, 16, cw + 16, chh + 16], 26, border=pal["pink"] + (150,), th=pal)

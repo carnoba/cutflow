@@ -506,3 +506,32 @@ def test_pen_layout_compact_privacy_strip():
     assert abs(core / lay["main_h"] - 0.22) < 0.01                  # pane = bottom 22%
     lay2 = reel.pen_layout(820, track=False)
     assert lay2["thumb_h"] == 0 and lay2["main_h"] > lay["main_h"]
+
+def test_version_decimal_tokens_never_split():
+    from cutflow.explainer import kinetic_captions as kc
+    merged = kc.merge_tokens([("GPT-6.", 0.0), ("3", 0.2), ("is", 0.4), ("scary", 0.6)])
+    assert merged[0] == ("GPT-6.3", 0.0) and len(merged) == 3
+    groups = kc.bursts([("GPT-6.", 0.0), ("3", 0.2), ("is", 0.4)])
+    assert groups[0]["words"][0][0] == "GPT-6.3"
+
+
+def test_stage_c_handwriting_reveal_grows():
+    import numpy as np
+    from PIL import Image, ImageFont
+    from cutflow.explainer import kinetic_captions as kc, reel
+    font = ImageFont.truetype(str(reel.package_font("Montserrat-Bold.ttf")), 60)
+    ink = []
+    for prog in (0.2, 0.6, 1.0):
+        tile = Image.new("RGBA", (620, 200), (0, 0, 0, 0))
+        reel._rainbow_text(tile, font, "Ai is Scary", prog, (10, 40))
+        ink.append(int((np.asarray(tile)[..., 3] > 40).sum()))
+    assert ink[0] < ink[1] < ink[2]
+
+
+def test_overlay_handoff_is_contiguous():
+    from cutflow.explainer import reel
+    cfg = {"scenes": [
+        {"start": 0.0, "events": [{"t": 0.0, "kind": "high_score_board", "dur": 99}]},
+        {"start": 5.0, "events": [{"t": 0.0, "kind": "blind_pen_tracker", "dur": 99}]}]}
+    for t in (4.98, 5.0, 5.02, 5.4):
+        assert reel._badges(cfg, {}, t), t
