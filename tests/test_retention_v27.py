@@ -457,3 +457,24 @@ def test_forensic_sfx_are_tonal():
         assert name in sfx_engine.GENERATORS
         a = sfx_engine.GENERATORS[name]()
         assert len(a) > 100
+
+def test_show_terminal_false_omits_chrome_and_widens_cards():
+    import numpy as np
+    from cutflow.explainer import reel
+    assert reel.show_terminal({}) is True
+    assert reel.show_terminal({"show_terminal": False}) is False
+    assert reel.show_terminal({"show_terminal": False}, {"show_terminal": True}) is True
+    cfg = {"theme": "forensic_noir", "width": 1080, "height": 1920,
+           "show_terminal": False, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    a = np.asarray(stage.convert("RGB")).astype(int)
+    th = reel.theme(cfg)
+    assert int((np.abs(a - np.array(th["term_edge"])).sum(axis=2) < 10).sum()) == 0
+    red = (np.abs(a - np.array([255, 95, 87])).sum(axis=2) < 20).sum()
+    assert int(red) == 0   # no traffic-light header dots
+    a2 = np.asarray(reel.make_stage(dict(cfg, show_terminal=True), f).convert("RGB")).astype(int)
+    assert int((np.abs(a2 - np.array(th["term_edge"])).sum(axis=2) < 10).sum()) > 0
+    ox, oy, cw, chh = reel.card_box(cfg, {}, 540)
+    assert cw == 920 and ox == 80
+    assert reel.card_box({"show_terminal": True}, {}, 540)[2] == 740

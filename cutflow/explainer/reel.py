@@ -305,6 +305,28 @@ def keyboard_enabled(cfg: dict) -> bool:
     return bool(cfg.get("keyboard", False))
 
 
+def show_terminal(cfg: dict, scene: dict | None = None) -> bool:
+    """Terminal chrome is on by default; ``show_terminal: false`` renders cards full-bleed."""
+    if scene is not None and "show_terminal" in scene:
+        return bool(scene["show_terminal"])
+    return bool(cfg.get("show_terminal", True))
+
+
+def card_width(cfg: dict, default_terminal: int = 740) -> int:
+    """Evidence-card width: full-bleed wide when no terminal chrome constrains it."""
+    if show_terminal(cfg):
+        return default_terminal
+    return min(920, int(cfg.get("width", 1080)) - 160)
+
+
+def card_box(cfg: dict, ov: dict, h: int) -> tuple[int, int, int, int]:
+    """Default evidence-card rect (x, y, w, h), widened and centred without a terminal."""
+    cw = int(ov.get("w", card_width(cfg)))
+    ox = int(ov.get("x", (int(cfg.get("width", 1080)) - cw) // 2))
+    oy = int(ov.get("y", 150))
+    return ox, oy, cw, h
+
+
 def _terminal_rect(cfg: dict) -> tuple[int, int, int, int]:
     t = cfg.get("terminal", {})
     if keyboard_enabled(cfg):
@@ -459,6 +481,8 @@ def make_stage(cfg: dict, f: dict) -> Image.Image:
             d.line([(cx, cy), (cx, cy + sy * L)], fill=col, width=t)
     if keyboard_enabled(cfg):
         _draw_keyboard(d, w, h, th)
+    if not show_terminal(cfg):
+        return stage
     x, y, tw, thh = _terminal_rect(cfg)
     sh = Image.new("RGBA", (tw + 120, thh + 120), (0, 0, 0, 0))
     ImageDraw.Draw(sh).rounded_rectangle([60, 70, tw + 60, thh + 50], radius=34, fill=(0, 0, 0, 120))
@@ -528,6 +552,8 @@ def _progress_text(line: dict, t: float) -> tuple[float, str]:
 
 
 def draw_terminal(frame: Image.Image, cfg: dict, f: dict, events: list[dict], t: float) -> None:
+    if not show_terminal(cfg, _scene_at(cfg, t)):
+        return
     x, y, w, h = _terminal_rect(cfg)
     fsize = int(getattr(f["mono"], "size", 24) or 24)
     pad = max(24, int(fsize * 1.15))
@@ -758,6 +784,31 @@ def _stamp(base: Image.Image, td: ImageDraw.ImageDraw, text: str, cx: float, cy:
     tile = tile.rotate(angle, expand=True, resample=Image.BICUBIC)
     base.paste(tile, (int(cx - tile.width / 2), int(cy - tile.height / 2)), tile)
 
+
+
+
+_CLIP_CACHE: dict = {}
+
+
+def _video_frames(path: str, ss: float, dur: float, crop: tuple[int, int, int, int],
+                  size: tuple[int, int], fps: int = 8) -> list:
+    """Extract (and cache) aspect-cover cropped frames from a reference clip."""
+    key = (str(path), round(ss, 2), round(dur, 2), tuple(crop), size, fps)
+    if key in _CLIP_CACHE:
+        return _CLIP_CACHE[key]
+    import shutil
+    import tempfile
+    td = Path(tempfile.mkdtemp(prefix="cutflow_clip_"))
+    x, y, w, h = [int(v) for v in crop]
+    vf = (f"crop={w}:{h}:{x}:{y},"
+          f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=increase,"
+          f"crop={size[0]}:{size[1]},fps={fps}")
+    subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-y", "-ss", str(ss), "-t", str(dur),
+                    "-i", str(path), "-vf", vf, str(td / "f_%04d.png")], check=True)
+    frames = [Image.open(fp).convert("RGB") for fp in sorted(td.glob("f_*.png"))]
+    shutil.rmtree(td, ignore_errors=True)
+    _CLIP_CACHE[key] = frames
+    return frames
 
 
 def _pen_path(text: str, font, box_w: int, box_h: int,
@@ -1113,7 +1164,9 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             ox = int(ov.get("x", 110))
             # the tile is pasted 4px above the card body: keep the card below the
             # terminal header AND the first command/output lines
-            oy = max(int(ov.get("y", 160)), y + 105)
+            oy = int(ov.get("y", 160))
+            if show_terminal(cfg):
+                oy = max(oy, y + 105)
             alpha = _ease(min(1.0, ov["local"] / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
@@ -1262,8 +1315,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
         elif k == "blind_pen_tracker":
-            cw, chh = int(ov.get("w", 740)), int(ov.get("h", 540))
-            ox, oy = int(ov.get("x", 170)), int(ov.get("y", 180))
+            ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 540)))
             stage_name = str(ov.get("stage", "blind"))
             local = ov["local"]
             alpha = _ease(min(1.0, local / 0.35))
@@ -1276,6 +1328,13 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             td.text((cw - 40 - td.textlength(badge, font=f["mono_s"]), 30), badge,
                     font=f["mono_s"], fill=pal["pink"])
             reveal_text = str(ov.get("reveal_text", "Ai is scary"))
+            video = str(ov.get("video") or "")
+            clip: list = []
+            if video and Path(video).exists():
+                clip = _video_frames(video, float(ov.get("clip_ss", 0.0)),
+                                     float(ov.get("clip_dur", 10.5)),
+                                     tuple(ov.get("clip_crop") or (0, 0, 720, 1280)),
+                                     (cw - 140, 250))
             path_origin = (64, 214)
             strokes = _pen_path(reveal_text, f["card"], cw - 150, 130, origin=path_origin)
             total = sum(len(st) for st in strokes)
@@ -1297,36 +1356,47 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
 
             write_p = _ease(min(1.0, max(0.0, local) / 2.8))
             drawn = _upto(write_p)
-            ink = (30, 38, 43, 255)
-            for st in drawn:  # handwriting under the pane
-                if len(st) > 1:
-                    td.line(st, fill=ink, width=6, joint="curve")
-            # angled ball-point pen at the current stroke point
-            tip = drawn[-1][-1] if drawn and drawn[-1] else (path_origin[0], path_origin[1] + 40)
-            ang = math.radians(-58 + 8 * math.sin(local * 3.0))
-            blen, bwid = 190, 22
-            bx, by = tip[0] - math.cos(ang) * blen, tip[1] - math.sin(ang) * blen
-            nx, ny = -math.sin(ang) * bwid / 2, math.cos(ang) * bwid / 2
-            td.polygon([(tip[0] + nx, tip[1] + ny), (bx + nx, by + ny),
-                        (bx - nx, by - ny), (tip[0] - nx, tip[1] - ny)],
-                       fill=(58, 74, 120, 255))
-            td.polygon([(tip[0], tip[1]), (tip[0] - math.cos(ang) * 20 + nx, tip[1] - math.sin(ang) * 20 + ny),
-                        (tip[0] - math.cos(ang) * 20 - nx, tip[1] - math.sin(ang) * 20 - ny)],
-                       fill=(190, 196, 205, 255))
-            td.polygon([(tip[0] - math.cos(ang) * 6, tip[1] - math.sin(ang) * 6),
-                        (tip[0] - math.cos(ang) * 34 + nx * 0.5, tip[1] - math.sin(ang) * 34 + ny * 0.5),
-                        (tip[0] - math.cos(ang) * 34 - nx * 0.5, tip[1] - math.sin(ang) * 34 - ny * 0.5)],
-                       fill=(20, 24, 30, 255))
-            td.rounded_rectangle([bx - nx * 1.4, by - ny * 1.4, bx + nx * 1.4, by + ny * 1.4],
-                                 radius=8, fill=(58, 74, 120, 255))
-            td.line([(bx, by), (bx - math.cos(ang) * 26, by - math.sin(ang) * 26)],
-                    fill=(210, 216, 224, 255), width=5)
+            if clip:
+                idx = int(max(0.0, local) * 8) % len(clip)
+                tile.paste(clip[idx], (48, 118))
+            else:
+                ink = (30, 38, 43, 255)
+                for st in drawn:  # handwriting under the pane
+                    if len(st) > 1:
+                        td.line(st, fill=ink, width=6, joint="curve")
+                # angled ball-point pen at the current stroke point
+                tip = drawn[-1][-1] if drawn and drawn[-1] else (path_origin[0], path_origin[1] + 40)
+                ang = math.radians(-58 + 8 * math.sin(local * 3.0))
+                blen, bwid = 190, 22
+                bx, by = tip[0] - math.cos(ang) * blen, tip[1] - math.sin(ang) * blen
+                nx, ny = -math.sin(ang) * bwid / 2, math.cos(ang) * bwid / 2
+                td.polygon([(tip[0] + nx, tip[1] + ny), (bx + nx, by + ny),
+                            (bx - nx, by - ny), (tip[0] - nx, tip[1] - ny)],
+                           fill=(58, 74, 120, 255))
+                td.polygon([(tip[0], tip[1]), (tip[0] - math.cos(ang) * 20 + nx, tip[1] - math.sin(ang) * 20 + ny),
+                            (tip[0] - math.cos(ang) * 20 - nx, tip[1] - math.sin(ang) * 20 - ny)],
+                           fill=(190, 196, 205, 255))
+                td.polygon([(tip[0] - math.cos(ang) * 6, tip[1] - math.sin(ang) * 6),
+                            (tip[0] - math.cos(ang) * 34 + nx * 0.5, tip[1] - math.sin(ang) * 34 + ny * 0.5),
+                            (tip[0] - math.cos(ang) * 34 - nx * 0.5, tip[1] - math.sin(ang) * 34 - ny * 0.5)],
+                           fill=(20, 24, 30, 255))
+                td.rounded_rectangle([bx - nx * 1.4, by - ny * 1.4, bx + nx * 1.4, by + ny * 1.4],
+                                     radius=8, fill=(58, 74, 120, 255))
+                td.line([(bx, by), (bx - math.cos(ang) * 26, by - math.sin(ang) * 26)],
+                        fill=(210, 216, 224, 255), width=5)
 
             if stage_name == "track":
                 for j in range(4):
                     fx, fy = 44 + j * 178, 86
                     td.rounded_rectangle([fx, fy, fx + 162, fy + 104], radius=10,
                                          fill=(24, 30, 34, 255), outline=pal["card_border"])
+                    if clip:
+                        ti = int(len(clip) * (0.15 + 0.22 * j)) % len(clip)
+                        th2 = clip[ti]
+                        cw2 = max(1, int(th2.height * 162 / 104))
+                        left2 = max(0, (th2.width - cw2) // 2)
+                        tile.paste(th2.crop((left2, 0, left2 + cw2, th2.height))
+                                   .resize((162, 104), Image.LANCZOS), (fx, fy))
                     cx0, cy0 = fx + 66 + 8 * math.sin(local * 2 + j), fy + 46 + 6 * math.cos(local * 2 + j)
                     pang = math.radians(-58 + j * 9)
                     td.polygon([(cx0, cy0), (cx0 - math.cos(pang) * 70, cy0 - math.sin(pang) * 70),
@@ -1350,9 +1420,18 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 p = _spring(min(1.0, max(0.0, local - 1.4) / 0.5))
                 if p > 0.02:
                     sy = 292
+                    paper_img = None
+                    if video and Path(video).exists():
+                        pf = _video_frames(video, float(ov.get("paper_ss", 48.0)), 0.4,
+                                           tuple(ov.get("paper_crop") or (0, 0, 720, 1280)),
+                                           (cw - 128, 88), fps=2)
+                        paper_img = pf[0] if pf else None
                     td.rounded_rectangle([60, sy, cw - 60, sy + 92], radius=8,
                                         fill=(238, 234, 224, 255), outline=pal["card_border"])
-                    td.text((78, sy + 10), reveal_text, font=f["card"], fill=(30, 38, 43))
+                    if paper_img is not None:
+                        tile.paste(paper_img, (64, sy + 4))
+                    else:
+                        td.text((78, sy + 10), reveal_text, font=f["card"], fill=(30, 38, 43))
                     td.text((78, sy + 72), "REAL PAPER \u2022 RECOVERED", font=f["mono_xs"],
                             fill=pal["card_dim"])
                     _stamp(tile, td, "MATCHED", cw - 148, chh - 74, -14, (52, 128, 96), f["pill"],
@@ -1383,8 +1462,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
         elif k == "shredder_rebuild":
-            cw, chh = int(ov.get("w", 740)), int(ov.get("h", 560))
-            ox, oy = int(ov.get("x", 170)), int(ov.get("y", 180))
+            ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 560)))
             local = ov["local"]
             alpha = _ease(min(1.0, local / 0.35))
             tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
@@ -1464,8 +1542,7 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
                 tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
             frame.paste(tile, (ox - 20, oy - 20), tile)
         elif k == "security_threat_board":
-            cw, chh = int(ov.get("w", 860)), int(ov.get("h", 620))
-            ox, oy = int(ov.get("x", 110)), int(ov.get("y", 220))
+            ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 620)))
             rows = ov.get("rows") or [["Cropped camera frame", "DECODED"],
                                       ["Office paper shredder", "REVERSIBLE"],
                                       ["Phone filming from 6 ft", "EXPOSED"]]
@@ -2323,8 +2400,10 @@ def mascot_state(name: str) -> str:
 
 def content_bounds(cfg: dict, scene: dict | None = None) -> tuple[int, int, int, int]:
     """Content box (terminal shell + caption block) for camera framing/safe zoom."""
-    x, y, w, h = _terminal_rect(cfg)
     cap_y = int((scene or {}).get("caption_y", 1475))
+    if not show_terminal(cfg, scene):
+        return (0, 40, int(cfg.get("width", 1080)), cap_y + 252)
+    x, y, w, h = _terminal_rect(cfg)
     return (x, y, x + w, cap_y + 252)
 
 
