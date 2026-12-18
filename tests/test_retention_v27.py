@@ -671,3 +671,17 @@ def test_lower_third_draws_each_word_once():
     toks = seen[0].split()
     assert toks == ["and", "defense", "robotics", "or"]
     assert all(a.lower() != b.lower() for a, b in zip(toks, toks[1:]))
+
+
+def test_trim_edges_strips_tts_padding():
+    import numpy as np
+    from cutflow.explainer import reel
+    sr = 16000
+    a = np.zeros((sr, 2), dtype=np.float32)
+    a[4000:12000] = 0.2
+    out, lead = reel._trim_edges(a, sr=sr, thresh_db=-42, pad=0.025)
+    assert abs(lead - (4000 / sr - 0.025)) < 0.01
+    assert out.shape[1] == 2 and len(out) < len(a)
+    assert abs(len(out) / sr - 0.55) < 0.05
+    keep, lead0 = reel._trim_edges(a[4000:12000], sr=sr)
+    assert lead0 == 0.0 and len(keep) == 8000

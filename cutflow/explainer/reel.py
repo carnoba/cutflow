@@ -2164,6 +2164,23 @@ def _decode(path: Path, sr: int = SR) -> np.ndarray:
     return np.frombuffer(p.stdout, dtype=np.float32).reshape(-1, 2).copy()
 
 
+def _trim_edges(audio: np.ndarray, sr: int = SR, thresh_db: float = -42.0,
+                pad: float = 0.025) -> tuple[np.ndarray, float]:
+    """Strip TTS lead/tail silence, keep a 25ms micro-pad; returns (audio, lead_seconds)."""
+    mono = audio.mean(axis=1) if audio.ndim > 1 else audio
+    hop = max(1, int(sr * 0.005))
+    n = len(mono) // hop
+    if n == 0:
+        return audio, 0.0
+    rms = np.sqrt(np.mean(mono[: n * hop].reshape(n, hop) ** 2, axis=1) + 1e-12)
+    active = np.where(rms > 10 ** (thresh_db / 20.0))[0]
+    if not len(active):
+        return audio, 0.0
+    a = max(0, int(active[0] * hop - pad * sr))
+    z = min(len(mono), int((active[-1] + 1) * hop + pad * sr))
+    return audio[a:z], a / sr
+
+
 def _bed(dur: float, sr: int = SR) -> np.ndarray:
     n = int(dur * sr)
     t = np.arange(n) / sr
@@ -2425,6 +2442,10 @@ def synthesize_voice(cfg: dict, out_dir: Path) -> list[dict]:
                 part = vdir / f"voice_{i}_{ci}.mp3"
                 cw = _speak(chunk, part, st, provider)
                 part_audio = _decode(part)
+                if bool((cfg.get("voice") or {}).get("chunk_trim")):
+                    part_audio, lead = _trim_edges(part_audio, sr=SR)
+                    cw = [{**wd, "start": round(max(0.0, float(wd["start"]) - lead), 4)}
+                          for wd in cw]
                 pieces.append(part_audio)
                 words += [{**wd, "start": round(float(wd["start"]) + cursor, 4)} for wd in cw]
                 cursor += len(part_audio) / SR
