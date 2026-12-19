@@ -990,8 +990,102 @@ def _wafer_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
     return img.resize((TW, TH), Image.LANCZOS)
 
 
+def _mochi_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+                blink_period: float = BLINK_PERIOD, pose: str = "") -> Image.Image:
+    """mochi_bot: white sticker marshmallow with an ink outline, blush and a visor-less face."""
+    W, H = TW * SS, TH * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    s = SS
+    st = state if state in ("curious", "happy", "shocked", "proud") else {
+        "idle": "curious", "scanning": "curious", "alert": "shocked", "amazed": "shocked",
+        "cool": "proud", "smug": "proud", "hype": "happy", "point": "curious",
+    }.get(state, "curious")
+    hover = -abs(math.sin(t * 2.2)) * 5.0
+    dy = hover + head_dy
+    cx, top, bot = 100.0, 64.0 + dy, 196.0 + dy
+    left, right = 44.0, 156.0
+    ink = (30, 41, 59)
+    slate = (51, 65, 85)
+    blue = (29, 116, 216)
+    ice = (234, 240, 247)
+
+    d.ellipse([62 * s, 208 * s, 138 * s, 224 * s], fill=(15, 23, 42, 30))
+    # antenna
+    d.line([cx * s, top * s, cx * s, (top - 16) * s], fill=ink + (255,), width=3 * s)
+    d.ellipse([(cx - 6) * s, (top - 26) * s, (cx + 6) * s, (top - 14) * s], fill=blue + (255,))
+
+    # marshmallow body with pale ice-blue lower shading
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle([left * s, top * s, right * s, bot * s],
+                                          radius=46 * s, fill=255)
+    grad = Image.new("RGBA", img.size)
+    gd = ImageDraw.Draw(grad)
+    for yy in range(int(top * s), int(bot * s)):
+        tt = (yy - top * s) / max(1, (bot - top) * s)
+        gd.line([(0, yy), (img.width, yy)], fill=_lerp((255, 255, 255), ice, min(1.0, tt * 1.4)) + (255,))
+    img.paste(grad, (0, 0), mask)
+    d.rounded_rectangle([left * s, top * s, right * s, bot * s], radius=46 * s,
+                        outline=ink + (255,), width=3 * s)
+    # ear nubs
+    for ex in (left, right):
+        d.ellipse([(ex - 8) * s, (top + 34) * s, (ex + 8) * s, (top + 50) * s],
+                  fill=(255, 255, 255, 255), outline=ink + (255,), width=3 * s)
+
+    # cheeks
+    d.ellipse([60 * s, 134 * s, 78 * s, 144 * s], fill=(251, 213, 192, 170))
+    d.ellipse([122 * s, 134 * s, 140 * s, 144 * s], fill=(207, 230, 250, 170))
+
+    blink = _blink(t, blink_period)
+    for ex in (cx - 22, cx + 22):
+        if blink:
+            d.line([(ex - 6) * s, 114 * s, (ex + 6) * s, 114 * s], fill=slate + (255,), width=3 * s)
+        elif st in ("happy", "proud"):
+            d.arc([(ex - 8) * s, 106 * s, (ex + 8) * s, 120 * s], 200, 340, fill=slate + (255,), width=3 * s)
+        elif st == "shocked":
+            d.ellipse([(ex - 9) * s, 103 * s, (ex + 9) * s, 123 * s], fill=(255, 255, 255, 255),
+                      outline=slate + (255,), width=3 * s)
+            d.ellipse([(ex - 3) * s, 109 * s, (ex + 3) * s, 118 * s], fill=slate + (255,))
+        else:
+            lift = 2 if (st == "curious" and ex > cx) else 0
+            d.rounded_rectangle([(ex - 5) * s, (108 - lift) * s, (ex + 5) * s, (124 - lift) * s],
+                                radius=5 * s, fill=slate + (255,))
+
+    # 5-shape lip-sync mouth
+    shape = mouth_shape(mouth)
+    my = 150.0
+    if st == "shocked" and mouth < 0.2:
+        shape = "wide_ah"
+    if shape == "closed_smile":
+        d.arc([(cx - 12) * s, (my - 4) * s, (cx + 12) * s, (my + 10) * s], 10, 170,
+              fill=ink + (255,), width=3 * s)
+    elif shape == "small_o":
+        d.ellipse([(cx - 4) * s, (my - 4) * s, (cx + 4) * s, (my + 4) * s], fill=ink + (255,))
+    elif shape == "mid_open":
+        d.ellipse([(cx - 7) * s, (my - 6) * s, (cx + 7) * s, (my + 6) * s], fill=ink + (255,))
+    elif shape == "wide_ah":
+        d.ellipse([(cx - 9) * s, (my - 8) * s, (cx + 9) * s, (my + 8) * s], fill=ink + (255,))
+        d.ellipse([(cx - 4) * s, (my + 1) * s, (cx + 4) * s, (my + 7) * s], fill=(235, 110, 130, 230))
+    else:
+        d.rounded_rectangle([(cx - 13) * s, (my - 7) * s, (cx + 13) * s, (my + 8) * s],
+                            radius=6 * s, fill=ink + (255,))
+
+    # waving / pointing side hand
+    wave = math.sin(t * 5.0) * 5.0
+    hx, hy = right + 6, 150 + wave
+    d.ellipse([(hx - 7) * s, (hy - 7) * s, (hx + 7) * s, (hy + 7) * s],
+              fill=(255, 255, 255, 255), outline=ink + (255,), width=3 * s)
+    if pose in ("pointing", "pointing_r"):
+        side = -1 if pose == "pointing" else 1
+        d.line([(hx + side * 8) * s, hy * s, (hx + side * 24) * s, (hy - 4) * s],
+               fill=ink + (255,), width=3 * s)
+    if st == "proud":
+        d.ellipse([(cx + 34) * s, (bot - 34) * s, (cx + 48) * s, (bot - 20) * s], fill=blue + (120,))
+    return img.resize((TW, TH), Image.LANCZOS)
+
+
 MASCOT_STYLES = ("director_bot", "cyber_orb", "pixel_fox", "keycap_classic", "cyber_raccoon",
-                 "cipher_drone", "wafer_bot")
+                 "cipher_drone", "wafer_bot", "mochi_bot")
 
 
 _GLOW: Image.Image | None = None
@@ -1032,6 +1126,9 @@ def mascot_tile(style: str, t: float, state: str, mouth: float = 0.0, head_dy: f
                            pose=pose)
     if style == "wafer_bot":
         return _wafer_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period,
+                           pose=pose)
+    if style == "mochi_bot":
+        return _mochi_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period,
                            pose=pose)
     return _tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
 

@@ -87,10 +87,16 @@ def fonts(cfg: dict) -> dict:
     mono_b_all = ([str(cfg["mono_bold_font"])] if cfg.get("mono_bold_font") else []) \
         + _mono_candidates(bold=True) + mono_all
     sans = [mont] + _sans_bold_candidates()
+    serif_i = ["C:/Windows/Fonts/georgiai.ttf", "C:/Windows/Fonts/timesi.ttf",
+               "/System/Library/Fonts/Supplemental/Georgia Italic.ttf",
+               "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf"]
+    hsize = int(cfg.get("headline_font_size", 64))
     tsize = int(cfg.get("terminal_font_size", 34))
     return {
         "caption": _font(sans, 86),
         "subtitle": _font(sans, int(cfg.get("subtitle_font_size", 46))),
+        "headline": _font(sans, hsize),
+        "headline_i": _font(serif_i, hsize),
         "mono": _font(mono_all, tsize),
         "mono_b": _font(mono_b_all, tsize),
         "mono_s": _font(mono_all, max(14, int(tsize * 0.83))),
@@ -237,6 +243,21 @@ THEMES: dict[str, dict[str, str]] = {
         "gold": "#C88A4B", "cyan": "#5EC6D8", "pink": "#D96B6B",
         "amber_line": "#D8A65E", "amber_fill": "#2D2618",
     },
+    # 100% white editorial paper: charcoal ink, cobalt accent, rust secondary.
+    "paper_editorial_white": {
+        "bg": "#F1F2F4", "center": "#FCFCFB", "dot": None,
+        "grain": "#111827",
+        "ink": "#111827", "caption_hi": "#1D74D8", "accent2": "#EA580C",
+        "term_bg": "#FFFFFF", "term_head": "#DBEAFE", "term_edge": "#111827",
+        "term_text": "#111827", "term_dim": "#64748B",
+        "key_deck": "#E7ECF3", "key_deck_edge": "#CBD5E1", "key_cap": "#FFFFFF",
+        "key_cap_top": "#FFFFFF", "key_front": "#D7DEE8",
+        "glow_a": "#1D74D8", "glow_b": "#EA580C",
+        "card_a": "#FFFFFF", "card_b": "#F5F8FC", "card_text": "#111827",
+        "card_dim": "#64748B", "card_border": "#111827",
+        "gold": "#EA580C", "cyan": "#1D74D8", "pink": "#EA580C",
+        "slate": "#64748B",
+    },
 }
 DEFAULT_THEME = "obsidian_indigo"
 
@@ -294,6 +315,14 @@ def _background(w: int, h: int, cfg: dict | None = None) -> Image.Image:
             arr += g * np.array(col, dtype=np.float32) * (amp / 255.0)
     rng = np.random.default_rng(7)
     arr += rng.normal(0, 1.0 if th["light"] else 1.6, (h, w, 1)).astype(np.float32)
+    if th.get("grain"):
+        # ultra-subtle paper speckles (~4% opacity), deterministic
+        grng = np.random.default_rng(31)
+        cnt = int(w * h * 0.0006)
+        ys = grng.integers(0, h, cnt)
+        xs = grng.integers(0, w, cnt)
+        col = np.array(th["grain"], dtype=np.float32)
+        arr[ys, xs] = arr[ys, xs] * 0.96 + col * 0.04
     img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB")
     if th.get("dot"):
         d = ImageDraw.Draw(img)
@@ -678,7 +707,10 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "coin_meter_race", "high_score_board", "vending_slots",
                                   "blind_pen_tracker", "shredder_rebuild", "security_threat_board",
                                   "screen_clip", "bom_xray_graph", "connector_status_grid",
-                                  "title_banner", "chapter_pill"}:
+                                  "title_banner", "chapter_pill", "window_stack",
+                                  "stopwatch_ring", "benchmark_pair", "calendar_30day_grid",
+                                  "trash_bounce_card", "keycap_trio", "github_star_bar",
+                                  "metric_flash"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
                 if nxt is not None:  # an overlay never bleeds into the next beat
@@ -1250,6 +1282,275 @@ def _chapter_pill(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
     d.text((x0 + 30, y + 6), label, font=f["mono_s"], fill=pal["ink"])
 
 
+def _paper_tile(cw: int, chh: int) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    """White editorial card: ink border, soft offset shadow."""
+    tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    td.rounded_rectangle([26, 32, cw + 26, chh + 32], radius=24, fill=(17, 24, 39, 22))
+    td.rounded_rectangle([16, 16, cw + 16, chh + 16], radius=24,
+                         fill=(255, 255, 255, 255), outline=(17, 24, 39, 255), width=3)
+    return tile, td
+
+
+def _paper_header(td: ImageDraw.ImageDraw, cw: int, title: str, kicker: str,
+                  f: dict, pal: dict) -> None:
+    td.rounded_rectangle([16, 16, cw + 16, 74], radius=24, fill=pal["term_head"] + (255,))
+    td.rectangle([16, 50, cw + 16, 74], fill=pal["term_head"] + (255,))
+    td.line([16, 74, cw + 16, 74], fill=pal["ink"] + (255,), width=3)
+    td.text((40, 25), title, font=f["card_m"], fill=pal["card_text"])
+    if kicker:
+        td.text((cw - 40 - td.textlength(kicker, font=f["mono_xs"]), 30), kicker,
+                font=f["mono_xs"], fill=pal["card_dim"])
+
+
+def _finish(frame: Image.Image, tile: Image.Image, ox: int, oy: int, ov: dict) -> None:
+    alpha = _overlay_alpha(ov)
+    if alpha < 0.999:
+        tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
+    frame.paste(tile, (ox - 20, oy - 20), tile)
+
+
+def _window_stack(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                  f: dict, pal: dict) -> None:
+    """Stacked app windows with an optional frozen '(Not responding)' state + cursor."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 430)))
+    tile, td = _paper_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "BUSY PC")),
+                  str(ov.get("kicker", "3 apps open")), f, pal)
+    wins = ov.get("windows") or ["Browser", "Video editor", "Task Manager"]
+    stuck = int(ov.get("stuck_index", 0))
+    for i, name in enumerate(wins):
+        wx, wy = 52 + i * 26, 100 + i * 84
+        ww, wh = cw - 160 - i * 12, 92
+        jit = 0
+        if i == stuck and ov.get("not_responding"):
+            jit = int(math.sin(float(ov["local"]) * 46.0) * 3)
+        td.rounded_rectangle([wx + 8 + jit, wy + 10, wx + ww + 8 + jit, wy + wh + 10],
+                             radius=14, fill=(17, 24, 39, 16))
+        td.rounded_rectangle([wx + jit, wy, wx + ww + jit, wy + wh], radius=14,
+                             fill=(255, 255, 255, 255), outline=pal["ink"] + (255,), width=3)
+        td.rounded_rectangle([wx + jit, wy, wx + ww + jit, wy + 34], radius=14,
+                             fill=pal["term_head"] + (255,))
+        td.rectangle([wx + jit, wy + 22, wx + ww + jit, wy + 34], fill=pal["term_head"] + (255,))
+        td.text((wx + 16 + jit, wy + 5), name, font=f["mono_s"], fill=pal["card_text"])
+        for k in range(3):
+            td.ellipse([wx + ww - 66 + k * 16 + jit, wy + 12, wx + ww - 56 + k * 16 + jit, wy + 22],
+                       fill=pal["card_dim"] + (170,))
+        if i == stuck and ov.get("not_responding"):
+            td.text((wx + 16 + jit, wy + 44), "(Not responding)", font=f["mono_s"],
+                    fill=pal["gold"])
+            td.line([wx + 16 + jit, wy + 74, wx + ww - 30 + jit, wy + 74],
+                    fill=pal["card_dim"] + (110,), width=2)
+    cx, cy = int(cw * 0.62), int(chh * 0.74)
+    p = _spring(min(1.0, max(0.0, float(ov["local"]) / 0.5)))
+    pts = [(cx, cy), (cx, cy + 46), (cx + 12, cy + 34), (cx + 22, cy + 50),
+           (cx + 30, cy + 44), (cx + 20, cy + 29), (cx + 36, cy + 27)]
+    td.polygon([(x, y - int((1 - p) * 18)) for x, y in pts], fill=pal["ink"] + (255,),
+               outline=(255, 255, 255, 255))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _stopwatch_ring(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                    f: dict, pal: dict) -> None:
+    """Chunky ring gauge sweeping from 0.8s to 4.9s with a giant numeric tick."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 400)))
+    tile, td = _paper_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "ONE CLICK")),
+                  str(ov.get("kicker", "Task Manager")), f, pal)
+    cx, cy = cw / 2, chh / 2 + 30
+    r = min(cw, chh) * 0.27
+    a0, a1 = float(ov.get("from", 0.8)), float(ov.get("to", 4.9))
+    t01 = _ease(min(1.0, max(0.0, float(ov["local"]) / float(ov.get("dur", 3.0)))))
+    val = a0 + (a1 - a0) * t01
+    for k in range(40):
+        ang = -math.pi / 2 + k * math.pi * 2 / 40
+        td.line([cx + math.cos(ang) * (r + 10), cy + math.sin(ang) * (r + 10),
+                 cx + math.cos(ang) * (r + 18), cy + math.sin(ang) * (r + 18)],
+                fill=pal["card_dim"] + (110,), width=2)
+    td.arc([cx - r, cy - r, cx + r, cy + r], -90, 270, fill=pal["card_border"] + (60,), width=16)
+    if t01 > 0.01:
+        td.arc([cx - r, cy - r, cx + r, cy + r], -90, -90 + 360 * t01,
+               fill=pal["gold"] + (255,), width=16)
+    big = f"{val:.1f}s"
+    td.text((cx - td.textlength(big, font=f["caption"]) / 2, cy - 46), big,
+            font=f["caption"], fill=pal["card_text"])
+    sub = str(ov.get("sub", "Task Manager"))
+    td.text((cx - td.textlength(sub, font=f["mono_s"]) / 2, cy + r + 20), sub,
+            font=f["mono_s"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _benchmark_pair(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                    f: dict, pal: dict) -> None:
+    """Side-by-side timing bars plus a light process-monitor mock."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 420)))
+    tile, td = _paper_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "ONE CLICK, BUSY PC")),
+                  str(ov.get("kicker", "lower is better")), f, pal)
+    rows = ov.get("rows") or [["Argus", 71, "cyan"], ["Task Manager", 4858, "gold"]]
+    mx = max(float(v) for _, v, _ in rows)
+    for i, (name, val, col) in enumerate(rows):
+        yy = 100 + i * 78
+        colr = pal.get(str(col), pal["cyan"])
+        td.text((44, yy), str(name), font=f["mono_s"], fill=pal["card_text"])
+        lab = f"{int(val):,} ms"
+        td.text((cw - 44 - td.textlength(lab, font=f["mono_b"]), yy - 4), lab,
+                font=f["mono_b"], fill=colr)
+        bw = (cw - 88) * float(val) / mx
+        td.rounded_rectangle([44, yy + 36, 44 + max(20, bw), yy + 56], radius=10,
+                             fill=colr + (255,))
+        td.rounded_rectangle([44, yy + 36, cw - 44, yy + 56], radius=10,
+                             outline=pal["card_border"] + (70,), width=2)
+    py = chh - 132
+    td.rounded_rectangle([40, py, cw - 24, chh - 28], radius=14, fill=pal["card_b"] + (255,),
+                         outline=pal["card_border"] + (90,), width=2)
+    td.text((56, py + 8), "Processes", font=f["mono_xs"], fill=pal["card_dim"])
+    for j, (nm, pct) in enumerate((("Argus.exe", 4), ("chrome.exe", 61), ("Code.exe", 22))):
+        yy = py + 34 + j * 22
+        td.text((56, yy), nm, font=f["mono_xs"], fill=pal["card_text"])
+        td.text((cw - 96, yy), f"{pct}%", font=f["mono_xs"], fill=pal["card_dim"])
+        td.rounded_rectangle([150, yy + 4, 150 + pct * 6, yy + 12], radius=4,
+                             fill=pal["cyan"] + (160,))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _calendar_30day_grid(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                         f: dict, pal: dict) -> None:
+    """3x10 cobalt day tiles popping in over a mini timeline strip."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 430)))
+    tile, td = _paper_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "ARGUS HISTORY")),
+                  str(ov.get("kicker", "30 days")), f, pal)
+    cols, gw = 10, (cw - 100) / 10
+    for n in range(30):
+        p = _spring(min(1.0, max(0.0, (float(ov["local"]) - 0.1 - n * 0.045) / 0.3)))
+        if p <= 0.01:
+            continue
+        gx, gy = 50 + (n % cols) * gw, 92 + (n // cols) * 76
+        td.rounded_rectangle([gx, gy, gx + gw - 12, gy + 60], radius=10,
+                             fill=pal["cyan"] + (int(36 + 184 * p),), outline=pal["cyan"] + (255,),
+                             width=2)
+        num = str(n + 1)
+        td.text((gx + (gw - 12 - td.textlength(num, font=f["mono_s"])) / 2, gy + 15), num,
+                font=f["mono_s"], fill=pal["card_text"])
+    ty = chh - 64
+    td.line([50, ty, cw - 40, ty], fill=pal["card_border"] + (255,), width=3)
+    for k in range(6):
+        xx = 50 + k * (cw - 90) / 5
+        td.ellipse([xx - 4, ty - 4, xx + 4, ty + 4], fill=pal["cyan"] + (255,))
+    pill = str(ov.get("pill", "Earliest record \u2022 Oct 5, 00:06"))
+    pw = td.textlength(pill, font=f["mono_xs"]) + 28
+    td.rounded_rectangle([50, chh - 42, 50 + pw, chh - 10], radius=12,
+                         fill=pal["term_head"] + (255,), outline=pal["cyan"] + (220,))
+    td.text((64, chh - 38), pill, font=f["mono_xs"], fill=pal["card_text"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _trash_bounce_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                       f: dict, pal: dict) -> None:
+    """Tilted document bouncing off a soft-blue trash bin with a 'File in use' pill."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 400)))
+    tile, td = _paper_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "DELETE A FILE")),
+                  str(ov.get("kicker", "in use?")), f, pal)
+    bx, by = cw - 190, chh - 230
+    td.rounded_rectangle([bx, by, bx + 120, by + 130], radius=16,
+                         fill=(234, 240, 247, 255), outline=pal["cyan"] + (255,), width=4)
+    td.line([bx - 12, by, bx + 132, by], fill=pal["cyan"] + (255,), width=6)
+    td.line([bx + 40, by - 14, bx + 80, by - 14], fill=pal["cyan"] + (255,), width=6)
+    for k in range(3):
+        td.line([bx + 26 + k * 30, by + 24, bx + 26 + k * 30, by + 106],
+                fill=pal["cyan"] + (120,), width=4)
+    ph = (float(ov["local"]) % 1.6) / 1.6
+    bounce = abs(math.sin(ph * math.pi)) * 70 * (1 - ph * 0.5)
+    dx = int(120 - 280 * ph)
+    doc = Image.new("RGBA", (170, 200), (0, 0, 0, 0))
+    dd = ImageDraw.Draw(doc)
+    dd.rounded_rectangle([4, 4, 150, 180], radius=12, fill=(255, 255, 255, 255),
+                         outline=(17, 24, 39, 255), width=3)
+    dd.text((18, 16), "Meeting", font=f["mono_s"], fill=(17, 24, 39, 255))
+    dd.text((18, 44), "notes", font=f["mono_s"], fill=(17, 24, 39, 255))
+    for k in range(4):
+        dd.line([22, 90 + k * 22, 132 - k * 10, 90 + k * 22], fill=(100, 116, 139, 255), width=4)
+    doc = doc.rotate(12, expand=True, resample=Image.BICUBIC)
+    tile.paste(doc, (max(30, int(80 + dx)), int(chh - 250 - bounce)), doc)
+    pill = str(ov.get("pill", "File in use"))
+    pw = td.textlength(pill, font=f["mono_s"]) + 30
+    td.rounded_rectangle([44, 96, 44 + pw, 140], radius=22, fill=pal["gold"] + (255,))
+    td.text((59, 101), pill, font=f["mono_s"], fill=(255, 255, 255, 255))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _keycap_trio(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                 f: dict, pal: dict) -> None:
+    """Three tactile keycaps pressing down while turning cobalt."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 340)))
+    tile, td = _paper_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "HOTKEY OVERRIDE")),
+                  str(ov.get("kicker", "optional")), f, pal)
+    keys = ov.get("keys") or ["Ctrl", "Shift", "Esc"]
+    for i, k in enumerate(keys):
+        p = min(1.0, max(0.0, (float(ov["local"]) - 0.25 - i * 0.25) / 0.35))
+        press = int(_spring(p) * 10) if p > 0 else 0
+        kx, ky = 56 + i * ((cw - 120 - 144) / 2), chh / 2 - 10 + press
+        col = tuple(int(255 + (pal["cyan"][c] - 255) * p) for c in range(3))
+        td.rounded_rectangle([kx + 6, ky + 16, kx + 150, ky + 92], radius=16,
+                             fill=(17, 24, 39, 36))
+        td.rounded_rectangle([kx, ky, kx + 144, ky + 76], radius=16, fill=col + (255,),
+                             outline=pal["ink"] + (255,), width=3)
+        td.text((kx + (144 - td.textlength(k, font=f["mono_b"])) / 2, ky + 20), k,
+                font=f["mono_b"], fill=pal["ink"] if p < 0.5 else (255, 255, 255))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _github_star_bar(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                     f: dict, pal: dict) -> None:
+    """Outlined repo pill bar with an orange focus ring and cursor click pop."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 250)))
+    tile, td = _paper_tile(cw, chh)
+    items = ov.get("items") or ["Notifications", "Fork 561", "Star 17.1k"]
+    x, y = 40, chh / 2 - 34
+    for i, it in enumerate(items):
+        tw = td.textlength(it, font=f["mono_s"]) + 40
+        hot = i == len(items) - 1
+        td.rounded_rectangle([x, y, x + tw, y + 68], radius=34, fill=(255, 255, 255, 255),
+                             outline=(pal["gold"] if hot else pal["card_border"]) + (255,),
+                             width=3 if hot else 2)
+        td.text((x + 20, y + 18), it, font=f["mono_s"], fill=pal["card_text"])
+        x += tw + 16
+    p = min(1.0, max(0.0, (float(ov["local"]) - 0.5) / 0.4))
+    if p > 0:
+        cx, cy = x - 70, y + 74
+        td.polygon([(cx, cy), (cx, cy + 40), (cx + 10, cy + 30), (cx + 19, cy + 44),
+                    (cx + 26, cy + 39), (cx + 17, cy + 25), (cx + 31, cy + 23)],
+                   fill=pal["ink"] + (255,), outline=(255, 255, 255, 255))
+        if p < 1:
+            rr = 18 + 34 * p
+            td.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
+                       outline=pal["gold"] + (int(210 * (1 - p)),), width=3)
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _metric_flash(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                  f: dict, pal: dict) -> None:
+    """Hero metric with radiating vector speedlines."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 320)))
+    tile, td = _paper_tile(cw, chh)
+    col = pal.get(str(ov.get("color", "cyan")), pal["cyan"])
+    p = _spring(min(1.0, max(0.0, float(ov["local"]) / 0.45)))
+    for k in range(7):
+        yy = chh * 0.24 + k * chh * 0.075
+        ln = 50 + (k * 37 + int(float(ov["local"]) * 90)) % 130
+        td.line([cw - 44 - ln, yy, cw - 44, yy], fill=col + (int(90 * p),), width=4)
+    big = str(ov.get("value", "68\u00d7"))
+    tw = td.textlength(big, font=f["caption"])
+    td.text(((cw - tw) / 2, chh * 0.28), big, font=f["caption"], fill=col + (255,))
+    lab = str(ov.get("label", "faster than Task Manager"))
+    td.text(((cw - td.textlength(lab, font=f["mono_s"])) / 2, chh * 0.28 + 104), lab,
+            font=f["mono_s"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     w, h = frame.size
     x, y, tw, th = _terminal_rect(cfg)
@@ -1267,6 +1568,22 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             _title_banner(frame, cfg, ov, d, f, pal)
         elif k == "chapter_pill":
             _chapter_pill(frame, cfg, ov, d, f, pal)
+        elif k == "window_stack":
+            _window_stack(frame, cfg, ov, d, f, pal)
+        elif k == "stopwatch_ring":
+            _stopwatch_ring(frame, cfg, ov, d, f, pal)
+        elif k == "benchmark_pair":
+            _benchmark_pair(frame, cfg, ov, d, f, pal)
+        elif k == "calendar_30day_grid":
+            _calendar_30day_grid(frame, cfg, ov, d, f, pal)
+        elif k == "trash_bounce_card":
+            _trash_bounce_card(frame, cfg, ov, d, f, pal)
+        elif k == "keycap_trio":
+            _keycap_trio(frame, cfg, ov, d, f, pal)
+        elif k == "github_star_bar":
+            _github_star_bar(frame, cfg, ov, d, f, pal)
+        elif k == "metric_flash":
+            _metric_flash(frame, cfg, ov, d, f, pal)
         elif k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":
@@ -2098,6 +2415,14 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
         if _lower_third(frame, f, _words_for_scene(cfg, voice, idx), t,
                         int(sc.get("caption_y", cfg.get("caption_y", 990)))):
             return
+    if str(cfg.get("caption_style", "")) == "editorial":
+        from cutflow.explainer import kinetic_captions as kc
+        if kc.draw_editorial(frame, f, _words_for_scene(cfg, voice, idx), t,
+                             int(sc.get("caption_y", cfg.get("caption_y", 160))),
+                             accents=sc.get("accent_words") or [], colors=theme(cfg),
+                             upper=bool(sc.get("headline_upper", False)),
+                             rust=sc.get("accent_rust") or []):
+            return
     if use_kinetic(cfg, voice):
         # mutually exclusive: word-burst mode fully replaces the static beat caption
         from cutflow.explainer import kinetic_captions as kc
@@ -2830,11 +3155,12 @@ def mascot_at(cfg: dict, t: float) -> tuple[int, int, float, float]:
             idx = i
     sc = scenes[idx] if scenes else {}
     tx, ty = mascot_anchor(sc, cfg)
+    floor = int(cfg.get("mascot_max_feet", 1460))
     if ty > 1200:  # bottom row: never overlap the caption lines
-        ty = min(ty, 1460)
+        ty = min(ty, floor)
     px, py = mascot_anchor(scenes[idx - 1], cfg) if idx > 0 else (tx, ty)
     if py > 1200:
-        py = min(py, 1460)
+        py = min(py, floor)
     moving = abs(tx - px) + abs(ty - py) > 20
     p = min(1.0, max(0.0, (t - float(sc.get("start", 0))) / MASCOT_GLIDE_SECS)) if moving else 1.0
     e = _ease(p) if str(cfg.get("mascot_glide", "spring")) == "cubic" else _spring(p)

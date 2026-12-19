@@ -124,6 +124,90 @@ def punctuate(words: list[tuple[str, float]], text: str) -> list[tuple[str, floa
     return out
 
 
+def draw_editorial(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
+                   y: int, accents=(), colors: dict | None = None,
+                   upper: bool = False, rust=()) -> bool:
+    """Top headline block as the *only* caption layer (no bottom subtitle).
+
+    One phrase is live at a time and is cleared before the next enters, so
+    simultaneous sentences can never overlap. Accent words are set in italic
+    serif with the theme highlight colour. Returns False when nothing is due.
+    """
+    toks = merge_tokens(words)
+    if not toks:
+        return False
+    phrases: list[list[tuple[str, float]]] = []
+    cur: list[tuple[str, float]] = []
+    for word, start in toks:
+        cur.append((word, start))
+        if (word[-1:] in ".?!" and len(cur) >= 2) or len(cur) >= 9:
+            phrases.append(cur)
+            cur = []
+    if cur:
+        phrases.append(cur)
+    active = phrases[0]
+    for ph in phrases:
+        if t >= ph[0][1] - 1e-6:
+            active = ph
+    x = min(1.0, max(0.0, (t - active[0][1]) / 0.12))
+    p = 1 - (1 - x) ** 3
+    if p <= 0.01:
+        return True
+    th = colors or {}
+    ink = th.get("ink", (17, 24, 39))
+    hi = th.get("caption_hi", (29, 116, 216))
+    w = frame.size[0]
+    margin = 72
+    max_w = w - 2 * margin
+    base_font = f.get("headline") or f["caption"]
+    acc_font = f.get("headline_i") or base_font
+    acc_keys = [re.sub(r"[^a-z0-9]", "", str(a).lower()) for a in accents]
+    rust_keys = [re.sub(r"[^a-z0-9]", "", str(a).lower()) for a in rust]
+    probe = ImageDraw.Draw(frame)
+    space = probe.textlength(" ", font=base_font)
+
+    def style(word: str):
+        key = re.sub(r"[^a-z0-9]", "", word.lower())
+        for a in rust_keys:
+            if a and (key == a or key.startswith(a) or a.startswith(key)):
+                return acc_font, th.get("accent2", hi), True
+        for a in acc_keys:
+            if a and (key == a or key.startswith(a) or a.startswith(key)):
+                return acc_font, hi, True
+        return base_font, ink, False
+
+    lines: list[list[tuple[str, object, tuple, float]]] = []
+    line: list[tuple[str, object, tuple, float]] = []
+    line_w = 0.0
+    for word, _st in active:
+        font, col, accented = style(word)
+        disp = word.upper() if (upper and not accented) else word
+        wd = probe.textlength(disp, font=font)
+        if line and line_w + space + wd > max_w:
+            lines.append(line)
+            line, line_w = [], 0.0
+        if line:
+            line_w += space
+        line.append((disp, font, col, wd))
+        line_w += wd
+    if line:
+        lines.append(line)
+    lines = lines[:3]
+    line_h = int(getattr(base_font, "size", 64) * 1.16)
+    tile = Image.new("RGBA", (w, 40 + line_h * len(lines)), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    yy = 12 + int((1 - p) * 16)
+    for ln in lines:
+        total = sum(x[3] for x in ln) + space * (len(ln) - 1)
+        xx = (w - total) / 2
+        for disp, font, col, wd in ln:
+            td.text((xx, yy), disp, font=font, fill=col + (int(255 * p),))
+            xx += wd + space
+        yy += line_h
+    frame.paste(tile, (0, int(y) - 12), tile)
+    return True
+
+
 def bursts(words: list[tuple[str, float]], max_words: int = 3,
            max_span: float = 1.7,
            pauses: list[tuple[float, float]] | None = None) -> list[dict]:

@@ -685,3 +685,63 @@ def test_trim_edges_strips_tts_padding():
     assert abs(len(out) / sr - 0.55) < 0.05
     keep, lead0 = reel._trim_edges(a[4000:12000], sr=sr)
     assert lead0 == 0.0 and len(keep) == 8000
+
+
+def test_paper_editorial_white_theme_and_mochi_bot():
+    import numpy as np
+    from cutflow.explainer import reel, mascot
+    th = reel.theme({"theme": "paper_editorial_white"})
+    assert th["bg"] == (241, 242, 244) and th["center"] == (252, 252, 251)
+    assert th["ink"] == (17, 24, 39) and th["cyan"] == (29, 116, 216)
+    assert th["gold"] == (234, 88, 12) and th["light"] is True
+    cfg = {"theme": "paper_editorial_white", "width": 1080, "height": 1920}
+    stage = reel.make_stage(cfg, reel.fonts(cfg))
+    assert np.asarray(stage.convert("L")).mean() >= 230
+    assert "mochi_bot" in mascot.MASCOT_STYLES
+    for state in ("curious", "happy", "shocked", "proud", "idle"):
+        tile = mascot.mascot_tile("mochi_bot", 1.2, state, mouth=0.6)
+        arr = np.asarray(tile)
+        assert arr.shape[:2] == (mascot.TH, mascot.TW)
+        assert int(arr[..., 3].max()) > 0
+
+
+def test_editorial_headline_single_layer():
+    import numpy as np
+    from cutflow.explainer import reel
+    cfg = {"theme": "paper_editorial_white", "width": 1080, "height": 1920,
+           "caption_style": "editorial", "show_terminal": False}
+    f = reel.fonts(cfg)
+    voice = {"beats": [{"start": 0.0, "words": [
+        {"word": "The", "start": 0.0, "dur": 0.2},
+        {"word": "code", "start": 0.2, "dur": 0.2},
+        {"word": "is", "start": 0.4, "dur": 0.1},
+        {"word": "open,", "start": 0.5, "dur": 0.3}]}]}
+    frame = reel.make_stage(cfg, f)
+    reel.draw_captions(frame, dict(cfg, scenes=[{"start": 0.0, "accent_words": ["open,"]}]),
+                       f, 0.9, voice)
+    band = np.asarray(frame.crop((0, 150, 1080, 560)).convert("L")).astype(int)
+    assert (band < 80).sum() > 500
+
+
+def test_editorial_ui_components_render():
+    import numpy as np
+    from cutflow.explainer import reel
+    events = [
+        {"t": 0.0, "kind": "window_stack", "dur": 4, "y": 420, "h": 430, "not_responding": True},
+        {"t": 0.0, "kind": "stopwatch_ring", "dur": 4, "y": 420, "h": 400},
+        {"t": 0.0, "kind": "benchmark_pair", "dur": 4, "y": 420, "h": 420},
+        {"t": 0.0, "kind": "calendar_30day_grid", "dur": 4, "y": 420, "h": 430},
+        {"t": 0.0, "kind": "trash_bounce_card", "dur": 4, "y": 420, "h": 400},
+        {"t": 0.0, "kind": "keycap_trio", "dur": 4, "y": 420, "h": 340},
+        {"t": 0.0, "kind": "github_star_bar", "dur": 4, "y": 420, "h": 250},
+        {"t": 0.0, "kind": "metric_flash", "dur": 4, "y": 420, "h": 320},
+    ]
+    cfg = {"theme": "paper_editorial_white", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    for ev in events:
+        one = dict(cfg, scenes=[{"start": 0.0, "events": [ev]}])
+        frame = stage.copy()
+        reel.draw_overlays(frame, one, f, 2.0)
+        diff = int(np.abs(np.asarray(frame).astype(int) - np.asarray(stage).astype(int)).sum())
+        assert diff > 0, ev["kind"]
