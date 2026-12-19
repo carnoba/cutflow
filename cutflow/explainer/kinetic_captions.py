@@ -146,8 +146,10 @@ def draw_editorial(frame: Image.Image, f: dict, words: list[tuple[str, float]], 
     if cur:
         phrases.append(cur)
     active = phrases[0]
-    for ph in phrases:
-        if t >= ph[0][1] - 1e-6:
+    for i, ph in enumerate(phrases):
+        # a very short phrase (e.g. "And it's free.") still gets a readable beat
+        hold = max(0.0, 0.45 - (ph[0][1] - phrases[i - 1][0][1])) if i > 0 else 0.0
+        if t >= ph[0][1] + hold - 1e-6:
             active = ph
     x = min(1.0, max(0.0, (t - active[0][1]) / 0.12))
     p = 1 - (1 - x) ** 3

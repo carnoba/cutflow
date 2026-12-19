@@ -1360,11 +1360,12 @@ def _window_stack(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
                   str(ov.get("kicker", "3 apps open")), f, pal)
     wins = ov.get("windows") or ["Browser", "Video editor", "Task Manager"]
     stuck = int(ov.get("stuck_index", 0))
+    stuck_now = bool(ov.get("not_responding")) and float(ov["local"]) >= float(ov.get("stuck_at", 0.0))
     for i, name in enumerate(wins):
         wx, wy = 52 + i * 26, 100 + i * 84
         ww, wh = cw - 160 - i * 12, 92
         jit = 0
-        if i == stuck and ov.get("not_responding"):
+        if i == stuck and stuck_now:
             jit = int(math.sin(float(ov["local"]) * 46.0) * 3)
         td.rounded_rectangle([wx + 8 + jit, wy + 10, wx + ww + 8 + jit, wy + wh + 10],
                              radius=14, fill=(17, 24, 39, 16))
@@ -1377,7 +1378,7 @@ def _window_stack(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
         for k in range(3):
             td.ellipse([wx + ww - 66 + k * 16 + jit, wy + 12, wx + ww - 56 + k * 16 + jit, wy + 22],
                        fill=pal["card_dim"] + (170,))
-        if i == stuck and ov.get("not_responding"):
+        if i == stuck and stuck_now:
             td.text((wx + 16 + jit, wy + 44), "(Not responding)", font=f["mono_s"],
                     fill=pal["gold"])
             td.line([wx + 16 + jit, wy + 74, wx + ww - 30 + jit, wy + 74],
@@ -1447,11 +1448,11 @@ def _benchmark_pair(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageD
                          outline=pal["card_border"] + (90,), width=2)
     td.text((56, py + 8), "Processes", font=f["mono_xs"], fill=pal["card_dim"])
     for j, (nm, pct) in enumerate((("Argus.exe", 4), ("chrome.exe", 61), ("Code.exe", 22))):
-        yy = py + 34 + j * 22
-        td.text((56, yy), nm, font=f["mono_xs"], fill=pal["card_text"])
-        td.text((cw - 96, yy), f"{pct}%", font=f["mono_xs"], fill=pal["card_dim"])
-        td.rounded_rectangle([150, yy + 4, 150 + pct * 6, yy + 12], radius=4,
-                             fill=pal["cyan"] + (160,))
+        yy = py + 32 + j * 24
+        td.text((56, yy), nm, font=f["mono_s"], fill=pal["card_text"])
+        td.text((cw - 96, yy + 4), f"{pct}%", font=f["mono_xs"], fill=pal["card_dim"])
+        td.rounded_rectangle([300, yy + 7, 300 + pct * 5, yy + 17], radius=5,
+                             fill=pal["cyan"] + (170,))
     _finish(frame, tile, ox, oy, ov)
 
 
@@ -1505,12 +1506,12 @@ def _trash_bounce_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Ima
     ph = (float(ov["local"]) % 1.8) / 1.8
     if ph < 0.5:
         k = ph / 0.5
-        dx = 150 * (1 - (1 - k) ** 3)
-        lift = abs(math.sin(k * math.pi)) * 66
+        dx = 470 * (1 - (1 - k) ** 3)
+        lift = abs(math.sin(k * math.pi)) * 50
     else:
         k = (ph - 0.5) / 0.5
-        dx = 150 - 130 * math.sin(k * math.pi) * math.exp(-k * 1.4)
-        lift = max(0.0, 26 * (1 - k))
+        dx = 470 - 210 * math.sin(k * math.pi) * math.exp(-k * 1.4)
+        lift = max(0.0, 22 * (1 - k))
     doc = Image.new("RGBA", (170, 200), (0, 0, 0, 0))
     dd = ImageDraw.Draw(doc)
     dd.rounded_rectangle([4, 4, 150, 180], radius=12, fill=(255, 255, 255, 255),
@@ -1520,7 +1521,7 @@ def _trash_bounce_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Ima
     for k2 in range(4):
         dd.line([22, 90 + k2 * 22, 132 - k2 * 10, 90 + k2 * 22], fill=(100, 116, 139, 255), width=4)
     doc = doc.rotate(12, expand=True, resample=Image.BICUBIC)
-    tile.paste(doc, (max(30, int(50 + dx)), int(chh - 250 - lift)), doc)
+    tile.paste(doc, (max(30, int(50 + dx)), int(chh - 220 - lift)), doc)
     pill = str(ov.get("pill", "File in use"))
     pw = td.textlength(pill, font=f["mono_s"]) + 30
     td.rounded_rectangle([cw - 44 - pw, 96, cw - 44, 140], radius=22, fill=pal["gold"] + (255,))
@@ -1715,8 +1716,8 @@ def _split_choice(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
     td.text((rx + half / 2 - td.textlength("Argus", font=f["caption"]) / 2, chh - 156),
             "Argus", font=f["caption"], fill=pal["card_text"])
     k = min(1.0, max(0.0, (float(ov["local"]) - 0.6) / 1.2))
-    cx = 36 + half + 26 + (half - 82) * k
-    cy = chh - 118
+    cx = 36 + half + 26 + (half - 20) * k
+    cy = chh - 230
     td.polygon([(cx, cy), (cx, cy + 38), (cx + 9, cy + 29), (cx + 17, cy + 42),
                 (cx + 24, cy + 37), (cx + 16, cy + 24), (cx + 29, cy + 22)],
                fill=pal["ink"] + (255,), outline=(255, 255, 255, 255))
