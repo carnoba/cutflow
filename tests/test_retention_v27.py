@@ -735,6 +735,12 @@ def test_editorial_ui_components_render():
         {"t": 0.0, "kind": "keycap_trio", "dur": 4, "y": 420, "h": 340},
         {"t": 0.0, "kind": "github_star_bar", "dur": 4, "y": 420, "h": 250},
         {"t": 0.0, "kind": "metric_flash", "dur": 4, "y": 420, "h": 320},
+        {"t": 0.0, "kind": "logo_burst", "dur": 4, "y": 420, "h": 400},
+        {"t": 0.0, "kind": "app_usage_list", "dur": 4, "y": 420, "h": 440, "highlight": 0},
+        {"t": 0.0, "kind": "mini_graph_card", "dur": 4, "y": 420, "h": 420},
+        {"t": 0.0, "kind": "spike_panel", "dur": 4, "y": 420, "h": 420},
+        {"t": 0.0, "kind": "split_choice", "dur": 4, "y": 420, "h": 430},
+        {"t": 0.0, "kind": "footnote", "dur": 4, "y": 900, "text": "developer's own test"},
     ]
     cfg = {"theme": "paper_editorial_white", "width": 1080, "height": 1920, "scenes": []}
     f = reel.fonts(cfg)

@@ -140,7 +140,7 @@ def draw_editorial(frame: Image.Image, f: dict, words: list[tuple[str, float]], 
     cur: list[tuple[str, float]] = []
     for word, start in toks:
         cur.append((word, start))
-        if (word[-1:] in ".?!" and len(cur) >= 2) or len(cur) >= 9:
+        if (word[-1:] in ".?!" and len(cur) >= 2) or len(cur) >= 12:
             phrases.append(cur)
             cur = []
     if cur:
