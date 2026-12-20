@@ -741,6 +741,10 @@ def test_editorial_ui_components_render():
         {"t": 0.0, "kind": "spike_panel", "dur": 4, "y": 420, "h": 420},
         {"t": 0.0, "kind": "split_choice", "dur": 4, "y": 420, "h": 430},
         {"t": 0.0, "kind": "footnote", "dur": 4, "y": 900, "text": "developer's own test"},
+        {"t": 0.0, "kind": "pipeline_4stage_flow", "dur": 4, "y": 200, "h": 540, "w": 1560},
+        {"t": 0.0, "kind": "four_source_ingestion_grid", "dur": 4, "y": 200, "h": 560, "w": 1560},
+        {"t": 0.0, "kind": "tft_quantile_fan_chart", "dur": 4, "y": 200, "h": 560, "w": 1560},
+        {"t": 0.0, "kind": "dual_path_toggle_card", "dur": 4, "y": 210, "h": 430, "w": 1500},
     ]
     cfg = {"theme": "paper_editorial_white", "width": 1080, "height": 1920, "scenes": []}
     f = reel.fonts(cfg)
