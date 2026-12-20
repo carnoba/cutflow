@@ -121,6 +121,32 @@ def _spring(x: float) -> float:
     return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2
 
 
+# Easing curves ported from the sibling stickflow engine (engine/core/easing.js).
+def _ease_out_back(t: float) -> float:
+    c1 = 1.70158
+    c3 = c1 + 1
+    t = max(0.0, min(1.0, t))
+    return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
+
+
+def _ease_out_expo(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return 1.0 if t >= 1 else 1 - 2 ** (-10 * t)
+
+
+def _ease_in_out_cubic(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return 4 * t ** 3 if t < 0.5 else 1 - (-2 * t + 2) ** 3 / 2
+
+
+def _bezier(a: tuple, b: tuple, c: tuple, t: float) -> tuple[float, float]:
+    """Quadratic bezier point (seek-safe packet tracks)."""
+    t = max(0.0, min(1.0, t))
+    u = 1 - t
+    return (u * u * a[0] + 2 * u * t * b[0] + t * t * c[0],
+            u * u * a[1] + 2 * u * t * b[1] + t * t * c[1])
+
+
 THEMES: dict[str, dict[str, str]] = {
     # Warm alabaster studio, dark carbon terminal, silver keyboard, cobalt/coral.
     "keynote_light": {
@@ -713,7 +739,8 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "metric_flash", "logo_burst", "app_usage_list",
                                   "mini_graph_card", "spike_panel", "split_choice", "footnote",
                                   "pipeline_4stage_flow", "four_source_ingestion_grid",
-                                  "tft_quantile_fan_chart", "dual_path_toggle_card"}:
+                                  "tft_quantile_fan_chart", "dual_path_toggle_card",
+                                  "sentiment_gauge", "risk_gauge", "equity_drawdown_curve"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
                 if nxt is not None:  # an overlay never bleeds into the next beat
@@ -1078,6 +1105,7 @@ def _screen_clip(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw
         d.line([bx - 8, by + hh, bx + bw + 8, by + hh], fill=pal["ink"] + (255,), width=3)
         d.text((bx + 16, by + 10), _fit_text(d, hdr, f["mono_s"], bw - 32), font=f["mono_s"],
                fill=pal["card_text"])
+    d.rectangle([bx, by + hh, bx + bw, by + bh], fill=(11, 15, 20, 255))
     frame.paste(tile, (px, py))
     for cx0, cy0, sx, sy in ((px, py, 1, 1), (px + dw, py, -1, 1),
                             (px, py + dh, 1, -1), (px + dw, py + dh, -1, -1)):
@@ -1318,8 +1346,29 @@ def _title_banner(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
             break
         td.text((44, ly), line, font=f["mono_s"],
                 fill=pal["card_text"] if i == 0 else pal["card_dim"])
+    typed = str(ov.get("type_text", ""))
+    if typed:
+        n = int(min(len(typed), max(0.0, float(ov["local"]) - 0.5) * 16))
+        shown = typed[:n]
+        ty = chh - 150
+        pw = td.textlength(typed, font=f["mono_s"]) + 36
+        td.rounded_rectangle([44, ty, 44 + pw, ty + 42], radius=12,
+                             fill=pal["term_head"] + (255,), outline=pal["cyan"] + (255,))
+        td.text((58, ty + 8), shown, font=f["mono_s"], fill=pal["card_text"])
+        if int(float(ov["local"]) * 3) % 2 == 0:
+            cx2 = 58 + td.textlength(shown, font=f["mono_s"])
+            td.rectangle([cx2, ty + 8, cx2 + 12, ty + 34], fill=pal["cyan"] + (255,))
+    pills = [str(x) for x in (ov.get("pills") or [])]
+    if pills:
+        px2, py2 = 44, chh - 96
+        for pill in pills:
+            pw = td.textlength(pill, font=f["mono_xs"]) + 26
+            td.rounded_rectangle([px2, py2, px2 + pw, py2 + 30], radius=15,
+                                 fill=(255, 255, 255, 255), outline=pal["card_border"] + (255,))
+            td.text((px2 + 13, py2 + 4), pill, font=f["mono_xs"], fill=pal["card_text"])
+            px2 += pw + 10
     foot = str(ov.get("footer", ""))
-    if foot and chh - 42 > 224 + len(lines) * 42 + 6:
+    if foot and not typed and not pills and chh - 42 > 224 + len(lines) * 42 + 6:
         td.text((44, chh - 42), foot, font=f["mono_xs"], fill=pal["card_dim"])
     if alpha < 0.999:
         tile.putalpha(tile.getchannel("A").point(lambda a: int(a * alpha)))
@@ -1789,7 +1838,8 @@ def _pipeline_4stage_flow(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.
         {"n": "3", "title": "Forecast", "sub": "Local CPU / Modal A10G TFT", "file": "model_engine.py"},
         {"n": "4", "title": "Evaluate", "sub": "trade_risk.py backtest", "file": "trade_risk.py"},
     ]
-    act = int(float(ov["local"]) * 0.8) % len(stages)
+    act = min(len(stages) - 1,
+              int(max(0.0, float(ov["local"])) / max(0.8, float(ov.get("stage_secs", 1.6)))))
     gap = 52
     bw = (cw - 80 - gap * (len(stages) - 1)) / len(stages)
     top, bh = 108, chh - 168
@@ -1797,6 +1847,10 @@ def _pipeline_4stage_flow(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.
         bx = 40 + i * (bw + gap)
         on = i == act
         col = pal["cyan"] if on else pal["card_border"]
+        if on:
+            pul = 0.5 + 0.5 * math.sin(float(ov["local"]) * 4.0)
+            td.rounded_rectangle([bx - 5, top - 5, bx + bw + 5, top + bh + 5], radius=20,
+                                 outline=pal["cyan"] + (int(45 + 55 * pul),), width=3)
         td.rounded_rectangle([bx + 6, top + 12, bx + bw + 6, top + bh + 12], radius=16,
                              fill=(17, 24, 39, 16))
         td.rounded_rectangle([bx, top, bx + bw, top + bh], radius=16,
@@ -1804,21 +1858,29 @@ def _pipeline_4stage_flow(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.
         td.ellipse([bx + 18, top + 18, bx + 54, top + 54],
                    fill=(pal["cyan"] if on else pal["term_head"]) + (255,))
         td.text((bx + 30, top + 24), str(stg["n"]), font=f["mono_s"], fill=pal["card_text"])
-        td.text((bx + 18, top + 70), str(stg["title"])[:14], font=f["card_m"], fill=pal["card_text"])
+        tlines = _wrap_text(td, str(stg["title"]), f["card_m"], bw - 30)[:2]
+        for j, ln in enumerate(tlines):
+            td.text((bx + 18, top + 66 + j * 36), ln, font=f["card_m"], fill=pal["card_text"])
+        sub_y = top + 74 + len(tlines) * 36
         for j, ln in enumerate(_wrap_text(td, stg["sub"], f["mono_xs"], bw - 30)[:3]):
-            td.text((bx + 18, top + 116 + j * 26), ln, font=f["mono_xs"], fill=pal["card_dim"])
+            td.text((bx + 18, sub_y + j * 26), ln, font=f["mono_xs"], fill=pal["card_dim"])
         td.text((bx + 18, top + bh - 34), str(stg["file"]), font=f["mono_xs"], fill=pal["cyan"])
         if i < len(stages) - 1:
             ax0, ax1, ay = bx + bw + 10, bx + bw + gap - 10, top + bh / 2
-            td.line([ax0, ay, ax1 - 10, ay], fill=pal["card_dim"] + (200,), width=3)
+            hot = i == act
+            td.line([ax0, ay, ax1 - 10, ay],
+                    fill=(pal["cyan"] if hot else pal["card_dim"]) + (220,), width=3)
             td.polygon([(ax1, ay), (ax1 - 11, ay - 7), (ax1 - 11, ay + 7)],
-                       fill=pal["card_dim"] + (255,))
+                       fill=(pal["cyan"] if hot else pal["card_dim"]) + (255,))
+            if hot:
+                fx2 = ax0 + (ax1 - 10 - ax0) * ((float(ov["local"]) * 0.9) % 1.0)
+                td.ellipse([fx2 - 5, ay - 5, fx2 + 5, ay + 5], fill=pal["cyan"] + (255,))
     _finish(frame, tile, ox, oy, ov)
 
 
 def _four_source_ingestion_grid(frame: Image.Image, cfg: dict, ov: dict,
                                 d: ImageDraw.ImageDraw, f: dict, pal: dict) -> None:
-    """2x2 source cards converging into the FinBERT + quant dataset hub."""
+    """2x2 source cards popping on cue, packets travelling bezier tracks into the hub."""
     ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 540)))
     tile, td = _paper_tile(cw, chh)
     _paper_header(td, cw, str(ov.get("header", "4-SOURCE INGESTION")),
@@ -1826,32 +1888,47 @@ def _four_source_ingestion_grid(frame: Image.Image, cfg: dict, ov: dict,
     srcs = ov.get("sources") or [
         ["Yahoo Finance", "OHLCV price"], ["FRED", "Federal Reserve macro"],
         ["CFTC", "Institutional COT"], ["RSS Feeds", "real-time news"]]
+    pops = ov.get("pop_times") or [0.1, 0.5, 0.9, 1.3]
+    local = float(ov["local"])
     hub_x = cw - 500
     hw = (hub_x - 60) / 2
     hh2 = (chh - 190) / 2
+
+    def fade(col, p):
+        p = max(0.0, min(1.0, p))
+        return tuple(int(c + (255 - c) * (1 - p)) for c in col)
+
     for i, (name, sub) in enumerate(srcs):
+        p = _ease_out_back(min(1.0, max(0.0, (local - float(pops[i])) / 0.4)))
+        if p <= 0.01:
+            continue
         gx = 40 + (i % 2) * (hw + 24)
-        gy = 100 + (i // 2) * (hh2 + 20)
+        gy = 100 + (i // 2) * (hh2 + 20) + int((1 - p) * 14)
         td.rounded_rectangle([gx + 6, gy + 10, gx + hw + 6, gy + hh2 + 10], radius=14,
                              fill=(17, 24, 39, 16))
         td.rounded_rectangle([gx, gy, gx + hw, gy + hh2], radius=14, fill=(255, 255, 255, 255),
-                             outline=pal["card_border"] + (255,), width=2)
+                             outline=fade(pal["card_border"], p) + (255,), width=2)
         td.rounded_rectangle([gx, gy + 14, gx + 10, gy + hh2 - 14], radius=5,
                              fill=pal["cyan"] + (255,))
-        td.text((gx + 26, gy + 16), str(name), font=f["card_m"], fill=pal["card_text"])
-        td.text((gx + 26, gy + 58), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
+        td.text((gx + 26, gy + 16), str(name), font=f["card_m"], fill=fade(pal["card_text"], p))
+        td.text((gx + 26, gy + 58), str(sub), font=f["mono_xs"], fill=fade(pal["card_dim"], p))
         ly = gy + hh2 / 2
         lx0, lx1 = gx + hw + 6, hub_x - 14
         mid = (lx0 + lx1) / 2
-        td.line([lx0, ly, mid, ly, mid, chh / 2, lx1, chh / 2], fill=pal["cyan"] + (60,), width=2)
-        ph = (float(ov["local"]) * 0.7 + i * 0.25) % 1.0
-        if ph < 0.5:
-            px, py = lx0 + (mid - lx0) * ph * 2, ly
-        else:
-            px, py = mid, ly + (chh / 2 - ly) * (ph - 0.5) * 2
-        td.ellipse([px - 4, py - 4, px + 4, py + 4], fill=pal["gold"] + (255,))
+        ctrl = (mid, ly - 46 if i < 2 else ly + 46)
+        track = [_bezier((lx0, ly), ctrl, (lx1, chh / 2), k / 12) for k in range(13)]
+        td.line(track, fill=pal["cyan"] + (55,), width=2)
+        for qq in range(3):
+            ph = (local * 0.55 + i * 0.21 + qq * 0.33) % 1.0
+            if ph < 0.02:
+                continue
+            px, py = _bezier((lx0, ly), ctrl, (lx1, chh / 2), ph)
+            td.ellipse([px - 4, py - 4, px + 4, py + 4], fill=pal["gold"] + (210,))
     hx, hy = hub_x, 100
     hw2, hh3 = cw - 40 - hx, chh - 180
+    pulse = 0.5 + 0.5 * math.sin(local * 2.4)
+    td.rounded_rectangle([hx - 6, hy - 6, hx + hw2 + 6, hy + hh3 + 6], radius=22,
+                         outline=pal["cyan"] + (int(40 + 60 * pulse),), width=3)
     td.rounded_rectangle([hx, hy, hx + hw2, hy + hh3], radius=18, fill=pal["term_head"] + (255,),
                          outline=pal["cyan"] + (255,), width=3)
     for j, ln in enumerate(_wrap_text(td, "FinBERT Sentiment + Quant Dataset",
@@ -1863,34 +1940,56 @@ def _four_source_ingestion_grid(frame: Image.Image, cfg: dict, ov: dict,
 
 def _tft_quantile_fan_chart(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
                            f: dict, pal: dict) -> None:
-    """History line branching into P90/P50/P10 quantile bands."""
+    """Animated candlestick history unfurling into P90/P50/P10 quantile bands."""
     ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 520)))
     tile, td = _paper_tile(cw, chh)
     _paper_header(td, cw, str(ov.get("header", "TFT QUANTILE FORECAST")),
                   str(ov.get("kicker", "model_engine.py")), f, pal)
     amber = pal.get("amber", pal["gold"])
-    x0, y0, x1, y1 = 50, 100, cw - 300, chh - 110
-    prog = _ease(min(1.0, max(0.0, float(ov["local"]) / 2.2)))
+    local = float(ov["local"])
+    x0, y0, x1, y1 = 60, 110, cw - 290, chh - 110
+    prog = _ease_in_out_cubic(min(1.0, max(0.0, local / 2.4)))
     mid = y0 + (y1 - y0) * 0.55
-    split = x0 + (x1 - x0) * 0.42
-    hist = [(x0 + i * (split - x0) / 14,
-             mid - 38 * math.sin(i * 0.8) - 15 * math.sin(i * 0.33)) for i in range(15)]
-    td.line(hist, fill=pal["ink"] + (255,), width=4)
+    split = x0 + (x1 - x0) * 0.44
+    for g in range(5):
+        gy = y0 + (y1 - y0) * g / 4
+        td.line([x0, gy, x1, gy], fill=pal["card_border"] + (26,), width=1)
+        td.text((x0 - 36, gy - 10), f"{100 + g * 25}", font=f["mono_xs"], fill=pal["card_dim"])
+    n = 16
+    vals = [mid - 34 * math.sin(k * 0.7) - 12 * math.sin(k * 0.31) for k in range(n)]
+    upto = int(n * min(1.0, prog * 1.7))
+    for k in range(max(1, upto)):
+        px = x0 + k * (split - x0) / (n - 1)
+        o, c = vals[k], vals[k] + 10 * math.sin(k)
+        if k % 2:
+            o, c = c, o
+        hi, lo = min(o, c) - 8 - 4 * (k % 3), max(o, c) + 8 + 4 * ((k + 1) % 3)
+        col = pal["cyan"] if c < o else amber
+        td.line([px, hi, px, lo], fill=col + (220,), width=2)
+        td.rectangle([px - 4, min(o, c), px + 4, max(o, c)], fill=col + (190,))
     up, med, low = [], [], []
-    steps = int(16 * prog)
+    steps = int(16 * min(1.0, max(0.0, (prog - 0.3) / 0.7)))
+    wave = 0.5 + 0.5 * math.sin(local * 2.0)
     for j in range(steps + 1):
         xx = split + (x1 - split) * j / 16
-        spread = 8 + 72 * (j / 16) ** 1.2
+        spread = 8 + 76 * (j / 16) ** 1.2
         yy = mid + 9 * math.sin(j * 0.4)
         med.append((xx, yy))
         up.append((xx, yy - spread))
         low.append((xx, yy + spread))
     if len(med) > 1:
-        td.polygon(up + low[::-1], fill=pal["cyan"] + (26,))
-        td.polygon(med + low[::-1], fill=amber + (22,))
-        td.line(up, fill=pal["cyan"] + (220,), width=3)
-        td.line(low, fill=amber + (220,), width=3)
-        td.line(med, fill=pal["ink"] + (255,), width=4)
+        ph2 = (local * 0.35) % 1.0
+        ix2 = min(len(med) - 1, int(ph2 * (len(med) - 1)))
+        sx2, sy2 = med[ix2]
+        td.line([sx2, y0, sx2, y1], fill=pal["cyan"] + (36,), width=2)
+        td.ellipse([sx2 - 5, sy2 - 5, sx2 + 5, sy2 + 5], fill=pal["cyan"] + (220,))
+        td.polygon(up + low[::-1], fill=pal["cyan"] + (int(18 + 10 * wave),))
+        td.polygon(med + low[::-1], fill=amber + (int(16 + 8 * wave),))
+        for series, col in ((up, pal["cyan"]), (low, amber), (med, pal["ink"])):
+            td.line(series, fill=col + (215,), width=3)
+            ex, ey = series[-1]
+            for k in range(3):
+                td.line([ex + 10 + k * 10, ey, ex + 16 + k * 10, ey], fill=col + (255,), width=2)
     for i, (lab, col) in enumerate((("Upside P90", pal["cyan"]), ("Median P50", pal["ink"]),
                                    ("Downside P10", amber))):
         ly = y0 + 44 + i * 46
@@ -1903,26 +2002,33 @@ def _tft_quantile_fan_chart(frame: Image.Image, cfg: dict, ov: dict, d: ImageDra
 
 def _dual_path_toggle_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
                            f: dict, pal: dict) -> None:
-    """Local CPU vs Modal A10G, highlighting whichever path is active."""
-    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 400)))
+    """Local CPU vs Modal A10G with a tactile sliding pill toggle and upload stream."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 430)))
     tile, td = _paper_tile(cw, chh)
     _paper_header(td, cw, str(ov.get("header", "EXECUTION ENGINE")),
                   str(ov.get("kicker", "system settings")), f, pal)
-    active = int(ov.get("active", 0))
+    amber = pal.get("amber", pal["gold"])
+    sage = pal.get("sage", pal["cyan"])
+    local = float(ov["local"])
+    phase = 0.5 - 0.5 * math.cos(local * 2.2)
     if "active_at" in ov:
-        active = 1 if float(ov["local"]) >= float(ov["active_at"]) else 0
+        phase = 1.0 if local >= float(ov["active_at"]) else 0.0
+    active = 1 if phase > 0.5 else 0
     half = (cw - 90) / 2
+    top = 150
     for i, (name, sub) in enumerate((("Local CPU", "on-device inference"),
                                     ("Modal A10G", "cloud GPU worker"))):
         x = 36 + i * (half + 18)
         on = i == active
-        col = pal["cyan"] if on else pal["card_border"]
-        td.rounded_rectangle([x + 6, 110, x + half + 6, chh - 36], radius=16, fill=(17, 24, 39, 14))
-        td.rounded_rectangle([x, 100, x + half, chh - 46], radius=16, fill=(255, 255, 255, 255),
-                             outline=col + (255,), width=4 if on else 2)
-        td.text((x + 20, 118), name, font=f["card_m"], fill=pal["card_text"])
-        td.text((x + 20, 158), sub, font=f["mono_xs"], fill=pal["card_dim"])
-        ix, iy = x + half - 100, chh - 160
+        col = pal["cyan"] if i == 0 else amber
+        td.rounded_rectangle([x + 6, top + 10, x + half + 6, chh - 36], radius=16,
+                             fill=(17, 24, 39, 14))
+        td.rounded_rectangle([x, top, x + half, chh - 46], radius=16, fill=(255, 255, 255, 255),
+                             outline=(col if on else pal["card_border"]) + (255,),
+                             width=4 if on else 2)
+        td.text((x + 20, top + 18), name, font=f["card_m"], fill=pal["card_text"])
+        td.text((x + 20, top + 58), sub, font=f["mono_xs"], fill=pal["card_dim"])
+        ix, iy = x + half - 100, chh - 170
         if i == 0:
             td.rounded_rectangle([ix, iy, ix + 60, iy + 60], radius=8, outline=col + (255,), width=3)
             for k in range(3):
@@ -1933,8 +2039,119 @@ def _dual_path_toggle_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw
             for ex, ey in ((ix + 4, iy + 18), (ix + 24, iy + 10), (ix + 44, iy + 20)):
                 td.ellipse([ex, ey, ex + 26, ey + 24], fill=col + (255,))
         if on:
-            td.ellipse([x + half - 40, 118, x + half - 20, 138],
-                       fill=pal.get("sage", pal["cyan"]) + (255,))
+            pul = 0.5 + 0.5 * math.sin(local * 3.2)
+            td.rounded_rectangle([x - 4, top - 4, x + half + 4, chh - 42], radius=20,
+                                 outline=col + (int(30 + 50 * pul),), width=3)
+            td.ellipse([x + half - 40, top + 18, x + half - 20, top + 38],
+                       fill=(sage if i == 0 else amber) + (255,))
+    # tactile pill toggle
+    sx, sy, sw2 = cw / 2 - 70, 88, 140
+    td.rounded_rectangle([sx, sy, sx + sw2, sy + 38], radius=19, fill=pal["term_head"] + (255,),
+                         outline=pal["ink"] + (255,), width=2)
+    knob = sx + 4 + (sw2 - 46) * phase
+    td.ellipse([knob, sy + 4, knob + 38, sy + 34],
+               fill=(pal["cyan"] if active == 0 else amber) + (255,))
+    if active == 1:
+        for k in range(4):
+            ph = (local * 0.9 + k * 0.25) % 1.0
+            ux = (36 + half + 18 + half / 2) - 60 * ph
+            uy = top - 10 - 18 * math.sin(ph * math.pi)
+            td.ellipse([ux - 3, uy - 3, ux + 3, uy + 3], fill=amber + (int(220 * (1 - ph)),))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _sentiment_gauge(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                     f: dict, pal: dict) -> None:
+    """Horizontal -1..+1 sentiment meter sliding to the measured velocity."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 250)))
+    tile, td = _paper_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "SENTIMENT VELOCITY")),
+                  str(ov.get("kicker", "FinBERT")), f, pal)
+    bx0, bx1, by = 50, cw - 50, chh - 92
+    seg = (bx1 - bx0) / 3
+    td.rounded_rectangle([bx0, by, bx0 + seg, by + 26], radius=13, fill=pal["gold"] + (60,))
+    td.rounded_rectangle([bx0 + seg, by, bx0 + 2 * seg, by + 26], radius=13, fill=pal["card_b"] + (255,))
+    td.rounded_rectangle([bx0 + 2 * seg, by, bx1, by + 26], radius=13,
+                         fill=pal.get("sage", pal["cyan"]) + (60,))
+    for lab, xx in (("-1.0 Bearish", bx0), ("0", bx0 + 1.5 * seg - 6),
+                    ("+1.0 Bullish", bx1 - 120)):
+        td.text((xx, by + 34), lab, font=f["mono_xs"], fill=pal["card_dim"])
+    val = float(ov.get("value", -0.2))
+    p = _ease_out_expo(min(1.0, max(0.0, float(ov["local"]) / 1.6)))
+    cur = val * p
+    mx = bx0 + (cur + 1) / 2 * (bx1 - bx0)
+    td.line([mx, by - 8, mx, by + 34], fill=pal["ink"] + (255,), width=4)
+    td.polygon([(mx - 8, by - 18), (mx + 8, by - 18), (mx, by - 8)], fill=pal["ink"] + (255,))
+    mood = "BEARISH" if cur < -0.05 else ("BULLISH" if cur > 0.05 else "NEUTRAL")
+    lab = f"{cur:.4f} \u2022 {mood}"
+    td.text((cw / 2 - td.textlength(lab, font=f["mono_b"]) / 2, 90), lab, font=f["mono_b"],
+            fill=pal["gold"] if cur < 0 else pal["cyan"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _risk_gauge(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                f: dict, pal: dict) -> None:
+    """0..10% risk bar filling past the dashed 2% limit into the danger zone."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 260)))
+    tile, td = _paper_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "RISK PER TRADE")),
+                  str(ov.get("kicker", "2% rule")), f, pal)
+    bx0, bx1, by = 50, cw - 50, chh - 104
+    scale = float(ov.get("scale", 10.0))
+    td.rounded_rectangle([bx0, by, bx1, by + 28], radius=14, fill=pal["card_b"] + (255,),
+                         outline=pal["card_border"] + (60,), width=2)
+    lim = bx0 + (bx1 - bx0) * float(ov.get("limit", 2.0)) / scale
+    td.line([lim, by - 12, lim, by + 40], fill=pal["cyan"] + (255,), width=3)
+    td.text((lim - 62, by + 44), "2.00% MAX", font=f["mono_xs"], fill=pal["cyan"])
+    val = float(ov.get("value", 8.3443))
+    p = _ease_out_expo(min(1.0, max(0.0, float(ov["local"]) / 1.8)))
+    cur = val * p
+    fx = bx0 + (bx1 - bx0) * min(cur, scale) / scale
+    if fx > bx0 + 8:
+        td.rounded_rectangle([bx0, by, fx, by + 28], radius=14, fill=pal["gold"] + (190,))
+    td.rounded_rectangle([lim, by, bx1, by + 28], radius=14, outline=pal["gold"] + (200,), width=2)
+    pul = 0.5 + 0.5 * math.sin(float(ov["local"]) * 5.0)
+    rr = 6 + 5 * pul
+    td.ellipse([fx - rr, by + 14 - rr, fx + rr, by + 14 + rr],
+               outline=pal["gold"] + (int(120 + 100 * pul),), width=3)
+    lab = f"{cur:.2f}% ACTUAL RISK \u2022 {cur / 2.0:.2f}\u00d7 OVER LIMIT"
+    td.text((cw / 2 - td.textlength(lab, font=f["mono_b"]) / 2, 94), lab, font=f["mono_b"],
+            fill=pal["gold"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _equity_drawdown_curve(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                           f: dict, pal: dict) -> None:
+    """Animated honest-loss equity curve with drawdown statistics."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 330)))
+    tile, td = _paper_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "HONEST REPLAY")),
+                  str(ov.get("kicker", "RSI Mean Reversion \u2022 15m")), f, pal)
+    x0, y0, x1, y1 = 60, 100, cw - 60, chh - 78
+    prog = _ease_in_out_cubic(min(1.0, max(0.0, float(ov["local"]) / 2.6)))
+    n = 40
+    pts = []
+    for k in range(n):
+        u = k / (n - 1)
+        eq = -27.59 * u ** 1.5 + 4 * math.sin(u * 9) * (1 - u)
+        pts.append((x0 + (x1 - x0) * u, y0 + (y1 - y0) * min(1.0, -eq / 45)))
+    upto = max(2, int(n * prog))
+    td.line([x0, y0, x0, y1], fill=pal["card_dim"] + (110,), width=2)
+    td.line([x0, y1, x1, y1], fill=pal["card_dim"] + (110,), width=2)
+    td.polygon([(x0, y0)] + pts[:upto] + [(pts[upto - 1][0], y0)], fill=pal["gold"] + (24,))
+    td.line(pts[:upto], fill=pal["gold"] + (255,), width=4)
+    td.ellipse([pts[upto - 1][0] - 6, pts[upto - 1][1] - 6, pts[upto - 1][0] + 6, pts[upto - 1][1] + 6],
+               fill=pal["gold"] + (255,))
+    if upto > 2:
+        k2 = int((float(ov["local"]) * 9) % upto)
+        ex2, ey2 = pts[k2]
+        td.ellipse([ex2 - 5, ey2 - 5, ex2 + 5, ey2 + 5], fill=pal["cyan"] + (230,))
+    for k, (lab, val) in enumerate((("Net return", "-27.59%"), ("Max drawdown", "41.86%"),
+                                   ("Win rate", "31.89%"))):
+        xx = 60 + k * 240
+        td.text((xx, y1 + 12), lab, font=f["mono_xs"], fill=pal["card_dim"])
+        td.text((xx, y1 + 40), val, font=f["mono_b"],
+                fill=pal["gold"] if k == 0 else pal["card_text"])
     _finish(frame, tile, ox, oy, ov)
 
 
@@ -1991,6 +2208,12 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             _tft_quantile_fan_chart(frame, cfg, ov, d, f, pal)
         elif k == "dual_path_toggle_card":
             _dual_path_toggle_card(frame, cfg, ov, d, f, pal)
+        elif k == "sentiment_gauge":
+            _sentiment_gauge(frame, cfg, ov, d, f, pal)
+        elif k == "risk_gauge":
+            _risk_gauge(frame, cfg, ov, d, f, pal)
+        elif k == "equity_drawdown_curve":
+            _equity_drawdown_curve(frame, cfg, ov, d, f, pal)
         elif k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":

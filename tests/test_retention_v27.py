@@ -745,6 +745,9 @@ def test_editorial_ui_components_render():
         {"t": 0.0, "kind": "four_source_ingestion_grid", "dur": 4, "y": 200, "h": 560, "w": 1560},
         {"t": 0.0, "kind": "tft_quantile_fan_chart", "dur": 4, "y": 200, "h": 560, "w": 1560},
         {"t": 0.0, "kind": "dual_path_toggle_card", "dur": 4, "y": 210, "h": 430, "w": 1500},
+        {"t": 0.0, "kind": "sentiment_gauge", "dur": 4, "y": 420, "h": 250, "w": 1520},
+        {"t": 0.0, "kind": "risk_gauge", "dur": 4, "y": 420, "h": 260, "w": 1520},
+        {"t": 0.0, "kind": "equity_drawdown_curve", "dur": 4, "y": 420, "h": 330, "w": 1520},
     ]
     cfg = {"theme": "paper_editorial_white", "width": 1080, "height": 1920, "scenes": []}
     f = reel.fonts(cfg)
