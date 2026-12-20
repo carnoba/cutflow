@@ -1117,9 +1117,9 @@ def _screen_clip(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw
         if rx1 - rx0 < 8 or ry1 - ry0 < 6:
             continue
         d.rounded_rectangle([rx0 - 3, ry0 - 3, rx1 + 3, ry1 + 3], radius=6,
-                            fill=pal["term_bg"] + (255,), outline=pal["term_edge"] + (255,))
+                            fill=(20, 26, 34, 255), outline=(58, 74, 92, 255))
         lab = _fit_text(d, str(rd.get("text", "[redacted]")), f["mono_xs"], rx1 - rx0 - 8)
-        d.text((rx0 + 4, (ry0 + ry1) / 2 - 10), lab, font=f["mono_xs"], fill=pal["term_dim"])
+        d.text((rx0 + 4, (ry0 + ry1) / 2 - 10), lab, font=f["mono_xs"], fill=(148, 163, 184))
     tag = str(ov.get("tag", ""))
     if tag:
         tag = _fit_text(d, tag, f["mono_xs"], dw - 60)
@@ -1148,8 +1148,19 @@ def _screen_clip(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw
         if label:
             label = _fit_text(d, label, f["mono_s"], dw - 40)
             lw = d.textlength(label, font=f["mono_s"])
-            lx = min(max(px + 8, box[0]), px + dw - lw - 34)
-            ly = max(py + 8, box[1] - 34)
+            pos = str(fo.get("label_pos", "above"))
+            if pos == "below":
+                lx = min(max(px + 8, box[0]), px + dw - lw - 34)
+                ly = min(py + dh - 34, box[3] + 6)
+            elif pos == "right":
+                lx = min(px + dw - lw - 34, box[2] + 8)
+                ly = min(max(py + 8, box[1]), py + dh - 34)
+            elif pos == "left":
+                lx = max(px + 8, box[0] - lw - 24)
+                ly = min(max(py + 8, box[1]), py + dh - 34)
+            else:
+                lx = min(max(px + 8, box[0]), px + dw - lw - 34)
+                ly = max(py + 8, box[1] - 34)
             d.rounded_rectangle([lx, ly, lx + lw + 20, ly + 30], radius=10, fill=col + (235,))
             d.text((lx + 10, ly + 3), label, font=f["mono_s"], fill=(14, 20, 26))
 
@@ -1340,6 +1351,35 @@ def _title_banner(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
                              fill=pal["cyan"] + (38,), outline=pal["cyan"] + (255,))
         td.text((vx + 15, 137), ver, font=f["mono_b"], fill=pal["cyan"])
     lines = [str(x) for x in (ov.get("lines") or [])]
+    if ov.get("ripple"):
+        cxr, cyr = cw - 120, 150
+        for k in range(3):
+            ph = (float(ov["local"]) * 0.5 + k / 3) % 1.0
+            rr = 34 + ph * 90
+            td.ellipse([cxr - rr, cyr - rr, cxr + rr, cyr + rr],
+                       outline=pal["cyan"] + (int(70 * (1 - ph)),), width=2)
+    if ov.get("spark"):
+        local = float(ov["local"])
+        sx0, sx1, sy = cw - 420, cw - 60, 300
+        prog = min(1.0, local / 1.8)
+        pts = [(sx0 + k * (sx1 - sx0) / 24,
+                sy - k * 1.6 - 22 * math.sin(k * 0.5 + local * 0.6)) for k in range(25)]
+        td.line(pts[:max(2, int(len(pts) * prog))], fill=pal.get("amber", pal["gold"]), width=3)
+        fade = max(0.0, 1 - max(0.0, local - 2.4) / 0.9)
+        if fade > 0:
+            for k in range(6):
+                ax = sx0 + 20 + k * 30
+                td.line([ax, sy + 64, ax + 18, sy + 44],
+                        fill=pal["gold"] + (int(190 * fade),), width=3)
+    chips = [str(x) for x in (ov.get("chips") or [])]
+    if chips:
+        cx2, cy2 = 44, chh - 96
+        for chip in chips:
+            pw2 = td.textlength(chip, font=f["mono_xs"]) + 24
+            td.rounded_rectangle([cx2, cy2, cx2 + pw2, cy2 + 30], radius=15,
+                                 fill=pal["term_head"] + (255,), outline=pal["cyan"] + (160,))
+            td.text((cx2 + 12, cy2 + 4), chip, font=f["mono_xs"], fill=pal["card_text"])
+            cx2 += pw2 + 10
     for i, line in enumerate(lines):
         ly = 224 + i * 42
         if ly + 34 > chh - 8:
@@ -1900,10 +1940,13 @@ def _four_source_ingestion_grid(frame: Image.Image, cfg: dict, ov: dict,
 
     for i, (name, sub) in enumerate(srcs):
         p = _ease_out_back(min(1.0, max(0.0, (local - float(pops[i])) / 0.4)))
-        if p <= 0.01:
-            continue
         gx = 40 + (i % 2) * (hw + 24)
-        gy = 100 + (i // 2) * (hh2 + 20) + int((1 - p) * 14)
+        gy = 100 + (i // 2) * (hh2 + 20)
+        if p <= 0.01:
+            td.rounded_rectangle([gx, gy, gx + hw, gy + hh2], radius=14,
+                                 outline=pal["card_border"] + (55,), width=2)
+            continue
+        gy += int((1 - p) * 14)
         td.rounded_rectangle([gx + 6, gy + 10, gx + hw + 6, gy + hh2 + 10], radius=14,
                              fill=(17, 24, 39, 16))
         td.rounded_rectangle([gx, gy, gx + hw, gy + hh2], radius=14, fill=(255, 255, 255, 255),
@@ -1917,13 +1960,13 @@ def _four_source_ingestion_grid(frame: Image.Image, cfg: dict, ov: dict,
         mid = (lx0 + lx1) / 2
         ctrl = (mid, ly - 46 if i < 2 else ly + 46)
         track = [_bezier((lx0, ly), ctrl, (lx1, chh / 2), k / 12) for k in range(13)]
-        td.line(track, fill=pal["cyan"] + (55,), width=2)
+        td.line(track, fill=pal["cyan"] + (95,), width=3)
         for qq in range(3):
             ph = (local * 0.55 + i * 0.21 + qq * 0.33) % 1.0
             if ph < 0.02:
                 continue
             px, py = _bezier((lx0, ly), ctrl, (lx1, chh / 2), ph)
-            td.ellipse([px - 4, py - 4, px + 4, py + 4], fill=pal["gold"] + (210,))
+            td.ellipse([px - 5, py - 5, px + 5, py + 5], fill=pal["gold"] + (220,))
     hx, hy = hub_x, 100
     hw2, hh3 = cw - 40 - hx, chh - 180
     pulse = 0.5 + 0.5 * math.sin(local * 2.4)
@@ -1936,6 +1979,11 @@ def _four_source_ingestion_grid(frame: Image.Image, cfg: dict, ov: dict,
         td.text((hx + 20, hy + 30 + j * 40), ln, font=f["card_m"], fill=pal["card_text"])
     td.text((hx + 20, hy + hh3 - 40), "one pipeline", font=f["mono_xs"], fill=pal["card_dim"])
     _finish(frame, tile, ox, oy, ov)
+
+
+def _price_ticks(levels: int = 5, top: float = 4200.0, step: float = 75.0) -> list[str]:
+    """Y-axis labels for the fan chart: higher price first (upright axis)."""
+    return [f"${top - g * step:,.0f}" for g in range(levels)]
 
 
 def _tft_quantile_fan_chart(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
@@ -1951,10 +1999,10 @@ def _tft_quantile_fan_chart(frame: Image.Image, cfg: dict, ov: dict, d: ImageDra
     prog = _ease_in_out_cubic(min(1.0, max(0.0, local / 2.4)))
     mid = y0 + (y1 - y0) * 0.55
     split = x0 + (x1 - x0) * 0.44
-    for g in range(5):
+    for g, tick in enumerate(_price_ticks()):
         gy = y0 + (y1 - y0) * g / 4
         td.line([x0, gy, x1, gy], fill=pal["card_border"] + (26,), width=1)
-        td.text((x0 - 36, gy - 10), f"{100 + g * 25}", font=f["mono_xs"], fill=pal["card_dim"])
+        td.text((x0 - 44, gy - 10), tick, font=f["mono_xs"], fill=pal["card_dim"])
     n = 16
     vals = [mid - 34 * math.sin(k * 0.7) - 12 * math.sin(k * 0.31) for k in range(n)]
     upto = int(n * min(1.0, prog * 1.7))
@@ -1983,6 +2031,9 @@ def _tft_quantile_fan_chart(frame: Image.Image, cfg: dict, ov: dict, d: ImageDra
         sx2, sy2 = med[ix2]
         td.line([sx2, y0, sx2, y1], fill=pal["cyan"] + (36,), width=2)
         td.ellipse([sx2 - 5, sy2 - 5, sx2 + 5, sy2 + 5], fill=pal["cyan"] + (220,))
+        price = 4200 - (sy2 - y0) / max(1, (y1 - y0)) * 300
+        td.text((min(sx2 + 10, x1 - 130), max(y0, sy2 - 30)), f"P50 ${price:,.0f}",
+                font=f["mono_xs"], fill=pal["ink"])
         td.polygon(up + low[::-1], fill=pal["cyan"] + (int(18 + 10 * wave),))
         td.polygon(med + low[::-1], fill=amber + (int(16 + 8 * wave),))
         for series, col in ((up, pal["cyan"]), (low, amber), (med, pal["ink"])):
@@ -3793,6 +3844,9 @@ def mascot_at(cfg: dict, t: float) -> tuple[int, int, float, float]:
         py = min(py, floor)
     moving = abs(tx - px) + abs(ty - py) > 20
     p = min(1.0, max(0.0, (t - float(sc.get("start", 0))) / MASCOT_GLIDE_SECS)) if moving else 1.0
+    if moving and cfg.get("mascot_cross_cut") and (tx - int(cfg.get("width", 1080)) / 2) \
+            * (px - int(cfg.get("width", 1080)) / 2) < 0:
+        p = 1.0  # never glide across the stage centre: cut instead of crossing a card
     e = _ease(p) if str(cfg.get("mascot_glide", "spring")) == "cubic" else _spring(p)
     x = px + (tx - px) * e
     y = py + (ty - py) * e

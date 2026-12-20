@@ -758,3 +758,21 @@ def test_editorial_ui_components_render():
         reel.draw_overlays(frame, one, f, 2.0)
         diff = int(np.abs(np.asarray(frame).astype(int) - np.asarray(stage).astype(int)).sum())
         assert diff > 0, ev["kind"]
+
+
+def test_mascot_cross_cut_never_crosses_center():
+    from cutflow.explainer import reel
+    cfg = {"mascot_glide": "cubic", "mascot_cross_cut": True, "scenes": [
+        {"start": 0.0, "mascot_anchor": [120, 940]},
+        {"start": 1.0, "mascot_anchor": [1800, 940]}]}
+    xs = [reel.mascot_at(cfg, 1.0 + i * 0.02)[0] for i in range(10)]
+    assert all(x in (120, 1800) for x in xs)
+    assert reel.mascot_at(cfg, 1.0)[0] == 1800
+
+
+def test_tft_price_axis_is_upright():
+    from cutflow.explainer import reel
+    ticks = reel._price_ticks()
+    assert ticks[0] == "$4,200" and ticks[-1] == "$3,900"
+    vals = [int(t.replace("$", "").replace(",", "")) for t in ticks]
+    assert vals == sorted(vals, reverse=True)
