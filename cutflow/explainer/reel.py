@@ -1918,66 +1918,79 @@ def _pipeline_4stage_flow(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.
     _finish(frame, tile, ox, oy, ov)
 
 
+def _bezier3(a: tuple, b: tuple, c: tuple, e: tuple, t: float) -> tuple[float, float]:
+    """Cubic bezier point for smooth S-shaped routing tracks."""
+    t = max(0.0, min(1.0, t))
+    u = 1 - t
+    return (u ** 3 * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t ** 3 * e[0],
+            u ** 3 * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t ** 3 * e[1])
+
+
 def _four_source_ingestion_grid(frame: Image.Image, cfg: dict, ov: dict,
                                 d: ImageDraw.ImageDraw, f: dict, pal: dict) -> None:
-    """2x2 source cards popping on cue, packets travelling bezier tracks into the hub."""
-    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 540)))
+    """Left source column -> open routing channel -> hub sockets (tracks never cross)."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 620)))
     tile, td = _paper_tile(cw, chh)
     _paper_header(td, cw, str(ov.get("header", "4-SOURCE INGESTION")),
                   str(ov.get("kicker", "data_fetcher.py")), f, pal)
     srcs = ov.get("sources") or [
         ["Yahoo Finance", "OHLCV price"], ["FRED", "Federal Reserve macro"],
         ["CFTC", "Institutional COT"], ["RSS Feeds", "real-time news"]]
-    pops = ov.get("pop_times") or [0.1, 0.5, 0.9, 1.3]
+    pops = ov.get("pop_times") or [0.1, 0.6, 1.1, 1.6]
     local = float(ov["local"])
-    hub_x = cw - 500
-    hw = (hub_x - 60) / 2
-    hh2 = (chh - 190) / 2
+    hub_x = cw - 360
+    col_x0, col_w = 40, 330
+    hub_w = cw - 40 - hub_x
+    hub_y0, hub_h = 100, chh - 180
 
-    def fade(col, p):
-        p = max(0.0, min(1.0, p))
-        return tuple(int(c + (255 - c) * (1 - p)) for c in col)
+    # hub card + four receiving sockets on its left edge
+    sock_ys = [hub_y0 + 52 + k * (hub_h - 104) / 3 for k in range(4)]
+    td.rounded_rectangle([hub_x, hub_y0, hub_x + hub_w, hub_y0 + hub_h], radius=18,
+                         fill=pal["term_head"] + (255,), outline=pal["cyan"] + (255,), width=3)
+    for j, ln in enumerate(_wrap_text(td, "FinBERT Sentiment + Quant Dataset",
+                                     f["card_m"], hub_w - 56)[:4]):
+        td.text((hub_x + 28, hub_y0 + 26 + j * 40), ln, font=f["card_m"], fill=pal["card_text"])
+    td.text((hub_x + 28, hub_y0 + hub_h - 40), "one pipeline", font=f["mono_xs"],
+            fill=pal["card_dim"])
+    track_cols = [pal["cyan"], pal.get("amber", pal["gold"]), pal.get("slate", pal["card_dim"]),
+                  pal["gold"]]
+    for k, sy in enumerate(sock_ys):
+        td.ellipse([hub_x - 8, sy - 8, hub_x + 8, sy + 8], fill=(255, 255, 255, 255),
+                   outline=track_cols[k] + (255,), width=3)
 
+    slot_h = (chh - 190) / 4
     for i, (name, sub) in enumerate(srcs):
+        gy = 100 + i * slot_h
+        card_h = slot_h - 10
         p = _ease_out_back(min(1.0, max(0.0, (local - float(pops[i])) / 0.4)))
-        gx = 40 + (i % 2) * (hw + 24)
-        gy = 100 + (i // 2) * (hh2 + 20)
         if p <= 0.01:
-            td.rounded_rectangle([gx, gy, gx + hw, gy + hh2], radius=14,
+            td.rounded_rectangle([col_x0, gy, col_x0 + col_w, gy + card_h], radius=14,
                                  outline=pal["card_border"] + (55,), width=2)
             continue
-        gy += int((1 - p) * 14)
-        td.rounded_rectangle([gx + 6, gy + 10, gx + hw + 6, gy + hh2 + 10], radius=14,
-                             fill=(17, 24, 39, 16))
-        td.rounded_rectangle([gx, gy, gx + hw, gy + hh2], radius=14, fill=(255, 255, 255, 255),
-                             outline=fade(pal["card_border"], p) + (255,), width=2)
-        td.rounded_rectangle([gx, gy + 14, gx + 10, gy + hh2 - 14], radius=5,
-                             fill=pal["cyan"] + (255,))
-        td.text((gx + 26, gy + 16), str(name), font=f["card_m"], fill=fade(pal["card_text"], p))
-        td.text((gx + 26, gy + 58), str(sub), font=f["mono_xs"], fill=fade(pal["card_dim"], p))
-        ly = gy + hh2 / 2
-        lx0, lx1 = gx + hw + 6, hub_x - 14
-        mid = (lx0 + lx1) / 2
-        ctrl = (mid, ly - 46 if i < 2 else ly + 46)
-        track = [_bezier((lx0, ly), ctrl, (lx1, chh / 2), k / 12) for k in range(13)]
-        td.line(track, fill=pal["cyan"] + (95,), width=3)
-        for qq in range(3):
-            ph = (local * 0.55 + i * 0.21 + qq * 0.33) % 1.0
+        td.rounded_rectangle([col_x0 + 6, gy + 10, col_x0 + col_w + 6, gy + card_h + 10],
+                             radius=14, fill=(17, 24, 39, 16))
+        td.rounded_rectangle([col_x0, gy, col_x0 + col_w, gy + card_h], radius=14,
+                             fill=(255, 255, 255, 255), outline=pal["card_border"] + (255,),
+                             width=2)
+        td.rounded_rectangle([col_x0, gy + 12, col_x0 + 10, gy + card_h - 12], radius=5,
+                             fill=track_cols[i] + (255,))
+        td.text((col_x0 + 26, gy + 10), str(name), font=f["card_m"], fill=pal["card_text"])
+        td.text((col_x0 + 26, gy + 48), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
+        td.text((col_x0 + 26, gy + card_h - 32), f"{i + 1}", font=f["mono_xs"],
+                fill=track_cols[i])
+
+        port = (col_x0 + col_w, gy + card_h / 2)
+        end = (hub_x, sock_ys[i])
+        c1, c2 = (port[0] + 80, port[1]), (end[0] - 90, end[1])
+        track = [_bezier3(port, c1, c2, end, k / 24) for k in range(25)]
+        td.line(track, fill=track_cols[i] + (150,), width=3)
+        for q in range(2):
+            ph = (local * 0.5 + i * 0.19 + q * 0.5) % 1.0
             if ph < 0.02:
                 continue
-            px, py = _bezier((lx0, ly), ctrl, (lx1, chh / 2), ph)
-            td.ellipse([px - 5, py - 5, px + 5, py + 5], fill=pal["gold"] + (220,))
-    hx, hy = hub_x, 100
-    hw2, hh3 = cw - 40 - hx, chh - 180
-    pulse = 0.5 + 0.5 * math.sin(local * 2.4)
-    td.rounded_rectangle([hx - 6, hy - 6, hx + hw2 + 6, hy + hh3 + 6], radius=22,
-                         outline=pal["cyan"] + (int(40 + 60 * pulse),), width=3)
-    td.rounded_rectangle([hx, hy, hx + hw2, hy + hh3], radius=18, fill=pal["term_head"] + (255,),
-                         outline=pal["cyan"] + (255,), width=3)
-    for j, ln in enumerate(_wrap_text(td, "FinBERT Sentiment + Quant Dataset",
-                                     f["card_m"], hw2 - 40)[:4]):
-        td.text((hx + 20, hy + 30 + j * 40), ln, font=f["card_m"], fill=pal["card_text"])
-    td.text((hx + 20, hy + hh3 - 40), "one pipeline", font=f["mono_xs"], fill=pal["card_dim"])
+            bx, by = _bezier3(port, c1, c2, end, ph)
+            td.rounded_rectangle([bx - 6, by - 4, bx + 6, by + 4], radius=4,
+                                 fill=track_cols[i] + (255,))
     _finish(frame, tile, ox, oy, ov)
 
 
@@ -2020,20 +2033,12 @@ def _tft_quantile_fan_chart(frame: Image.Image, cfg: dict, ov: dict, d: ImageDra
     wave = 0.5 + 0.5 * math.sin(local * 2.0)
     for j in range(steps + 1):
         xx = split + (x1 - split) * j / 16
-        spread = 8 + 76 * (j / 16) ** 1.2
-        yy = mid + 9 * math.sin(j * 0.4)
+        spread = 8 + 76 * (j / 16) ** 1.2 + 4 * math.sin(local * 1.8 - j * 0.3)
+        yy = mid + 9 * math.sin(j * 0.4 + local * 1.2)
         med.append((xx, yy))
         up.append((xx, yy - spread))
         low.append((xx, yy + spread))
     if len(med) > 1:
-        ph2 = (local * 0.35) % 1.0
-        ix2 = min(len(med) - 1, int(ph2 * (len(med) - 1)))
-        sx2, sy2 = med[ix2]
-        td.line([sx2, y0, sx2, y1], fill=pal["cyan"] + (36,), width=2)
-        td.ellipse([sx2 - 5, sy2 - 5, sx2 + 5, sy2 + 5], fill=pal["cyan"] + (220,))
-        price = 4200 - (sy2 - y0) / max(1, (y1 - y0)) * 300
-        td.text((min(sx2 + 10, x1 - 130), max(y0, sy2 - 30)), f"P50 ${price:,.0f}",
-                font=f["mono_xs"], fill=pal["ink"])
         td.polygon(up + low[::-1], fill=pal["cyan"] + (int(18 + 10 * wave),))
         td.polygon(med + low[::-1], fill=amber + (int(16 + 8 * wave),))
         for series, col in ((up, pal["cyan"]), (low, amber), (med, pal["ink"])):
