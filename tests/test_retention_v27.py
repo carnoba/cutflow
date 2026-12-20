@@ -776,3 +776,10 @@ def test_tft_price_axis_is_upright():
     assert ticks[0] == "$4,200" and ticks[-1] == "$3,900"
     vals = [int(t.replace("$", "").replace(",", "")) for t in ticks]
     assert vals == sorted(vals, reverse=True)
+
+
+def test_initialism_dots_do_not_leak_into_captions():
+    from cutflow.explainer import kinetic_captions as kc
+    words = [("RMSE", 0.0), ("or", 0.2), ("MAE", 0.4)]
+    text = "like R. M. S. E. or M. A. E., Finrix runs"
+    assert kc.punctuate(words, text) == [("RMSE", 0.0), ("or", 0.2), ("MAE,", 0.4)]

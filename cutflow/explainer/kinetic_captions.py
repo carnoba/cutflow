@@ -112,6 +112,8 @@ def punctuate(words: list[tuple[str, float]], text: str) -> list[tuple[str, floa
                     if acc == key:
                         m = re.search(r"([.?!,;:]+)$", src[k])
                         punct = m.group(1) if m else ""
+                        if k > j:  # initialism run (R. M. S. E.): dots are not sentence ends
+                            punct = re.sub(r"^\.+", "", punct)
                         si = k + 1
                         break
                     if not key.startswith(acc):
