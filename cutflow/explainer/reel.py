@@ -2790,11 +2790,11 @@ def _excel_automap_morph(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
         td.polygon([(xx, y + 14), (xx - 10, y + 8), (xx - 10, y + 20)],
                    fill=pal["cyan"] + (int(220 * pp),))
         if pp > 0.55:
-            tw = td.textlength(str(b), font=f["mono_s"]) + 20
+            tw = td.textlength(str(b), font=f["mono_s"]) + 36
             td.rounded_rectangle([bx, y, bx + tw, y + 30], radius=15,
                                  fill=pal["cyan"] + (int(30 + 60 * pp),),
                                  outline=pal["cyan"] + (255,))
-            td.text((bx + 10, y + 1), str(b), font=f["mono_s"], fill=pal["card_text"])
+            td.text((bx + 18, y + 1), str(b), font=f["mono_s"], fill=pal["card_text"])
     cy = chh - 84
     stats = ov.get("stats") or [["Duplicates Dropped", "42"], ["Invalid Emails Filtered", "17"],
                                 ["Synced to SQLite", "128"]]
@@ -2860,43 +2860,45 @@ def _v1_v5_shuffle(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDr
         on = i == act
         x = 40 + i * (bw + 14)
         lift = 8 if on else 0
-        td.rounded_rectangle([x, 92 - lift, x + bw, 164 - lift], radius=14,
+        td.rounded_rectangle([x, 92 - lift, x + bw, 196 - lift], radius=14,
                              fill=(255, 255, 255, 255),
                              outline=(pal["cyan"] if on else pal["card_border"]) + (255,),
                              width=4 if on else 2)
         td.text((x + 12, 98 - lift), str(tag), font=f["mono_b"], fill=pal["cyan"])
-        for j, ln in enumerate(_wrap_text(td, lab, f["mono_xs"], bw - 20)[:2]):
-            td.text((x + 12, 132 - lift + j * 18), ln, font=f["mono_xs"], fill=pal["card_dim"])
+        for j, ln in enumerate(_wrap_text(td, lab, f["mono_xs"], bw - 20)[:3]):
+            td.text((x + 12, 134 - lift + j * 18), ln, font=f["mono_xs"], fill=pal["card_dim"])
     ax = cw / 2
-    td.line([ax, 176, ax, 196], fill=pal["cyan"] + (220,), width=4)
-    td.polygon([(ax, 202), (ax - 8, 192), (ax + 8, 192)], fill=pal["cyan"] + (255,))
+    td.line([ax, 208, ax, 228], fill=pal["cyan"] + (220,), width=4)
+    td.polygon([(ax, 234), (ax - 8, 224), (ax + 8, 224)], fill=pal["cyan"] + (255,))
     p1 = "All Lead Fields Scanned"
     pw1 = td.textlength(p1, font=f["mono_s"]) + 36
-    td.rounded_rectangle([(cw - pw1) / 2, 210, (cw + pw1) / 2, 248], radius=19,
+    td.rounded_rectangle([(cw - pw1) / 2, 242, (cw + pw1) / 2, 280], radius=19,
                          fill=pal["term_head"] + (255,), outline=pal["cyan"] + (255,), width=2)
-    td.text(((cw - td.textlength(p1, font=f["mono_s"])) / 2, 215), p1, font=f["mono_s"],
+    td.text(((cw - td.textlength(p1, font=f["mono_s"])) / 2, 247), p1, font=f["mono_s"],
             fill=pal["card_text"])
     lc, rc = cw * 0.30, cw * 0.70
-    td.line([ax, 248, ax, 258], fill=pal["card_dim"] + (180,), width=2)
-    td.line([lc, 258, rc, 258], fill=pal["card_dim"] + (180,), width=2)
-    td.line([lc, 258, lc, 268], fill=pal["card_dim"] + (180,), width=2)
-    td.line([rc, 258, rc, 268], fill=pal["card_dim"] + (180,), width=2)
+    td.line([ax, 280, ax, 290], fill=pal["card_dim"] + (180,), width=2)
+    td.line([lc, 290, rc, 290], fill=pal["card_dim"] + (180,), width=2)
+    td.line([lc, 290, lc, 300], fill=pal["card_dim"] + (180,), width=2)
+    td.line([rc, 290, rc, 300], fill=pal["card_dim"] + (180,), width=2)
     for x, lab, col in ((lc, "Keyword Match", pal["cyan"]), (rc, "General Catch-All", pal["gold"])):
         pw = td.textlength(lab, font=f["mono_s"]) + 32
-        td.rounded_rectangle([x - pw / 2, 270, x + pw / 2, 306], radius=18,
+        td.rounded_rectangle([x - pw / 2, 302, x + pw / 2, 338], radius=18,
                              fill=(255, 255, 255, 255), outline=col + (255,), width=2)
-        td.text((x - td.textlength(lab, font=f["mono_s"]) / 2, 274), lab, font=f["mono_s"],
+        td.text((x - td.textlength(lab, font=f["mono_s"]) / 2, 306), lab, font=f["mono_s"],
                 fill=col)
-        td.line([x, 306, x, 318], fill=pal["card_dim"] + (180,), width=2)
-    td.line([lc, 318, rc, 318], fill=pal["card_dim"] + (180,), width=2)
-    td.line([ax, 318, ax, 330], fill=pal["card_dim"] + (180,), width=2)
-    bx, by = cw / 2 - 170, 334
-    td.rounded_rectangle([bx, by, bx + 340, by + 56], radius=28,
+        td.line([x, 338, x, 350], fill=pal["card_dim"] + (180,), width=2)
+    td.line([lc, 350, rc, 350], fill=pal["card_dim"] + (180,), width=2)
+    td.line([ax, 350, ax, 362], fill=pal["card_dim"] + (180,), width=2)
+    lab = "0 Valid Leads Skipped"
+    tw = td.textlength(lab, font=f["mono_s"])
+    pw = tw + 34 + 24 + 20
+    bx, by = cw / 2 - pw / 2, 366
+    td.rounded_rectangle([bx, by, bx + pw, by + 56], radius=28,
                          fill=pal.get("sage", pal["cyan"]) + (28,),
                          outline=pal.get("sage", pal["cyan"]) + (255,), width=2)
-    lab = "0 Valid Leads Skipped"
     td.text((bx + 22, by + 10), lab, font=f["mono_s"], fill=pal.get("sage", pal["cyan"]))
-    ckx = bx + 22 + td.textlength(lab, font=f["mono_s"]) + 10
+    ckx = bx + 22 + tw + 12
     td.line([(ckx, by + 28), (ckx + 6, by + 34), (ckx + 15, by + 18)], fill=pal["cyan"], width=4,
             joint="curve")
     _finish(frame, tile, ox, oy, ov)
@@ -3045,18 +3047,18 @@ def _app_showcase(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
     for k, col in enumerate(((240, 90, 90), (250, 190, 60), (60, 190, 110))):
         td.ellipse([36 + k * 18, 30, 44 + k * 18, 38], fill=col + (255,))
     td.text((120, 26), f"NEXLY CORE \u2022 {tab}", font=f["mono_s"], fill=pal["card_text"])
-    td.rounded_rectangle([24, 76, 214, chh - 24], radius=12, fill=pal["card_b"] + (255,),
+    td.rounded_rectangle([24, 76, 320, chh - 24], radius=12, fill=pal["card_b"] + (255,),
                          outline=pal["card_border"] + (255,))
-    td.text((40, 90), "NEXLY", font=f["mono_xs"], fill=pal["card_dim"])
+    td.text((40, 90), "NEXLY CORE", font=f["mono_xs"], fill=pal["card_dim"])
     for j, name in enumerate(tabs):
         on = name == tab
         yy = 118 + j * 40
         if on:
-            td.rounded_rectangle([34, yy - 6, 204, yy + 26], radius=8, fill=pal["cyan"] + (28,))
-        td.text((44, yy), name[:18], font=f["mono_xs"],
+            td.rounded_rectangle([34, yy - 6, 310, yy + 26], radius=8, fill=pal["cyan"] + (28,))
+        td.text((44, yy), name, font=f["mono_xs"],
                 fill=pal["cyan"] if on else pal["card_dim"])
     kpis = ov.get("kpis") or [["Leads", "128"], ["Queued", "24"], ["Replied", "7"]]
-    kx0 = 236
+    kx0 = 344
     kw = (cw - 40 - kx0 - (len(kpis) - 1) * 12) / len(kpis)
     for i, (lab, val) in enumerate(kpis):
         x = kx0 + i * (kw + 12)
@@ -4382,7 +4384,10 @@ def synthesize_voice(cfg: dict, out_dir: Path) -> list[dict]:
                 cw = _speak(chunk, part, st, provider)
                 part_audio = _decode(part)
                 if bool((cfg.get("voice") or {}).get("chunk_trim")):
-                    part_audio, lead = _trim_edges(part_audio, sr=SR)
+                    vcfg = cfg.get("voice") or {}
+                    part_audio, lead = _trim_edges(
+                        part_audio, sr=SR, thresh_db=float(vcfg.get("chunk_trim_db", -42.0)),
+                        pad=float(vcfg.get("chunk_trim_pad", 0.025)))
                     cw = [{**wd, "start": round(max(0.0, float(wd["start"]) - lead), 4)}
                           for wd in cw]
                 pieces.append(part_audio)

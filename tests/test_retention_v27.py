@@ -859,3 +859,18 @@ def test_nexly_cards_animate():
         b = stage.copy()
         reel.draw_overlays(b, one, f, 3.0)
         assert np.asarray(a).tobytes() != np.asarray(b).tobytes(), kind
+
+
+def test_nexly_sidebar_and_copy_hygiene():
+    from pathlib import Path
+    from PIL import Image, ImageDraw
+    from cutflow.explainer import reel
+    cfg = {"theme": "mint_editorial_white", "width": 1920, "height": 1080}
+    f = reel.fonts(cfg)
+    fd = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    for name in ("NEXLY CORE", "Campaign & Folders", "Target Acquisition", "Global Outreach",
+                 "Accounts", "Settings"):
+        assert fd.textlength(name, font=f["mono_xs"]) <= 320 - 44 - 20
+    src = Path(reel.__file__).read_text(encoding="utf-8")
+    assert "Risk per trade" not in src
+    assert "eemails" not in src
