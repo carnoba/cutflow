@@ -783,3 +783,51 @@ def test_initialism_dots_do_not_leak_into_captions():
     words = [("RMSE", 0.0), ("or", 0.2), ("MAE", 0.4)]
     text = "like R. M. S. E. or M. A. E., Finrix runs"
     assert kc.punctuate(words, text) == [("RMSE", 0.0), ("or", 0.2), ("MAE,", 0.4)]
+
+
+def test_mint_editorial_theme_and_kumo_bot():
+    import numpy as np
+    from cutflow.explainer import reel, mascot
+    th = reel.theme({"theme": "mint_editorial_white"})
+    assert th["bg"] == (253, 254, 254) and th["ink"] == (17, 24, 39)
+    assert th["cyan"] == (13, 148, 136) and th["light"] is True
+    cfg = {"theme": "mint_editorial_white", "width": 1080, "height": 1920}
+    stage = reel.make_stage(cfg, reel.fonts(cfg))
+    assert np.asarray(stage.convert("L")).mean() >= 230
+    assert "kumo_bot" in mascot.MASCOT_STYLES
+    for state in ("curious", "happy", "shocked", "proud", "idle"):
+        tile = mascot.mascot_tile("kumo_bot", 1.2, state, mouth=0.6)
+        arr = np.asarray(tile)
+        assert arr.shape[:2] == (mascot.TH, mascot.TW)
+        assert int(arr[..., 3].max()) > 0
+
+
+def test_mint_ui_components_render():
+    import numpy as np
+    from cutflow.explainer import reel
+    events = [
+        {"t": 0.0, "kind": "startup_race_bars", "dur": 4, "y": 520, "h": 420},
+        {"t": 0.0, "kind": "memory_fill_compare", "dur": 4, "y": 520, "h": 440},
+        {"t": 0.0, "kind": "workspace_trio_card", "dur": 4, "y": 520, "h": 460},
+        {"t": 0.0, "kind": "follow_cta_card", "dur": 4, "y": 500, "h": 520},
+    ]
+    cfg = {"theme": "mint_editorial_white", "width": 1080, "height": 1920, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    for ev in events:
+        one = dict(cfg, scenes=[{"start": 0.0, "events": [ev]}])
+        frame = stage.copy()
+        reel.draw_overlays(frame, one, f, 2.0)
+        diff = int(np.abs(np.asarray(frame).astype(int) - np.asarray(stage).astype(int)).sum())
+        assert diff > 0, ev["kind"]
+
+
+def test_karaoke_pill_draws_single_words():
+    from PIL import Image
+    from cutflow.explainer import reel
+    from cutflow.explainer import kinetic_captions as kc
+    cfg = {"theme": "mint_editorial_white", "width": 1080, "height": 1920}
+    f = reel.fonts(cfg)
+    im = Image.new("RGB", (1080, 1920), (253, 254, 254))
+    words = [("VS", 0.0), ("Code,", 0.2), ("rebuilt", 0.4), ("in", 0.6), ("Rust.", 0.7)]
+    assert kc.draw_karaoke_pill(im, f, words, 0.9, 1665, colors=reel.theme(cfg)) is True

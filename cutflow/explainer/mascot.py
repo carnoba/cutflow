@@ -1084,8 +1084,101 @@ def _mochi_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
     return img.resize((TW, TH), Image.LANCZOS)
 
 
+def _kumo_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
+               blink_period: float = BLINK_PERIOD, pose: str = "") -> Image.Image:
+    """kumo_bot: white cloud-squircle shell, dark visor face, teal tuft, floating pill hands."""
+    W, H = TW * SS, TH * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    s = SS
+    st = state if state in ("curious", "happy", "shocked", "proud") else {
+        "idle": "curious", "scanning": "curious", "alert": "shocked", "amazed": "shocked",
+        "cool": "proud", "smug": "proud", "hype": "happy", "point": "curious",
+    }.get(state, "curious")
+    hover = -abs(math.sin(t * 2.0)) * 5.0
+    dy = hover + head_dy
+    ink = (30, 41, 59)
+    visor = (15, 23, 42)
+    mint = (45, 212, 191)
+    teal = (13, 148, 136)
+    ice = (230, 244, 241)
+    top, bot = 74.0 + dy, 198.0 + dy
+    left, right = 46.0, 154.0
+    bumps = ((74.0, top + 10, 20.0), (100.0, top - 2, 24.0), (126.0, top + 10, 20.0))
+
+    d.ellipse([64 * s, 206 * s, 136 * s, 220 * s], fill=(15, 23, 42, 26))
+
+    def cloud_shape(inset: float, fill):
+        d.rounded_rectangle([(left + inset) * s, (top + 18 + inset) * s,
+                             (right - inset) * s, (bot - inset) * s],
+                            radius=int(38 * s), fill=fill)
+        for bx, by, br in bumps:
+            rr = br - inset
+            d.ellipse([(bx - rr) * s, (by - rr + 18) * s, (bx + rr) * s, (by + rr + 18) * s], fill=fill)
+
+    cloud_shape(0.0, ink + (255,))
+    cloud_shape(3.0, (255, 255, 255, 255))
+    # pale mint-ice shading on the lower half
+    mask = Image.new("L", img.size, 0)
+    md = ImageDraw.Draw(mask)
+    md.rounded_rectangle([left * s, (top + 18) * s, right * s, bot * s], radius=int(38 * s), fill=255)
+    for bx, by, br in bumps:
+        md.ellipse([(bx - br) * s, (by - br + 18) * s, (bx + br) * s, (by + br + 18) * s], fill=255)
+    shade = Image.new("RGBA", img.size)
+    sd = ImageDraw.Draw(shade)
+    for yy in range(int(top * s), int(bot * s)):
+        tt = (yy - top * s) / max(1, (bot - top) * s)
+        sd.line([(0, yy), (img.width, yy)], fill=_lerp((255, 255, 255), ice, min(1.0, max(0.0, tt - 0.35) * 2.2)) + (255,))
+    img.paste(shade, (0, 0), mask)
+
+    # ear nubs
+    for ex in (left, right):
+        d.ellipse([(ex - 9) * s, 118 * s, (ex + 9) * s, 136 * s],
+                  fill=(255, 255, 255, 255), outline=ink + (255,), width=3 * s)
+    # teal leaf / bolt tuft
+    tx, ty = 100.0, top - 12
+    d.polygon([(tx * s, (ty - 18) * s), (tx + 14 * s, (ty - 2) * s), (tx + 4 * s, (ty + 4) * s),
+               (tx + 12 * s, (ty + 16) * s), (tx - 10 * s, (ty + 6) * s), (tx - 2 * s, (ty - 2) * s)],
+              fill=teal + (255,), outline=ink + (255,))
+
+    # visor
+    vx0, vy0, vx1, vy1 = 64.0, 112.0, 136.0, 152.0
+    d.rounded_rectangle([vx0 * s, vy0 * s, vx1 * s, vy1 * s], radius=16 * s,
+                        fill=visor + (255,), outline=ink + (255,), width=3 * s)
+    blink = _blink(t, blink_period)
+    ey = 128.0
+    for ex in (84.0, 116.0):
+        if blink:
+            d.line([(ex - 6) * s, ey * s, (ex + 6) * s, ey * s], fill=mint + (255,), width=3 * s)
+        elif st in ("happy", "proud"):
+            d.arc([(ex - 7) * s, (ey - 2) * s, (ex + 7) * s, (ey + 9) * s], 200, 340,
+                  fill=mint + (255,), width=3 * s)
+        elif st == "shocked":
+            d.ellipse([(ex - 7) * s, (ey - 7) * s, (ex + 7) * s, (ey + 7) * s],
+                      fill=(255, 255, 255, 255))
+            d.ellipse([(ex - 2) * s, (ey - 3) * s, (ex + 2) * s, (ey + 3) * s], fill=visor + (255,))
+        else:
+            lift = 2 if (st == "curious" and ex > 100) else 0
+            d.rounded_rectangle([(ex - 4) * s, (ey - 8 - lift) * s, (ex + 4) * s, (ey + 8 - lift) * s],
+                                radius=4 * s, fill=mint + (255,))
+    _led_mouth(d, s, 100.0, 146.0, mouth, mint)
+
+    # floating pill hands
+    wave = math.sin(t * 5.0) * 4.0
+    for side, hx in ((-1, 22.0), (1, 178.0)):
+        hy = 148.0 + wave * side + (8 if (pose.startswith("point") and side > 0) else 0)
+        d.rounded_rectangle([(hx - 8) * s, (hy - 14) * s, (hx + 8) * s, (hy + 14) * s],
+                            radius=8 * s, fill=(255, 255, 255, 255), outline=ink + (255,),
+                            width=3 * s)
+        d.line([(hx - side * 6) * s, (hy - 4) * s, (hx - side * 6) * s, (hy + 4) * s],
+               fill=mint + (255,), width=2 * s)
+    if st == "proud":
+        d.ellipse([(cx := 152) * s - 8, 92 * s - 8, cx * s + 8, 92 * s + 8], fill=teal + (110,))
+    return img.resize((TW, TH), Image.LANCZOS)
+
+
 MASCOT_STYLES = ("director_bot", "cyber_orb", "pixel_fox", "keycap_classic", "cyber_raccoon",
-                 "cipher_drone", "wafer_bot", "mochi_bot")
+                 "cipher_drone", "wafer_bot", "mochi_bot", "kumo_bot")
 
 
 _GLOW: Image.Image | None = None
@@ -1130,6 +1223,9 @@ def mascot_tile(style: str, t: float, state: str, mouth: float = 0.0, head_dy: f
     if style == "mochi_bot":
         return _mochi_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period,
                            pose=pose)
+    if style == "kumo_bot":
+        return _kumo_tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period,
+                          pose=pose)
     return _tile(t, state, mouth=mouth, head_dy=head_dy, blink_period=blink_period)
 
 

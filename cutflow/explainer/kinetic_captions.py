@@ -126,6 +126,57 @@ def punctuate(words: list[tuple[str, float]], text: str) -> list[tuple[str, floa
     return out
 
 
+def draw_karaoke_pill(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
+                      y: int, colors: dict | None = None, max_words: int = 4) -> bool:
+    """Bottom dark pill with the live 3-5 word chunk and a mint highlight on the spoken word."""
+    toks = merge_tokens(words)
+    if not toks:
+        return False
+    chunks: list[list[tuple[str, float]]] = []
+    cur: list[tuple[str, float]] = []
+    for word, start in toks:
+        if cur and (len(cur) >= max_words or start - cur[-1][1] > 0.9):
+            chunks.append(cur)
+            cur = []
+        cur.append((word, start))
+    if cur:
+        chunks.append(cur)
+    active = chunks[0]
+    for ch in chunks:
+        if t >= ch[0][1] - 1e-6:
+            active = ch
+    p = min(1.0, max(0.0, (t - active[0][1]) / 0.10))
+    if p <= 0.01:
+        return True
+    th = colors or {}
+    ink = th.get("ink", (17, 24, 39))
+    mint = th.get("mint", (45, 212, 191))
+    w = frame.size[0]
+    probe = ImageDraw.Draw(frame)
+    font = f["mono_s"]
+    space = probe.textlength(" ", font=font)
+    widths = [probe.textlength(wd, font=font) for wd, _ in active]
+    total = sum(widths) + space * (len(active) - 1)
+    ph = 64
+    pw = total + 56
+    px, py = (w - pw) / 2, float(y)
+    tile = Image.new("RGBA", (int(pw) + 12, ph + 14), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    td.rounded_rectangle([6, 12, pw + 6, ph + 8], radius=ph / 2, fill=(15, 23, 42, 40))
+    td.rounded_rectangle([6, 6, pw + 6, ph + 2], radius=ph / 2, fill=ink + (242,))
+    ci = 0
+    for k, (_wd, st) in enumerate(active):
+        if t >= st - 1e-6:
+            ci = k
+    xx = 6 + 28
+    for k, ((wd, _st), wd_w) in enumerate(zip(active, widths)):
+        td.text((xx, 6 + (ph - (font.size + 4)) / 2), wd, font=font,
+                fill=(mint if k == ci else (255, 255, 255)) + (255,))
+        xx += wd_w + space
+    frame.paste(tile, (int(px) - 6, int(py) - 6), tile)
+    return True
+
+
 def draw_editorial(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
                    y: int, accents=(), colors: dict | None = None,
                    upper: bool = False, rust=()) -> bool:

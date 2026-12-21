@@ -284,6 +284,22 @@ THEMES: dict[str, dict[str, str]] = {
         "gold": "#EA580C", "cyan": "#1D74D8", "pink": "#EA580C",
         "slate": "#64748B", "amber": "#D97706", "sage": "#15803D",
     },
+    # Pure white mint editorial: airy paper, teal accent, cobalt support.
+    "mint_editorial_white": {
+        "bg": "#FDFEFE", "center": "#F4FBF9", "dot": None,
+        "grain": "#0F172A", "wash_a": "#CCFBF1", "wash_b": "#E0F2FE",
+        "ink": "#111827", "caption_hi": "#0D9488", "accent2": "#EA580C",
+        "term_bg": "#FFFFFF", "term_head": "#CCFBF1", "term_edge": "#111827",
+        "term_text": "#111827", "term_dim": "#64748B",
+        "key_deck": "#E6F4F1", "key_deck_edge": "#CBD5E1", "key_cap": "#FFFFFF",
+        "key_cap_top": "#FFFFFF", "key_front": "#D7E3E0",
+        "glow_a": "#14B8A6", "glow_b": "#1D74D8",
+        "card_a": "#FFFFFF", "card_b": "#F7FBFA", "card_text": "#111827",
+        "card_dim": "#64748B", "card_border": "#E2E8F0",
+        "gold": "#EA580C", "cyan": "#0D9488", "pink": "#1D74D8",
+        "slate": "#64748B", "amber": "#D97706", "sage": "#15803D",
+        "mint": "#14B8A6", "ice": "#E0F2FE",
+    },
 }
 DEFAULT_THEME = "obsidian_indigo"
 
@@ -349,6 +365,13 @@ def _background(w: int, h: int, cfg: dict | None = None) -> Image.Image:
         xs = grng.integers(0, w, cnt)
         col = np.array(th["grain"], dtype=np.float32)
         arr[ys, xs] = arr[ys, xs] * 0.96 + col * 0.04
+    if th.get("wash_a"):
+        # soft mint / ice radial washes in opposite corners
+        for gx, gy, key in ((w * 0.12, h * 0.10, "wash_a"), (w * 0.88, h * 0.90, "wash_b")):
+            col = th.get(key) or th["wash_a"]
+            gg = np.exp(-(((xx - gx) / (w * 0.46)) ** 2
+                          + ((yy - gy) / (h * 0.34)) ** 2) * 2.2)[..., None]
+            arr += gg * np.array(col, dtype=np.float32) * 0.16
     img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB")
     if th.get("dot"):
         d = ImageDraw.Draw(img)
@@ -740,7 +763,12 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "mini_graph_card", "spike_panel", "split_choice", "footnote",
                                   "pipeline_4stage_flow", "four_source_ingestion_grid",
                                   "tft_quantile_fan_chart", "dual_path_toggle_card",
-                                  "sentiment_gauge", "risk_gauge", "equity_drawdown_curve"}:
+                                  "sentiment_gauge", "risk_gauge", "equity_drawdown_curve",
+                                  "architecture_swap_card", "code_window_mockup",
+                                  "stack_replace_rows", "startup_race_bars",
+                                  "memory_fill_compare", "workspace_trio_card",
+                                  "os_platform_stack", "parity_progress_card",
+                                  "decision_pair_cards", "follow_cta_card"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
                 if nxt is not None:  # an overlay never bleeds into the next beat
@@ -2211,6 +2239,375 @@ def _equity_drawdown_curve(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw
     _finish(frame, tile, ox, oy, ov)
 
 
+def _mint_tile(cw: int, chh: int) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    """White mint-editorial card: hairline edge plus a layered soft shadow."""
+    tile = Image.new("RGBA", (cw + 40, chh + 40), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    td.rounded_rectangle([24, 30, cw + 24, chh + 30], radius=26, fill=(15, 23, 42, 12))
+    td.rounded_rectangle([20, 24, cw + 20, chh + 24], radius=24, fill=(15, 23, 42, 10))
+    td.rounded_rectangle([16, 16, cw + 16, chh + 16], radius=24,
+                         fill=(255, 255, 255, 255), outline=(226, 232, 240, 255), width=2)
+    return tile, td
+
+
+def _architecture_swap_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                            f: dict, pal: dict) -> None:
+    """Electron card -> pulsing arrow -> native Rust card, then the speed reveal pill."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 360)))
+    tile, td = _mint_tile(cw, chh)
+    ink, teal, dim = pal["ink"], pal["cyan"], pal["card_dim"]
+    local = float(ov["local"])
+    lw = cw / 2 - 62
+    for i, (name, sub, col, fill) in enumerate((
+            ("Electron", "Chromium + JS", dim, (248, 250, 252, 255)),
+            ("Native Rust", "GPUI Engine", teal, (236, 253, 245, 255)))):
+        x = 40 + i * (lw + 44)
+        td.rounded_rectangle([x + 5, 92, x + lw + 5, chh - 96], radius=16, fill=(15, 23, 42, 12))
+        td.rounded_rectangle([x, 86, x + lw, chh - 102], radius=16, fill=fill,
+                             outline=(col if i else ink) + (255,), width=3 if i else 2)
+        td.text((x + 18, 102), name, font=f["card_m"], fill=ink)
+        td.text((x + 18, 142), sub, font=f["mono_xs"], fill=dim)
+    ax0, ax1 = 40 + lw + 8, 40 + lw + 36
+    ay = (86 + chh - 102) / 2
+    td.line([ax0, ay, ax1 - 8, ay], fill=teal + (210,), width=4)
+    td.polygon([(ax1, ay), (ax1 - 12, ay - 8), (ax1 - 12, ay + 8)], fill=teal + (255,))
+    ph = (local * 0.9) % 1.0
+    bx = ax0 + (ax1 - ax0 - 10) * ph
+    td.ellipse([bx, ay - 6, bx + 10, ay + 6], fill=teal + (255,))
+    pp = _ease_in_out_cubic(min(1.0, max(0.0, (local - 1.4) / 0.5)))
+    if pp > 0.01:
+        pill = "Startup ready speed  |  6.7\u00d7 faster"
+        pw = td.textlength(pill, font=f["mono_s"]) + 44
+        td.rounded_rectangle([(cw - pw) / 2, chh - 70, (cw + pw) / 2, chh - 24],
+                             radius=23, fill=teal + (int(235 * pp),))
+        td.text(((cw - td.textlength(pill, font=f["mono_s"])) / 2, chh - 63), pill,
+                font=f["mono_s"], fill=(255, 255, 255, int(255 * pp)))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _code_window_mockup(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                        f: dict, pal: dict) -> None:
+    """Native Rust editor mockup with file tree, syntax colours, scroll and caret blink."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 520)))
+    tile, td = _mint_tile(cw, chh)
+    local = float(ov["local"])
+    bg, chrome, side = (15, 23, 42), (30, 41, 59), (17, 24, 39)
+    td.rounded_rectangle([20, 20, cw - 20, chh - 20], radius=18, fill=bg + (255,))
+    td.rounded_rectangle([20, 20, cw - 20, 62], radius=18, fill=chrome + (255,))
+    td.rectangle([20, 44, cw - 20, 62], fill=chrome + (255,))
+    for k in range(3):
+        td.ellipse([36 + k * 20, 33, 46 + k * 20, 43], fill=(148, 163, 184, 255))
+    td.text((116, 30), "rscode \u2022 src/editor/offset.rs", font=f["mono_xs"],
+            fill=(148, 163, 184))
+    td.rectangle([20, 62, 196, chh - 20], fill=side + (255,))
+    td.text((34, 76), "EXPLORER", font=f["mono_xs"], fill=(148, 163, 184))
+    for j, name in enumerate(("src", "  lib.rs", "  main.rs", "  editor.rs", "  offset.rs")):
+        td.text((34, 108 + j * 28), name, font=f["mono_xs"],
+                fill=(226, 232, 240) if j else (148, 163, 184))
+    kw, ty, st, cm = (45, 212, 191), (147, 197, 253), (251, 191, 36), (100, 116, 139)
+    code = [
+        [("impl ", kw), ("OffsetRange", ty), (" {", (226, 232, 240))],
+        [("    fn ", kw), ("intersects", (125, 211, 252)), ("(&self, other: ", (226, 232, 240)),
+         ("&Self", ty), (") -> ", (226, 232, 240)), ("bool", kw), (" {", (226, 232, 240))],
+        [("        self.start < other.end", (226, 232, 240))],
+        [("            && self.end > other.start", (226, 232, 240))],
+        [("    }", (226, 232, 240))],
+        [("    fn ", kw), ("line_range", (125, 211, 252)), ("(&self) -> ", (226, 232, 240)),
+         ("Range", ty), ("<usize> {", (226, 232, 240))],
+        [("        // half-open, never inverted", cm)],
+        [("        self.start..self.end", (226, 232, 240))],
+        [("    }", (226, 232, 240))],
+        [("}", (226, 232, 240))],
+    ]
+    scroll = int(local * 6) % 3
+    for i, spans in enumerate(code):
+        yy = 82 + (i - scroll) * 30
+        if yy < 70 or yy > chh - 40:
+            continue
+        xx = 214
+        for txt, col in spans:
+            td.text((xx, yy), txt, font=f["mono_xs"], fill=col)
+            xx += td.textlength(txt, font=f["mono_xs"])
+    if int(local * 2.5) % 2 == 0:
+        cy = 82 + (5 - scroll) * 30
+        td.rectangle([214, cy, 218, cy + 20], fill=(45, 212, 191, 255))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _stack_replace_rows(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                        f: dict, pal: dict) -> None:
+    """Two comparison rows sliding up with spring bounce."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 300)))
+    tile, td = _mint_tile(cw, chh)
+    local = float(ov["local"])
+    rows = [("Electron Runtime", "Bundled Chromium renderer", "Replaced", pal["card_dim"]),
+            ("Rust + GPUI", "Native GPU-accelerated UI", "Native", pal["cyan"])]
+    for i, (a, b, pill, col) in enumerate(rows):
+        p = _spring(min(1.0, max(0.0, (local - 0.15 - i * 0.3) / 0.45)))
+        if p <= 0.01:
+            continue
+        yy = 62 + i * 106 + int((1 - p) * 34)
+        td.rounded_rectangle([36, yy, cw - 36, yy + 84], radius=14, fill=(255, 255, 255, 255),
+                             outline=(226, 232, 240, 255), width=2)
+        td.text((56, yy + 12), a, font=f["card_m"], fill=pal["card_text"])
+        td.text((56, yy + 52), b, font=f["mono_xs"], fill=pal["card_dim"])
+        pw = td.textlength(pill, font=f["mono_s"]) + 28
+        td.rounded_rectangle([cw - 56 - pw, yy + 26, cw - 56, yy + 58], radius=16,
+                             fill=col + (30,), outline=col + (255,))
+        td.text((cw - 42 - pw, yy + 31), pill, font=f["mono_s"], fill=col)
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _startup_race_bars(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                       f: dict, pal: dict) -> None:
+    """Racing bars with ticking decimal counters and the 6.7x badge."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 420)))
+    tile, td = _mint_tile(cw, chh)
+    p = _ease_out_expo(min(1.0, max(0.0, float(ov["local"]) / 3.2)))
+    rows = [("VS Code 1.151.0", 11.99, pal["slate"]),
+            ("RSCode 1.151.0.4", 1.79, pal.get("mint", pal["cyan"]))]
+    for i, (name, val, col) in enumerate(rows):
+        yy = 74 + i * 100
+        cur = val * p
+        td.text((44, yy), name, font=f["mono_s"], fill=pal["card_text"])
+        lab = f"{cur:.2f} s"
+        td.text((cw - 44 - td.textlength(lab, font=f["mono_b"]), yy - 4), lab,
+                font=f["mono_b"], fill=col)
+        td.rounded_rectangle([44, yy + 38, cw - 44, yy + 60], radius=11,
+                             outline=(226, 232, 240, 255), width=2)
+        bw = (cw - 88) * cur / 11.99
+        if bw > 8:
+            td.rounded_rectangle([44, yy + 38, 44 + bw, yy + 60], radius=11, fill=col + (255,))
+    td.text((44, 274), "First window: 0.65 s", font=f["mono_xs"], fill=pal["card_dim"])
+    bp = _ease_out_back(min(1.0, max(0.0, (float(ov["local"]) - 2.6) / 0.45)))
+    if bp > 0.01:
+        badge = "6.7\u00d7 faster"
+        pw = td.textlength(badge, font=f["mono_s"]) + 36
+        td.rounded_rectangle([cw - 44 - pw, 270, cw - 44, 306], radius=18,
+                             fill=pal.get("sage", pal["cyan"]) + (int(230 * bp),))
+        td.text((cw - 30 - pw, 275), badge, font=f["mono_s"], fill=(255, 255, 255, int(255 * bp)))
+    td.text((44, chh - 46), "Apple M1 Max \u2022 32 GiB RAM \u2022 developer release benchmark",
+            font=f["mono_xs"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _memory_fill_compare(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                         f: dict, pal: dict) -> None:
+    """Two vertical tanks filling with ticking MiB counters and a -78% badge."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 440)))
+    tile, td = _mint_tile(cw, chh)
+    p = _ease_out_expo(min(1.0, max(0.0, float(ov["local"]) / 2.6)))
+    tanks = [("VS Code", 1221, pal["slate"], "Over 1.2 GiB peak"),
+             ("RSCode", 264, pal.get("mint", pal["cyan"]), "264 MiB peak")]
+    tw = (cw - 140) / 2
+    for i, (name, val, col, note) in enumerate(tanks):
+        x = 50 + i * (tw + 40)
+        ty0, ty1 = 96, chh - 96
+        td.rounded_rectangle([x, ty0, x + tw, ty1], radius=20, fill=(248, 250, 252, 255),
+                             outline=(226, 232, 240, 255), width=2)
+        fillh = (ty1 - ty0 - 8) * (val * p) / 1221
+        if fillh > 4:
+            td.rounded_rectangle([x + 4, ty1 - 4 - fillh, x + tw - 4, ty1 - 4], radius=16,
+                                 fill=col + (200,))
+        td.text((x + 16, ty0 + 14), name, font=f["card_m"], fill=pal["card_text"])
+        td.text((x + 16, ty0 + 54), f"{int(val * p):,} MiB", font=f["mono_b"], fill=col)
+        td.text((x + 16, ty1 - 34), note, font=f["mono_xs"], fill=pal["card_dim"])
+    bp = _ease_out_back(min(1.0, max(0.0, (float(ov["local"]) - 2.2) / 0.5)))
+    if bp > 0.01:
+        badge = "-78%"
+        pw = td.textlength(badge, font=f["caption"]) + 40
+        td.rounded_rectangle([(cw - pw) / 2, 20, (cw + pw) / 2, 84], radius=30,
+                             fill=pal.get("mint", pal["cyan"]) + (int(235 * bp),))
+        td.text(((cw - td.textlength(badge, font=f["caption"])) / 2, 26), badge,
+                font=f["caption"], fill=(255, 255, 255, int(255 * bp)))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _workspace_trio_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                         f: dict, pal: dict) -> None:
+    """Explorer sidebar + palette keycaps, .vscode import toggle, rust-analyzer install."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 460)))
+    tile, td = _mint_tile(cw, chh)
+    local = float(ov["local"])
+    td.rounded_rectangle([24, 24, 190, chh - 24], radius=14, fill=(248, 250, 252, 255),
+                         outline=(226, 232, 240, 255), width=2)
+    td.text((40, 40), "EXPLORER", font=f["mono_xs"], fill=pal["card_dim"])
+    for j, n in enumerate(("src", "lib.rs", "main.rs", "theme.rs", "keymap.rs")):
+        td.text((40, 74 + j * 26), n, font=f["mono_xs"],
+                fill=pal["card_text"] if j else pal["card_dim"])
+    x0 = 210
+    # 1 - command palette keycaps
+    td.rounded_rectangle([x0, 30, cw - 24, 124], radius=14, fill=(255, 255, 255, 255),
+                         outline=(226, 232, 240, 255), width=2)
+    td.text((x0 + 16, 40), "Command Palette", font=f["mono_xs"], fill=pal["card_dim"])
+    for k, key in enumerate(("Ctrl", "Shift", "P")):
+        press = 9 if local > 0.35 + k * 0.22 else 0
+        kx = x0 + 16 + k * 92
+        ky = 66 + press
+        td.rounded_rectangle([kx + 4, ky + 10, kx + 76, ky + 50], radius=10, fill=(15, 23, 42, 30))
+        td.rounded_rectangle([kx, ky, kx + 72, ky + 40], radius=10, fill=pal["cyan"] + (255,),
+                             outline=pal["ink"] + (255,), width=2)
+        td.text((kx + (72 - td.textlength(key, font=f["mono_s"])) / 2, ky + 4), key,
+                font=f["mono_s"], fill=(255, 255, 255))
+    # 2 - import .vscode toggle
+    td.rounded_rectangle([x0, 136, cw - 24, 230], radius=14, fill=(255, 255, 255, 255),
+                         outline=(226, 232, 240, 255), width=2)
+    td.text((x0 + 16, 146), "import .vscode", font=f["mono_s"], fill=pal["card_text"])
+    tg = _ease_in_out_cubic(min(1.0, max(0.0, (local - 1.1) / 0.55)))
+    td.rounded_rectangle([cw - 140, 176, cw - 56, 212], radius=18,
+                         fill=(226, 232, 240, 255) if tg < 0.5 else pal["cyan"] + (255,),
+                         outline=pal["ink"] + (255,), width=2)
+    kn = cw - 136 + 50 * tg
+    td.ellipse([kn, 180, kn + 28, 208], fill=(255, 255, 255, 255))
+    # 3 - rust-analyzer install
+    td.rounded_rectangle([x0, 242, cw - 24, chh - 30], radius=14, fill=(255, 255, 255, 255),
+                         outline=(226, 232, 240, 255), width=2)
+    td.text((x0 + 16, 252), "rust-analyzer", font=f["mono_s"], fill=pal["card_text"])
+    inst = local > 2.2
+    lab = "Installed \u2713" if inst else "Install"
+    pw = td.textlength(lab, font=f["mono_s"]) + 30
+    td.rounded_rectangle([cw - 40 - pw, 280, cw - 40, 316], radius=18,
+                         fill=(pal["cyan"] + (255,)) if inst else ((255, 255, 255, 255)),
+                         outline=pal["cyan"] + (255,), width=2)
+    td.text((cw - 25 - pw, 285), lab, font=f["mono_s"],
+            fill=(255, 255, 255) if inst else pal["cyan"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _os_platform_stack(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                       f: dict, pal: dict) -> None:
+    """Windows / macOS / Linux rows gliding in with install-method pills."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 380)))
+    tile, td = _mint_tile(cw, chh)
+    rows = [("Windows", "WinGet \u2022 Scoop \u2022 Setup", "x64 / ARM64", pal["pink"]),
+            ("macOS", "Homebrew \u2022 DMG", "Apple / Intel", pal["card_dim"]),
+            ("Linux", "APT \u2022 DNF \u2022 AppImage", "Native", pal.get("mint", pal["cyan"]))]
+    for i, (name, mgrs, pill, col) in enumerate(rows):
+        p = _spring(min(1.0, max(0.0, (float(ov["local"]) - 0.1 - i * 0.22) / 0.4)))
+        if p <= 0.01:
+            continue
+        yy = 44 + i * 104
+        xx = int((1 - p) * 90)
+        td.rounded_rectangle([36 + xx, yy + 8, cw - 28 + xx, yy + 92], radius=16,
+                             fill=(15, 23, 42, 12))
+        td.rounded_rectangle([32 + xx, yy, cw - 32 + xx, yy + 84], radius=16,
+                             fill=(255, 255, 255, 255), outline=(226, 232, 240, 255), width=2)
+        td.rounded_rectangle([48 + xx, yy + 16, 96 + xx, yy + 64], radius=12,
+                             fill=pal["card_b"] + (255,), outline=col + (200,), width=2)
+        td.text((62 + xx, yy + 30), name[:1], font=f["card_m"], fill=col)
+        td.text((114 + xx, yy + 14), name, font=f["card_m"], fill=pal["card_text"])
+        td.text((114 + xx, yy + 52), mgrs, font=f["mono_xs"], fill=pal["card_dim"])
+        pw = td.textlength(pill, font=f["mono_xs"]) + 26
+        td.rounded_rectangle([cw - 48 - pw + xx, yy + 24, cw - 48 + xx, yy + 56], radius=16,
+                             fill=col + (26,), outline=col + (255,))
+        td.text((cw - 35 - pw + xx, yy + 28), pill, font=f["mono_xs"], fill=col)
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _parity_progress_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                          f: dict, pal: dict) -> None:
+    """Rust preview + a blue-to-teal parity bar filling to 94.1% with 26 open gaps."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 360)))
+    tile, td = _mint_tile(cw, chh)
+    td.rounded_rectangle([36, 30, cw - 36, 176], radius=14, fill=(15, 23, 42, 255))
+    for i, (txt, col) in enumerate((("impl Editor {", (45, 212, 191)),
+                                   ("    fn render(&mut self) {", (226, 232, 240)),
+                                   ("        self.parity.track();", (125, 211, 252)),
+                                   ("    }", (226, 232, 240)),
+                                   ("}", (226, 232, 240)))):
+        td.text((56, 46 + i * 26), txt, font=f["mono_xs"], fill=col)
+    td.text((44, 196), "VS Code 1.151.0 parity", font=f["card_m"], fill=pal["card_text"])
+    gap = "26 open gaps"
+    td.text((cw - 44 - td.textlength(gap, font=f["mono_s"]), 200), gap, font=f["mono_s"],
+            fill=pal["gold"])
+    p = _ease_in_out_cubic(min(1.0, max(0.0, float(ov["local"]) / 3.0)))
+    by = 250
+    td.rounded_rectangle([44, by, cw - 44, by + 30], radius=15, fill=(241, 245, 249, 255),
+                         outline=(226, 232, 240, 255), width=2)
+    fill_w = (cw - 88) * 0.941 * p
+    if fill_w > 6:
+        for k in range(int(fill_w)):
+            fr = k / max(1.0, fill_w)
+            col = tuple(int(pal["pink"][c] + (pal["cyan"][c] - pal["pink"][c]) * fr) for c in range(3))
+            td.line([44 + k, by + 3, 44 + k, by + 27], fill=col + (255,))
+    td.text((44, by + 42), f"{94.1 * p:.1f}%", font=f["mono_b"], fill=pal["cyan"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _decision_pair_cards(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                         f: dict, pal: dict) -> None:
+    """Love VS Code? / Hate the RAM usage? with the repo URL strip."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 380)))
+    tile, td = _mint_tile(cw, chh)
+    cards = [("Love VS Code?", "Keep your shortcuts, settings & Open VSX", pal["pink"], "check"),
+             ("Hate the RAM usage?", "Drop from 1.2 GiB down to 264 MiB peak", pal["gold"], "bolt")]
+    half = (cw - 92) / 2
+    for i, (head, body, col, icon) in enumerate(cards):
+        p = _spring(min(1.0, max(0.0, (float(ov["local"]) - 0.1 - i * 0.2) / 0.4)))
+        if p <= 0.01:
+            continue
+        x = 36 + i * (half + 20)
+        td.rounded_rectangle([x, 32, x + half, chh - 90], radius=16, fill=(255, 255, 255, 255),
+                             outline=col + (255,), width=3)
+        icx, icy = x + 40, 76
+        if icon == "check":
+            td.ellipse([icx - 18, icy - 18, icx + 18, icy + 18], fill=col + (255,))
+            td.line([icx - 8, icy, icx - 2, icy + 7, icx + 9, icy - 8], fill=(255, 255, 255), width=4)
+        else:
+            td.polygon([(icx + 4, icy - 20), (icx - 10, icy + 2), (icx, icy + 2),
+                        (icx - 4, icy + 20), (icx + 12, icy - 4), (icx + 2, icy - 4)],
+                       fill=col + (255,))
+        td.text((x + 16, 104), head, font=f["card_m"], fill=pal["card_text"])
+        for j, ln in enumerate(_wrap_text(td, body, f["mono_xs"], half - 32)[:3]):
+            td.text((x + 16, 144 + j * 26), ln, font=f["mono_xs"], fill=pal["card_dim"])
+    url = "github.com/rokartur/rscode \u2022 rscode.app"
+    td.text(((cw - td.textlength(url, font=f["mono_xs"])) / 2, chh - 56), url,
+            font=f["mono_xs"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _follow_cta_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                     f: dict, pal: dict) -> None:
+    """Follow card: kumo_bot waving, @carnoba_dev, cursor click flipping to Following."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 520)))
+    tile, td = _mint_tile(cw, chh)
+    local = float(ov["local"])
+    mascot.draw_mascot(tile, int(cw / 2), 196, local, "happy", mouth=0.35, scale=0.62,
+                       style="kumo_bot", blink_period=2.4)
+    name = "carnoba dev"
+    td.text(((cw - td.textlength(name, font=f["caption"])) / 2, 212), name, font=f["caption"],
+            fill=pal["card_text"])
+    sub = "@carnoba_dev \u2022 Hidden open-source tools & dev gems, without the hype."
+    for j, ln in enumerate(_wrap_text(td, sub, f["mono_s"], cw - 80)[:2]):
+        td.text(((cw - td.textlength(ln, font=f["mono_s"])) / 2, 316 + j * 36), ln,
+                font=f["mono_s"], fill=pal["card_dim"])
+    clicked = local > 1.5
+    bx0, by0, bx1, by1 = cw / 2 - 96, 400, cw / 2 + 96, 456
+    dip = 4 if 1.4 < local < 1.62 else 0
+    td.rounded_rectangle([bx0, by0 + dip, bx1, by1 + dip], radius=28,
+                         fill=((pal["cyan"] if clicked else pal["ink"])) + (255,))
+    lab = "Following \u2713" if clicked else "Follow"
+    td.text(((cw - td.textlength(lab, font=f["mono_b"])) / 2, by0 + 10 + dip), lab,
+            font=f["mono_b"], fill=(255, 255, 255))
+    k = min(1.0, max(0.0, (local - 0.5) / 0.9))
+    cx = 96 + (bx0 + 60 - 96) * k
+    cy = chh - 120 - 60 * k
+    td.polygon([(cx, cy), (cx, cy + 34), (cx + 8, cy + 26), (cx + 16, cy + 38),
+                (cx + 22, cy + 34), (cx + 14, cy + 22), (cx + 26, cy + 20)],
+               fill=pal["ink"] + (255,), outline=(255, 255, 255, 255))
+    if clicked:
+        for q in range(10):
+            ang = q * math.pi / 5
+            rr = 26 + 34 * min(1.0, (local - 1.5) / 0.6)
+            ex, ey = cw / 2 + math.cos(ang) * rr, 428 + math.sin(ang) * rr
+            td.ellipse([ex - 3, ey - 3, ex + 3, ey + 3],
+                       fill=(pal["mint"] if q % 2 else pal["pink"]) + (180,))
+    src = "Source: github.com/rokartur/rscode (Apache-2.0)"
+    td.text(((cw - td.textlength(src, font=f["mono_xs"])) / 2, chh - 48), src,
+            font=f["mono_xs"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     w, h = frame.size
     x, y, tw, th = _terminal_rect(cfg)
@@ -2270,6 +2667,26 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             _risk_gauge(frame, cfg, ov, d, f, pal)
         elif k == "equity_drawdown_curve":
             _equity_drawdown_curve(frame, cfg, ov, d, f, pal)
+        elif k == "architecture_swap_card":
+            _architecture_swap_card(frame, cfg, ov, d, f, pal)
+        elif k == "code_window_mockup":
+            _code_window_mockup(frame, cfg, ov, d, f, pal)
+        elif k == "stack_replace_rows":
+            _stack_replace_rows(frame, cfg, ov, d, f, pal)
+        elif k == "startup_race_bars":
+            _startup_race_bars(frame, cfg, ov, d, f, pal)
+        elif k == "memory_fill_compare":
+            _memory_fill_compare(frame, cfg, ov, d, f, pal)
+        elif k == "workspace_trio_card":
+            _workspace_trio_card(frame, cfg, ov, d, f, pal)
+        elif k == "os_platform_stack":
+            _os_platform_stack(frame, cfg, ov, d, f, pal)
+        elif k == "parity_progress_card":
+            _parity_progress_card(frame, cfg, ov, d, f, pal)
+        elif k == "decision_pair_cards":
+            _decision_pair_cards(frame, cfg, ov, d, f, pal)
+        elif k == "follow_cta_card":
+            _follow_cta_card(frame, cfg, ov, d, f, pal)
         elif k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":
@@ -3109,6 +3526,16 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
                              upper=bool(sc.get("headline_upper", False)),
                              rust=sc.get("accent_rust") or []):
             return
+    if str(cfg.get("caption_style", "")) == "editorial_karaoke":
+        from cutflow.explainer import kinetic_captions as kc
+        words = _words_for_scene(cfg, voice, idx)
+        kc.draw_editorial(frame, f, words, t,
+                          int(sc.get("caption_y", cfg.get("caption_y", 220))),
+                          accents=sc.get("accent_words") or [], colors=theme(cfg),
+                          upper=bool(sc.get("headline_upper", False)),
+                          rust=sc.get("accent_rust") or [])
+        kc.draw_karaoke_pill(frame, f, words, t, int(sc.get("pill_y", 1665)), colors=theme(cfg))
+        return
     if use_kinetic(cfg, voice):
         # mutually exclusive: word-burst mode fully replaces the static beat caption
         from cutflow.explainer import kinetic_captions as kc
