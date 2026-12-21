@@ -2447,13 +2447,13 @@ def _workspace_trio_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
     for k, key in enumerate(("Ctrl", "Shift", "P")):
         key = key[:1].upper() + key[1:]
         press = 9 if local > 0.35 + k * 0.22 else 0
-        kx = x0 + 16 + k * 92
+        kx = x0 + 16 + k * 110
         ky = 66 + press
-        td.rounded_rectangle([kx + 4, ky + 10, kx + 76, ky + 50], radius=10, fill=(15, 23, 42, 30))
-        td.rounded_rectangle([kx, ky, kx + 72, ky + 40], radius=10, fill=pal["cyan"] + (255,),
+        td.rounded_rectangle([kx + 4, ky + 10, kx + 96, ky + 50], radius=10, fill=(15, 23, 42, 30))
+        td.rounded_rectangle([kx, ky, kx + 92, ky + 40], radius=10, fill=pal["cyan"] + (255,),
                              outline=pal["ink"] + (255,), width=2)
-        td.text((kx + (72 - td.textlength(key, font=f["mono_s"])) / 2, ky + 4), key,
-                font=f["mono_s"], fill=(255, 255, 255))
+        td.text((kx + (92 - td.textlength(key, font=f["mono_xs"])) / 2, ky + 8), key,
+                font=f["mono_xs"], fill=(255, 255, 255))
     # 2 - import .vscode toggle
     td.rounded_rectangle([x0, 136, cw - 24, 230], radius=14, fill=(255, 255, 255, 255),
                          outline=(226, 232, 240, 255), width=2)
@@ -2580,54 +2580,63 @@ def _decision_pair_cards(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
 
 def _follow_cta_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
                      f: dict, pal: dict) -> None:
-    """Follow card: kumo_bot waving, @carnoba_dev, cursor click flipping to Following."""
+    """Minimalist creator profile card. NO mascot code lives here - the single
+    global kumo_bot is drawn by the render loop in the outer margin."""
     ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 520)))
     tile, td = _mint_tile(cw, chh)
     local = float(ov["local"])
-    mascot.draw_mascot(tile, int(cw / 2), 196, local, "happy", mouth=0.35, scale=0.62,
-                       style="kumo_bot", blink_period=2.4)
-    name = "carnoba dev"
-    td.text(((cw - td.textlength(name, font=f["caption"])) / 2, 212), name, font=f["caption"],
-            fill=pal["card_text"])
-    sub = "@carnoba_dev \u2022 Hidden open-source tools & dev gems, without the hype."
-    for j, ln in enumerate(_wrap_text(td, sub, f["mono_s"], cw - 96)[:2]):
-        td.text(((cw - td.textlength(ln, font=f["mono_s"])) / 2, 312 + j * 36), ln,
+    # brand avatar badge with a white vector </> glyph
+    ax, ay, ar = 100, 92, 44
+    td.ellipse([ax - ar, ay - ar, ax + ar, ay + ar], fill=pal["ink"] + (255,))
+    td.arc([ax - ar + 6, ay - ar + 6, ax + ar - 6, ay + ar - 6], 210, 330,
+           fill=pal["mint"] + (255,), width=3)
+    td.line([(ax - 20, ay - 10), (ax - 32, ay), (ax - 20, ay + 10)], fill=(255, 255, 255), width=4,
+            joint="curve")
+    td.line([(ax + 20, ay - 10), (ax + 32, ay), (ax + 20, ay + 10)], fill=(255, 255, 255), width=4,
+            joint="curve")
+    td.line([(ax + 6, ay - 14), (ax - 6, ay + 14)], fill=pal["mint"], width=4)
+    td.text((160, 50), "carnoba dev", font=f["card_m"], fill=pal["card_text"])
+    td.text((160, 94), "@carnoba_dev", font=f["mono_s"], fill=pal["card_dim"])
+    tag = "Hidden open-source tools & dev gems, without the hype."
+    for j, ln in enumerate(_wrap_text(td, tag, f["mono_s"], cw - 96)[:2]):
+        td.text(((cw - td.textlength(ln, font=f["mono_s"])) / 2, 168 + j * 34), ln,
                 font=f["mono_s"], fill=pal["card_dim"])
     clicked = local > 1.5
-    bw2, bh2 = 240, 64
-    bx0, by0 = cw / 2 - bw2 / 2, 396
+    bw2, bh2 = 250, 64
+    bx0, by0 = cw / 2 - bw2 / 2, 320
     bx1, by1 = bx0 + bw2, by0 + bh2
     dip = 4 if 1.4 < local < 1.62 else 0
     td.rounded_rectangle([bx0, by0 + dip, bx1, by1 + dip], radius=bh2 / 2,
                          fill=(pal["cyan"] if clicked else pal["ink"]) + (255,))
     lab = "Following" if clicked else "Follow"
     tw2 = td.textlength(lab, font=f["mono_b"])
-    total2 = tw2 + (22 if clicked else 0)
+    total2 = tw2 + (24 if clicked else 0)
     tx2 = (cw - total2) / 2
     td.text((tx2, by0 + 13 + dip), lab, font=f["mono_b"], fill=(255, 255, 255))
     if clicked:
         cx2 = tx2 + tw2 + 8
         td.line([(cx2, by0 + 38), (cx2 + 6, by0 + 44), (cx2 + 14, by0 + 26)],
                 fill=(255, 255, 255), width=4, joint="curve")
+    # cursor: click on the pill, then rest 36px to its right, level with it
     k = _ease_in_out_cubic(min(1.0, max(0.0, (local - 0.4) / 1.0)))
-    cx = 90 + (bx1 - 34 - 90) * k
-    cy = chh - 90 + (by0 + 16 - (chh - 90)) * k
-    if local > 1.65:  # after the click, clear the Following label + check
+    cx = 120 + (bx1 - 40 - 120) * k
+    cy = chh - 70 + (by0 + 18 - (chh - 70)) * k
+    if local > 1.65:
         k2 = _ease_in_out_cubic(min(1.0, (local - 1.65) / 0.3))
-        cx += (bx1 + 26 - cx) * k2
-        cy += (by1 - 16 - cy) * k2
+        cx += (bx1 + 36 - cx) * k2
+        cy += (by0 + bh2 / 2 - cy) * k2
     td.polygon([(cx, cy), (cx, cy + 34), (cx + 8, cy + 26), (cx + 16, cy + 38),
                 (cx + 22, cy + 34), (cx + 14, cy + 22), (cx + 26, cy + 20)],
                fill=pal["ink"] + (255,), outline=(255, 255, 255, 255))
     if clicked:
         for q in range(10):
             ang = q * math.pi / 5
-            rr = 26 + 34 * min(1.0, (local - 1.5) / 0.6)
+            rr = 150 + 40 * min(1.0, (local - 1.5) / 0.6)
             ex, ey = cw / 2 + math.cos(ang) * rr, (by0 + 32) + math.sin(ang) * rr
             td.ellipse([ex - 3, ey - 3, ex + 3, ey + 3],
                        fill=(pal["mint"] if q % 2 else pal["pink"]) + (180,))
     src = "Source: github.com/rokartur/rscode (Apache-2.0)"
-    td.text(((cw - td.textlength(src, font=f["mono_xs"])) / 2, chh - 48), src,
+    td.text(((cw - td.textlength(src, font=f["mono_xs"])) / 2, chh - 44), src,
             font=f["mono_xs"], fill=pal["card_dim"])
     _finish(frame, tile, ox, oy, ov)
 

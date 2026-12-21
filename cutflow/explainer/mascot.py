@@ -1135,12 +1135,12 @@ def _kumo_tile(t: float, state: str, mouth: float = 0.0, head_dy: float = 0.0,
     for ex in (left, right):
         d.ellipse([(ex - 9) * s, 118 * s, (ex + 9) * s, 136 * s],
                   fill=(255, 255, 255, 255), outline=ink + (255,), width=3 * s)
-    # teal leaf / bolt tuft, rooted flush into the head outline
-    ty = top + 6
-    d.line([(100 * s, ty * s), (100 * s, (ty - 22) * s)], fill=teal + (255,), width=8 * s)
-    d.polygon([(100 * s, (ty - 18) * s), (113 * s, (ty - 31) * s), (109 * s, (ty - 13) * s),
-               (120 * s, (ty - 17) * s), (107 * s, (ty - 2) * s)],
-              fill=teal + (255,), outline=ink + (255,))
+    # teal leaf tuft: a solid blob whose base sits across the head-top ink curve
+    ty = top + 8
+    d.ellipse([(100 - 15) * s, (ty - 20) * s, (100 + 15) * s, (ty + 4) * s], fill=teal + (255,))
+    d.polygon([(100 * s, (ty - 34) * s), (110 * s, (ty - 14) * s), (96 * s, (ty - 8) * s),
+               (104 * s, (ty + 2) * s)],
+              fill=teal + (255,))
 
     # visor
     vx0, vy0, vx1, vy1 = 64.0, 112.0, 136.0, 152.0
