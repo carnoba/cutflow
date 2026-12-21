@@ -2612,6 +2612,10 @@ def _follow_cta_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Image
     k = _ease_in_out_cubic(min(1.0, max(0.0, (local - 0.4) / 1.0)))
     cx = 90 + (bx1 - 34 - 90) * k
     cy = chh - 90 + (by0 + 16 - (chh - 90)) * k
+    if local > 1.65:  # after the click, clear the Following label + check
+        k2 = _ease_in_out_cubic(min(1.0, (local - 1.65) / 0.3))
+        cx += (bx1 + 26 - cx) * k2
+        cy += (by1 - 16 - cy) * k2
     td.polygon([(cx, cy), (cx, cy + 34), (cx + 8, cy + 26), (cx + 16, cy + 38),
                 (cx + 22, cy + 34), (cx + 14, cy + 22), (cx + 26, cy + 20)],
                fill=pal["ink"] + (255,), outline=(255, 255, 255, 255))
@@ -4296,8 +4300,8 @@ def mascot_at(cfg: dict, t: float) -> tuple[int, int, float, float]:
         py = min(py, floor)
     moving = abs(tx - px) + abs(ty - py) > 20
     p = min(1.0, max(0.0, (t - float(sc.get("start", 0))) / MASCOT_GLIDE_SECS)) if moving else 1.0
-    if moving and cfg.get("mascot_cross_cut") and (tx - int(cfg.get("width", 1080)) / 2) \
-            * (px - int(cfg.get("width", 1080)) / 2) < 0:
+    if moving and cfg.get("mascot_cross_cut") and \
+            ((tx < int(cfg.get("width", 1080)) / 2) != (px < int(cfg.get("width", 1080)) / 2)):
         p = 1.0  # never glide across the stage centre: cut instead of crossing a card
     e = _ease(p) if str(cfg.get("mascot_glide", "spring")) == "cubic" else _spring(p)
     x = px + (tx - px) * e
