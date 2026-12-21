@@ -2257,11 +2257,11 @@ def _architecture_swap_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDra
     tile, td = _mint_tile(cw, chh)
     ink, teal, dim = pal["ink"], pal["cyan"], pal["card_dim"]
     local = float(ov["local"])
-    lw = cw / 2 - 62
+    lw = (cw - 80 - 60) / 2
     for i, (name, sub, col, fill) in enumerate((
             ("Electron", "Chromium + JS", dim, (248, 250, 252, 255)),
             ("Native Rust", "GPUI Engine", teal, (236, 253, 245, 255)))):
-        x = 40 + i * (lw + 44)
+        x = 40 + i * (lw + 60)
         td.rounded_rectangle([x + 5, 92, x + lw + 5, chh - 96], radius=16, fill=(15, 23, 42, 12))
         td.rounded_rectangle([x, 86, x + lw, chh - 102], radius=16, fill=fill,
                              outline=(col if i else ink) + (255,), width=3 if i else 2)
@@ -2319,7 +2319,7 @@ def _code_window_mockup(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Im
         [("    }", (226, 232, 240))],
         [("}", (226, 232, 240))],
     ]
-    scroll = int(local * 6) % 3
+    scroll = 0
     for i, spans in enumerate(code):
         yy = 82 + (i - scroll) * 30
         if yy < 70 or yy > chh - 40:
@@ -2393,33 +2393,37 @@ def _startup_race_bars(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Ima
 
 def _memory_fill_compare(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
                          f: dict, pal: dict) -> None:
-    """Two vertical tanks filling with ticking MiB counters and a -78% badge."""
+    """Two vertical tanks with high-contrast counters and the -78% badge drawn last."""
     ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 440)))
     tile, td = _mint_tile(cw, chh)
     p = _ease_out_expo(min(1.0, max(0.0, float(ov["local"]) / 2.6)))
     tanks = [("VS Code", 1221, pal["slate"], "Over 1.2 GiB peak"),
              ("RSCode", 264, pal.get("mint", pal["cyan"]), "264 MiB peak")]
     tw = (cw - 140) / 2
+    ty0, ty1 = 150, chh - 36
     for i, (name, val, col, note) in enumerate(tanks):
         x = 50 + i * (tw + 40)
-        ty0, ty1 = 96, chh - 96
+        td.text((x, 96), name, font=f["card_m"], fill=pal["card_text"])
+        cnt = f"{int(val * p):,} MiB"
+        td.text((x + tw - td.textlength(cnt, font=f["mono_b"]), 92), cnt, font=f["mono_b"],
+                fill=pal["card_text"])
         td.rounded_rectangle([x, ty0, x + tw, ty1], radius=20, fill=(248, 250, 252, 255),
                              outline=(226, 232, 240, 255), width=2)
         fillh = (ty1 - ty0 - 8) * (val * p) / 1221
         if fillh > 4:
             td.rounded_rectangle([x + 4, ty1 - 4 - fillh, x + tw - 4, ty1 - 4], radius=16,
-                                 fill=col + (200,))
-        td.text((x + 16, ty0 + 14), name, font=f["card_m"], fill=pal["card_text"])
-        td.text((x + 16, ty0 + 54), f"{int(val * p):,} MiB", font=f["mono_b"], fill=col)
-        td.text((x + 16, ty1 - 34), note, font=f["mono_xs"], fill=pal["card_dim"])
+                                 fill=col + (225,))
+        if fillh > 70:
+            td.text((x + 18, ty1 - 42), note, font=f["mono_s"], fill=(255, 255, 255))
+    # badge on top, in clear space above both tanks
     bp = _ease_out_back(min(1.0, max(0.0, (float(ov["local"]) - 2.2) / 0.5)))
     if bp > 0.01:
         badge = "-78%"
-        pw = td.textlength(badge, font=f["caption"]) + 40
-        td.rounded_rectangle([(cw - pw) / 2, 20, (cw + pw) / 2, 84], radius=30,
-                             fill=pal.get("mint", pal["cyan"]) + (int(235 * bp),))
-        td.text(((cw - td.textlength(badge, font=f["caption"])) / 2, 26), badge,
-                font=f["caption"], fill=(255, 255, 255, int(255 * bp)))
+        pw = td.textlength(badge, font=f["card"]) + 44
+        td.rounded_rectangle([(cw - pw) / 2, 16, (cw + pw) / 2, 82], radius=30,
+                             fill=pal.get("mint", pal["cyan"]) + (int(240 * bp),))
+        td.text(((cw - td.textlength(badge, font=f["card"])) / 2, 24), badge,
+                font=f["card"], fill=(17, 24, 39, int(255 * bp)))
     _finish(frame, tile, ox, oy, ov)
 
 
@@ -2441,6 +2445,7 @@ def _workspace_trio_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
                          outline=(226, 232, 240, 255), width=2)
     td.text((x0 + 16, 40), "Command Palette", font=f["mono_xs"], fill=pal["card_dim"])
     for k, key in enumerate(("Ctrl", "Shift", "P")):
+        key = key[:1].upper() + key[1:]
         press = 9 if local > 0.35 + k * 0.22 else 0
         kx = x0 + 16 + k * 92
         ky = 66 + press
@@ -2464,13 +2469,20 @@ def _workspace_trio_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
                          outline=(226, 232, 240, 255), width=2)
     td.text((x0 + 16, 252), "rust-analyzer", font=f["mono_s"], fill=pal["card_text"])
     inst = local > 2.2
-    lab = "Installed \u2713" if inst else "Install"
-    pw = td.textlength(lab, font=f["mono_s"]) + 30
-    td.rounded_rectangle([cw - 40 - pw, 280, cw - 40, 316], radius=18,
+    lab = "Installed" if inst else "Install"
+    tw = td.textlength(lab, font=f["mono_s"])
+    ck = 20 if inst else 0
+    pw = tw + ck + 34
+    bx0, by0 = cw - 40 - pw, 278
+    td.rounded_rectangle([bx0, by0, bx0 + pw, by0 + 40], radius=20,
                          fill=(pal["cyan"] + (255,)) if inst else ((255, 255, 255, 255)),
                          outline=pal["cyan"] + (255,), width=2)
-    td.text((cw - 25 - pw, 285), lab, font=f["mono_s"],
+    td.text((bx0 + 17, by0 + 5), lab, font=f["mono_s"],
             fill=(255, 255, 255) if inst else pal["cyan"])
+    if inst:
+        cx2 = bx0 + 17 + tw + 7
+        td.line([(cx2, by0 + 22), (cx2 + 6, by0 + 28), (cx2 + 14, by0 + 12)],
+                fill=(255, 255, 255), width=4, joint="curve")
     _finish(frame, tile, ox, oy, ov)
 
 
@@ -2578,20 +2590,28 @@ def _follow_cta_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Image
     td.text(((cw - td.textlength(name, font=f["caption"])) / 2, 212), name, font=f["caption"],
             fill=pal["card_text"])
     sub = "@carnoba_dev \u2022 Hidden open-source tools & dev gems, without the hype."
-    for j, ln in enumerate(_wrap_text(td, sub, f["mono_s"], cw - 80)[:2]):
-        td.text(((cw - td.textlength(ln, font=f["mono_s"])) / 2, 316 + j * 36), ln,
+    for j, ln in enumerate(_wrap_text(td, sub, f["mono_s"], cw - 96)[:2]):
+        td.text(((cw - td.textlength(ln, font=f["mono_s"])) / 2, 312 + j * 36), ln,
                 font=f["mono_s"], fill=pal["card_dim"])
     clicked = local > 1.5
-    bx0, by0, bx1, by1 = cw / 2 - 96, 400, cw / 2 + 96, 456
+    bw2, bh2 = 240, 64
+    bx0, by0 = cw / 2 - bw2 / 2, 396
+    bx1, by1 = bx0 + bw2, by0 + bh2
     dip = 4 if 1.4 < local < 1.62 else 0
-    td.rounded_rectangle([bx0, by0 + dip, bx1, by1 + dip], radius=28,
-                         fill=((pal["cyan"] if clicked else pal["ink"])) + (255,))
-    lab = "Following \u2713" if clicked else "Follow"
-    td.text(((cw - td.textlength(lab, font=f["mono_b"])) / 2, by0 + 10 + dip), lab,
-            font=f["mono_b"], fill=(255, 255, 255))
-    k = min(1.0, max(0.0, (local - 0.5) / 0.9))
-    cx = 96 + (bx0 + 60 - 96) * k
-    cy = chh - 120 - 60 * k
+    td.rounded_rectangle([bx0, by0 + dip, bx1, by1 + dip], radius=bh2 / 2,
+                         fill=(pal["cyan"] if clicked else pal["ink"]) + (255,))
+    lab = "Following" if clicked else "Follow"
+    tw2 = td.textlength(lab, font=f["mono_b"])
+    total2 = tw2 + (22 if clicked else 0)
+    tx2 = (cw - total2) / 2
+    td.text((tx2, by0 + 13 + dip), lab, font=f["mono_b"], fill=(255, 255, 255))
+    if clicked:
+        cx2 = tx2 + tw2 + 8
+        td.line([(cx2, by0 + 38), (cx2 + 6, by0 + 44), (cx2 + 14, by0 + 26)],
+                fill=(255, 255, 255), width=4, joint="curve")
+    k = _ease_in_out_cubic(min(1.0, max(0.0, (local - 0.4) / 1.0)))
+    cx = 90 + (bx1 - 34 - 90) * k
+    cy = chh - 90 + (by0 + 16 - (chh - 90)) * k
     td.polygon([(cx, cy), (cx, cy + 34), (cx + 8, cy + 26), (cx + 16, cy + 38),
                 (cx + 22, cy + 34), (cx + 14, cy + 22), (cx + 26, cy + 20)],
                fill=pal["ink"] + (255,), outline=(255, 255, 255, 255))
@@ -2599,7 +2619,7 @@ def _follow_cta_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Image
         for q in range(10):
             ang = q * math.pi / 5
             rr = 26 + 34 * min(1.0, (local - 1.5) / 0.6)
-            ex, ey = cw / 2 + math.cos(ang) * rr, 428 + math.sin(ang) * rr
+            ex, ey = cw / 2 + math.cos(ang) * rr, (by0 + 32) + math.sin(ang) * rr
             td.ellipse([ex - 3, ey - 3, ex + 3, ey + 3],
                        fill=(pal["mint"] if q % 2 else pal["pink"]) + (180,))
     src = "Source: github.com/rokartur/rscode (Apache-2.0)"
