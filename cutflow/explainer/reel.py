@@ -768,7 +768,11 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "stack_replace_rows", "startup_race_bars",
                                   "memory_fill_compare", "workspace_trio_card",
                                   "os_platform_stack", "parity_progress_card",
-                                  "decision_pair_cards", "follow_cta_card"}:
+                                  "decision_pair_cards", "follow_cta_card",
+                                  "tool_chaos_to_nexly_hook", "architecture_flow_3col",
+                                  "excel_automap_morph", "auto_tag_visualizer",
+                                  "v1_v5_shuffle_and_catchall", "smtp_multi_sender_ring",
+                                  "cloud_vs_local_ram_card", "nexly_closing_card"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
                 if nxt is not None:  # an overlay never bleeds into the next beat
@@ -2641,6 +2645,341 @@ def _follow_cta_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Image
     _finish(frame, tile, ox, oy, ov)
 
 
+def _nexly_hook(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                f: dict, pal: dict) -> None:
+    """Chaotic tool cards collapse into one NEXLY CORE badge."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 500)))
+    tile, td = _mint_tile(cw, chh)
+    local = float(ov["local"])
+    tools = ov.get("tools") or ["Scraper", "Messy Excel", "Manual Emails", "Broken SMTP"]
+    badge = ov.get("badge") or "NEXLY CORE"
+    p = _ease_in_out_cubic(min(1.0, max(0.0, local / 2.4)))
+    cx, cy = cw / 2, chh / 2
+    for i, name in enumerate(tools):
+        ang = -0.7 + i * 0.5
+        r0 = 230
+        x = cx + math.cos(ang) * r0 * (1 - p) + (i - 1.5) * 60 * p
+        y = cy + math.sin(ang) * r0 * 0.5 * (1 - p) + (i % 2 - 0.5) * 0 * p
+        if p > 0.97:
+            continue
+        tilt = 10 - i * 6 + int(8 * math.sin(local * 2 + i))
+        tw = td.textlength(name, font=f["mono_s"]) + 34
+        doc = Image.new("RGBA", (int(tw) + 12, 58), (0, 0, 0, 0))
+        dd = ImageDraw.Draw(doc)
+        dd.rounded_rectangle([2, 2, tw + 2, 50], radius=12, fill=(255, 255, 255, 255),
+                             outline=(17, 24, 39, 255), width=2)
+        dd.text((14, 12), name, font=f["mono_s"], fill=(17, 24, 39, 255))
+        dd.rounded_rectangle([tw - 26, 8, tw - 6, 22], radius=7, fill=(217, 119, 6, 255))
+        doc = doc.rotate(tilt, expand=True, resample=Image.BICUBIC)
+        alpha = int(255 * (1 - p))
+        doc.putalpha(doc.getchannel("A").point(lambda a: int(a * alpha / 255)))
+        tile.paste(doc, (int(x - doc.width / 2), int(y - doc.height / 2)), doc)
+    bp = _ease_out_back(min(1.0, max(0.0, (local - 1.6) / 0.5)))
+    if bp > 0.01:
+        bw = td.textlength(badge, font=f["caption"]) + 70
+        bh = 118
+        td.rounded_rectangle([(cw - bw) / 2, cy - bh / 2, (cw + bw) / 2, cy + bh / 2], radius=28,
+                             fill=(255, 255, 255, 255), outline=pal["cyan"] + (255,), width=4)
+        td.text(((cw - td.textlength(badge, font=f["caption"])) / 2, cy - 44), badge,
+                font=f["caption"], fill=pal["card_text"])
+        tag = "Autonomous B2B Lead Intelligence & Outreach Engine"
+        td.text(((cw - td.textlength(tag, font=f["mono_xs"])) / 2, cy + 24), tag,
+                font=f["mono_xs"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _architecture_flow_3col(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                            f: dict, pal: dict) -> None:
+    """Four stack cards -> non-crossing tracks -> mission-control hub."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 600)))
+    tile, td = _mint_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "NEXLY ARCHITECTURE")),
+                  str(ov.get("kicker", "zero exposed keys")), f, pal)
+    rows = ov.get("rows") or [
+        ["Playwright", "JS web crawling"], ["CrewAI + Gemini", "multi-agent AI"],
+        ["Pandas + OpenPyXL", "dirty sheet engine"], ["Gmail SMTP", "multi-sender delivery"]]
+    local = float(ov["local"])
+    hub_x = cw - 350
+    col_w = 330
+    hub_w = cw - 40 - hub_x
+    hub_y0, hub_h = 100, chh - 180
+    sock = [hub_y0 + 54 + k * (hub_h - 108) / 3 for k in range(4)]
+    cols = [pal["cyan"], pal.get("amber", pal["gold"]), pal.get("slate", pal["card_dim"]),
+            pal["gold"]]
+    td.rounded_rectangle([hub_x, hub_y0, hub_x + hub_w, hub_y0 + hub_h], radius=18,
+                         fill=pal["term_head"] + (255,), outline=pal["cyan"] + (255,), width=3)
+    for j, ln in enumerate(_wrap_text(td, "SQLite + 5-Tab Streamlit Mission Control",
+                                     f["card_m"], hub_w - 52)[:5]):
+        td.text((hub_x + 26, hub_y0 + 26 + j * 40), ln, font=f["card_m"], fill=pal["card_text"])
+    td.rounded_rectangle([hub_x + 20, hub_y0 + hub_h - 70, hub_x + hub_w - 20, hub_y0 + hub_h - 28],
+                         radius=20, fill=pal.get("sage", pal["cyan"]) + (28,),
+                         outline=pal.get("sage", pal["cyan"]) + (220,))
+    td.text((hub_x + 34, hub_y0 + hub_h - 64), "IS_CLOUD safe \u2022 0 Exposed Keys",
+            font=f["mono_xs"], fill=pal.get("sage", pal["cyan"]))
+    for k, sy in enumerate(sock):
+        td.ellipse([hub_x - 8, sy - 8, hub_x + 8, sy + 8], fill=(255, 255, 255, 255),
+                   outline=cols[k] + (255,), width=3)
+    slot = (chh - 190) / 4
+    for i, (name, sub) in enumerate(rows):
+        gy = 100 + i * slot
+        gh = slot - 12
+        td.rounded_rectangle([40, gy, 40 + col_w, gy + gh], radius=14, fill=(255, 255, 255, 255),
+                             outline=pal["card_border"] + (255,), width=2)
+        td.rounded_rectangle([40, gy + 12, 50, gy + gh - 12], radius=5, fill=cols[i] + (255,))
+        td.text((66, gy + 8), str(name), font=f["card_m"], fill=pal["card_text"])
+        td.text((66, gy + 46), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
+        port = (40 + col_w, gy + gh / 2)
+        end = (hub_x, sock[i])
+        c1, c2 = (port[0] + 70, port[1]), (end[0] - 80, end[1])
+        track = [_bezier3(port, c1, c2, end, k / 24) for k in range(25)]
+        td.line(track, fill=cols[i] + (160,), width=3)
+        for q in range(2):
+            ph = (local * 0.5 + i * 0.21 + q * 0.5) % 1.0
+            bx, by = _bezier3(port, c1, c2, end, ph)
+            td.rounded_rectangle([bx - 6, by - 4, bx + 6, by + 4], radius=4, fill=cols[i] + (255,))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _excel_automap_morph(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                         f: dict, pal: dict) -> None:
+    """Messy header chips snap into the clean schema with a live counter strip."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 500)))
+    tile, td = _mint_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "SMART EXCEL AUTO-FORMATTER")),
+                  str(ov.get("kicker", "fuzzy header match")), f, pal)
+    messy = ov.get("messy") or ["E-mail", "Clinic", "Site", "Telephone", "Address", "Category"]
+    clean = ov.get("clean") or ["email", "business_name", "website", "phone", "city", "tags"]
+    p_all = _ease_in_out_cubic(min(1.0, max(0.0, (float(ov["local"]) - 0.4) / 2.4)))
+    for i, (a, b) in enumerate(zip(messy, clean)):
+        pp = min(1.0, max(0.0, p_all * 1.6 - i * 0.08))
+        y = 100 + i * 52
+        td.text((46, y), str(a), font=f["mono_s"], fill=pal["card_dim"])
+        ax = 46 + td.textlength(str(a), font=f["mono_s"]) + 18
+        bx = cw - 300
+        xx = ax + (bx - ax) * pp
+        td.line([ax, y + 14, xx - 6, y + 14], fill=pal["card_dim"] + (int(80 * (1 - pp)),), width=2)
+        td.polygon([(xx, y + 14), (xx - 10, y + 8), (xx - 10, y + 20)],
+                   fill=pal["cyan"] + (int(220 * pp),))
+        if pp > 0.55:
+            tw = td.textlength(str(b), font=f["mono_s"]) + 20
+            td.rounded_rectangle([bx, y, bx + tw, y + 30], radius=15,
+                                 fill=pal["cyan"] + (int(30 + 60 * pp),),
+                                 outline=pal["cyan"] + (255,))
+            td.text((bx + 10, y + 1), str(b), font=f["mono_s"], fill=pal["card_text"])
+    cy = chh - 84
+    stats = ov.get("stats") or [["Duplicates Dropped", "42"], ["Invalid Emails Filtered", "17"],
+                                ["Synced to SQLite", "128"]]
+    w3 = (cw - 80) / 3
+    for i, (lab, val) in enumerate(stats):
+        x = 40 + i * w3
+        td.rounded_rectangle([x, cy, x + w3 - 16, cy + 52], radius=12, fill=pal["card_b"] + (255,),
+                             outline=pal["card_border"] + (255,))
+        td.text((x + 14, cy + 6), str(lab), font=f["mono_xs"], fill=pal["card_dim"])
+        td.text((x + 14, cy + 26), str(val), font=f["mono_b"], fill=pal["cyan"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _auto_tag_visualizer(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                         f: dict, pal: dict) -> None:
+    """URL + niche split into staggered lowercase tag pills."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 500)))
+    tile, td = _mint_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "AUTO-TAGGING")),
+                  str(ov.get("kicker", "Tab 2 \u2022 Target Acquisition")), f, pal)
+    url = str(ov.get("url", "bronx-ny-dentist.com"))
+    city = str(ov.get("city", "NYC Dental"))
+    td.rounded_rectangle([40, 96, cw - 40, 148], radius=14, fill=pal["card_b"] + (255,),
+                         outline=pal["card_border"] + (255,))
+    td.text((56, 104), url, font=f["mono_s"], fill=pal["card_text"])
+    td.text((cw - 40 - td.textlength(city, font=f["mono_s"]) - 16, 104), city,
+            font=f["mono_s"], fill=pal["card_dim"])
+    parts = ov.get("tags") or ["bronx", "ny", "dentist", "dental", "clinic"]
+    x, y = 44, 190
+    for i, tag in enumerate(parts):
+        p = _spring(min(1.0, max(0.0, (float(ov["local"]) - 0.35 - i * 0.18) / 0.35)))
+        if p <= 0.01:
+            continue
+        tw = td.textlength(str(tag), font=f["mono_s"]) + 28
+        if x + tw > cw - 44:
+            x, y = 44, y + 52
+        td.rounded_rectangle([x, y, x + tw, y + 38], radius=19, fill=pal["cyan"] + (28,),
+                             outline=pal["cyan"] + (255,))
+        td.text((x + 14, y + 4), str(tag), font=f["mono_s"], fill=pal["card_text"])
+        x += tw + 12
+    badge = str(ov.get("badge", "0 blank tags"))
+    pw = td.textlength(badge, font=f["mono_s"]) + 34
+    td.rounded_rectangle([cw - 44 - pw, chh - 66, cw - 44, chh - 24], radius=21,
+                         fill=pal.get("sage", pal["cyan"]) + (30,),
+                         outline=pal.get("sage", pal["cyan"]) + (255,))
+    td.text((cw - 30 - pw, chh - 60), badge, font=f["mono_s"], fill=pal.get("sage", pal["cyan"]))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _v1_v5_shuffle(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                   f: dict, pal: dict) -> None:
+    """Rotating V1-V5 variants above a routing funnel with a zero-skipped badge."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 540)))
+    tile, td = _mint_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "V1-V5 SHUFFLE")),
+                  str(ov.get("kicker", "spam-pattern breaker")), f, pal)
+    variants = ov.get("variants") or [["V1", "Direct Booking"], ["V2", "Missed Calls"],
+                                      ["V3", "Open Chair"], ["V4", "Curiosity"],
+                                      ["V5", "No-Show Reactivation"]]
+    act = int(float(ov["local"]) * 1.2) % len(variants)
+    bw = (cw - 80 - 4 * 14) / 5
+    for i, (tag, lab) in enumerate(variants):
+        x = 40 + i * (bw + 14)
+        on = i == act
+        td.rounded_rectangle([x, 96, x + bw, 196], radius=14, fill=(255, 255, 255, 255),
+                             outline=(pal["cyan"] if on else pal["card_border"]) + (255,),
+                             width=4 if on else 2)
+        td.text((x + 14, 104), str(tag), font=f["mono_b"], fill=pal["cyan"])
+        for j, ln in enumerate(_wrap_text(td, lab, f["mono_xs"], bw - 24)[:3]):
+            td.text((x + 14, 142 + j * 20), ln, font=f["mono_xs"], fill=pal["card_dim"])
+        if on:
+            td.rounded_rectangle([x, 92, x + bw, 100], radius=4, fill=pal["cyan"] + (255,))
+    # funnel
+    fx0, fx1 = cw * 0.18, cw * 0.82
+    fy0 = 232
+    td.polygon([(fx0, fy0), (fx1, fy0), (cw / 2 + 70, fy0 + 96), (cw / 2 - 70, fy0 + 96)],
+               outline=pal["card_border"] + (255,), fill=pal["card_b"] + (255,))
+    td.text((fx0 + 16, fy0 + 8), "All Lead Fields Scanned", font=f["mono_xs"],
+            fill=pal["card_text"])
+    td.text((fx0 + 16, fy0 + 34), "Keyword Match OR General Catch-All", font=f["mono_xs"],
+            fill=pal["card_dim"])
+    ph = (float(ov["local"]) * 0.8) % 1.0
+    py = fy0 + 70 + ph * 20
+    td.ellipse([cw / 2 - 5, py - 5, cw / 2 + 5, py + 5], fill=pal["gold"] + (255,))
+    bx, by = cw / 2 - 150, fy0 + 116
+    td.rounded_rectangle([bx, by, bx + 300, by + 56], radius=28, fill=pal.get("sage", pal["cyan"]) + (30,),
+                         outline=pal.get("sage", pal["cyan"]) + (255,))
+    lab = "0 Valid Leads Skipped"
+    td.text((bx + 22, by + 10), lab, font=f["mono_s"], fill=pal.get("sage", pal["cyan"]))
+    ckx = bx + 22 + td.textlength(lab, font=f["mono_s"]) + 10
+    td.line([(ckx, by + 28), (ckx + 6, by + 34), (ckx + 15, by + 18)], fill=pal["cyan"], width=4,
+            joint="curve")
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _smtp_multi_sender_ring(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                           f: dict, pal: dict) -> None:
+    """Three masked Gmail senders rotating with vector padlocks."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 470)))
+    tile, td = _mint_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "MULTI-SENDER SMTP")),
+                  str(ov.get("kicker", "Tab 4 \u2022 Accounts")), f, pal)
+    senders = ov.get("senders") or [["Maya Chen", "maya@nexlydemo.example"],
+                                    ["Noah Patel", "noah@nexlydemo.example"],
+                                    ["Ava Brooks", "ava@nexlydemo.example"]]
+    act = int(float(ov["local"]) * 1.1) % len(senders)
+    for i, (name, mail) in enumerate(senders):
+        yy = 100 + i * 104
+        on = i == act
+        td.rounded_rectangle([40, yy, cw - 40, yy + 88], radius=14, fill=(255, 255, 255, 255),
+                             outline=(pal["cyan"] if on else pal["card_border"]) + (255,),
+                             width=3 if on else 2)
+        td.ellipse([56, yy + 20, 104, yy + 68], fill=pal["term_head"] + (255,),
+                   outline=pal["ink"] + (255,), width=2)
+        td.text((68, yy + 30), str(name)[:1], font=f["mono_b"], fill=pal["card_text"])
+        td.text((120, yy + 14), str(name), font=f["card_m"], fill=pal["card_text"])
+        td.text((120, yy + 50), str(mail), font=f["mono_xs"], fill=pal["card_dim"])
+        # vector padlock (no eye icon)
+        lx, ly = cw - 110, yy + 28
+        td.rounded_rectangle([lx, ly + 14, lx + 28, ly + 38], radius=5, fill=pal["gold"] + (255,))
+        td.arc([lx + 5, ly, lx + 23, ly + 20], 180, 360, fill=pal["gold"] + (255,), width=4)
+        td.text((cw - 74, yy + 34), "16-char", font=f["mono_xs"], fill=pal["card_dim"])
+        if on:
+            td.rounded_rectangle([40, yy - 4, cw - 40, yy], radius=2, fill=pal["cyan"] + (255,))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _cloud_vs_local_ram_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                            f: dict, pal: dict) -> None:
+    """Naive imports OOM vs lazy imports, plus the IS_CLOUD / LOCAL toggle."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 560)))
+    tile, td = _mint_tile(cw, chh)
+    _paper_header(td, cw, str(ov.get("header", "ENGINEERING WINS")),
+                  str(ov.get("kicker", "1 GB RAM limit")), f, pal)
+    p = _ease_out_expo(min(1.0, max(0.0, float(ov["local"]) / 2.6)))
+    rows = [("Naive top-level imports", 1000, pal.get("amber", pal["gold"]), "1 GB RAM OOM Crash"),
+            ("Nexly lazy imports", 480, pal.get("sage", pal["cyan"]), "<500 ms UI-First")]
+    for i, (name, val, col, note) in enumerate(rows):
+        yy = 108 + i * 104
+        td.text((44, yy), name, font=f["mono_s"], fill=pal["card_text"])
+        td.rounded_rectangle([44, yy + 38, cw - 44, yy + 66], radius=14,
+                             outline=pal["card_border"] + (70,), width=2)
+        bw = (cw - 96) * (val / 1000) * p
+        if bw > 10:
+            td.rounded_rectangle([44, yy + 38, 44 + bw, yy + 66], radius=14, fill=col + (255,))
+        td.text((cw - 44 - td.textlength(note, font=f["mono_xs"]), yy + 4), note,
+                font=f["mono_xs"], fill=col)
+    # IS_CLOUD / LOCAL toggle
+    ty = 340
+    cloud = int(float(ov["local"]) * 0.5) % 2 == 0
+    td.rounded_rectangle([44, ty, cw - 44, ty + 122], radius=16, fill=pal["card_b"] + (255,),
+                         outline=pal["card_border"] + (255,))
+    td.rounded_rectangle([60, ty + 24, 60 + 150, ty + 66], radius=21,
+                         fill=(pal["cyan"] if cloud else pal["card_dim"]) + (30,),
+                         outline=(pal["cyan"] if cloud else pal["card_dim"]) + (255,))
+    td.text((76, ty + 29), "IS_CLOUD", font=f["mono_s"],
+            fill=pal["cyan"] if cloud else pal["card_dim"])
+    td.rounded_rectangle([cw - 210, ty + 24, cw - 60, ty + 66], radius=21,
+                         fill=(pal["cyan"] if not cloud else pal["card_dim"]) + (30,),
+                         outline=(pal["cyan"] if not cloud else pal["card_dim"]) + (255,))
+    td.text((cw - 194, ty + 29), "LOCAL", font=f["mono_s"],
+            fill=pal["cyan"] if not cloud else pal["card_dim"])
+    knob = 60 + 150 + 10 if cloud else cw - 60 - 160
+    td.ellipse([knob, ty + 34, knob + 22, ty + 56], fill=pal["ink"] + (255,))
+    sub = ("cloud: browser CSV download \u2022 pysqlite3 shim \u2022 tkinter guard" if cloud
+           else "local: ./exports auto-sync")
+    td.text((60, ty + 84), sub, font=f["mono_xs"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _nexly_closing_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                        f: dict, pal: dict) -> None:
+    """Hackathon finale: brand badge, stack pills, two CTA boxes, footer strip."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 560)))
+    tile, td = _mint_tile(cw, chh)
+    cx = cw / 2
+    p = _spring(min(1.0, max(0.0, float(ov["local"]) / 0.5)))
+    r = 46 * p
+    if r > 3:
+        td.ellipse([cx - r, 34 - r, cx + r, 34 + r], fill=pal["cyan"] + (255,))
+        td.line([(cx - 18, 34 - 10), (cx - 30, 34), (cx - 18, 34 + 10)], fill=(255, 255, 255),
+                width=4, joint="curve")
+        td.line([(cx + 18, 34 - 10), (cx + 30, 34), (cx + 18, 34 + 10)], fill=(255, 255, 255),
+                width=4, joint="curve")
+    title = "NEXLY CORE"
+    td.text((cx - td.textlength(title, font=f["caption"]) / 2, 92), title,
+            font=f["caption"], fill=pal["card_text"])
+    pills = ov.get("pills") or ["STREAMLIT", "CREWAI", "GEMINI 2.5 FLASH", "PLAYWRIGHT",
+                                "SQLITE", "GMAIL SMTP"]
+    px, py = 40, 196
+    for pill in pills:
+        pw = td.textlength(pill, font=f["mono_xs"]) + 26
+        if px + pw > cw - 40:
+            px, py = 40, py + 40
+        td.rounded_rectangle([px, py, px + pw, py + 30], radius=15, fill=pal["card_b"] + (255,),
+                             outline=pal["cyan"] + (180,))
+        td.text((px + 13, py + 4), pill, font=f["mono_xs"], fill=pal["card_text"])
+        px += pw + 10
+    boxes = ov.get("boxes") or [["GitHub Repo", "github.com/carnoba/nexly"],
+                                ["Try Live App", "nexlyelite.streamlit.app"]]
+    bw = (cw - 96) / 2
+    for i, (head, url) in enumerate(boxes):
+        x = 40 + i * (bw + 16)
+        by = py + 56
+        td.rounded_rectangle([x, by, x + bw, by + 96], radius=16, fill=(255, 255, 255, 255),
+                             outline=pal["cyan"] + (255,), width=3)
+        td.text((x + 18, by + 12), head, font=f["mono_s"], fill=pal["card_dim"])
+        td.text((x + 18, by + 48), url, font=f["mono_s"], fill=pal["cyan"])
+    foot = str(ov.get("footer", "UI-First \u2022 Zero Exposed API Keys \u2022 100% Valid-Lead Reach"))
+    td.text((cx - td.textlength(foot, font=f["mono_xs"]) / 2, chh - 40), foot,
+            font=f["mono_xs"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     w, h = frame.size
     x, y, tw, th = _terminal_rect(cfg)
@@ -2720,6 +3059,22 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             _decision_pair_cards(frame, cfg, ov, d, f, pal)
         elif k == "follow_cta_card":
             _follow_cta_card(frame, cfg, ov, d, f, pal)
+        elif k == "tool_chaos_to_nexly_hook":
+            _nexly_hook(frame, cfg, ov, d, f, pal)
+        elif k == "architecture_flow_3col":
+            _architecture_flow_3col(frame, cfg, ov, d, f, pal)
+        elif k == "excel_automap_morph":
+            _excel_automap_morph(frame, cfg, ov, d, f, pal)
+        elif k == "auto_tag_visualizer":
+            _auto_tag_visualizer(frame, cfg, ov, d, f, pal)
+        elif k == "v1_v5_shuffle_and_catchall":
+            _v1_v5_shuffle(frame, cfg, ov, d, f, pal)
+        elif k == "smtp_multi_sender_ring":
+            _smtp_multi_sender_ring(frame, cfg, ov, d, f, pal)
+        elif k == "cloud_vs_local_ram_card":
+            _cloud_vs_local_ram_card(frame, cfg, ov, d, f, pal)
+        elif k == "nexly_closing_card":
+            _nexly_closing_card(frame, cfg, ov, d, f, pal)
         elif k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":

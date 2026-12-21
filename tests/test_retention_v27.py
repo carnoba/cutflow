@@ -748,6 +748,14 @@ def test_editorial_ui_components_render():
         {"t": 0.0, "kind": "sentiment_gauge", "dur": 4, "y": 420, "h": 250, "w": 1520},
         {"t": 0.0, "kind": "risk_gauge", "dur": 4, "y": 420, "h": 260, "w": 1520},
         {"t": 0.0, "kind": "equity_drawdown_curve", "dur": 4, "y": 420, "h": 330, "w": 1520},
+        {"t": 0.0, "kind": "tool_chaos_to_nexly_hook", "dur": 4, "y": 420, "h": 520, "w": 1000},
+        {"t": 0.0, "kind": "architecture_flow_3col", "dur": 4, "y": 420, "h": 560, "w": 1000},
+        {"t": 0.0, "kind": "excel_automap_morph", "dur": 4, "y": 420, "h": 500, "w": 1000},
+        {"t": 0.0, "kind": "auto_tag_visualizer", "dur": 4, "y": 420, "h": 500, "w": 1000},
+        {"t": 0.0, "kind": "v1_v5_shuffle_and_catchall", "dur": 4, "y": 420, "h": 540, "w": 1000},
+        {"t": 0.0, "kind": "smtp_multi_sender_ring", "dur": 4, "y": 420, "h": 470, "w": 1000},
+        {"t": 0.0, "kind": "cloud_vs_local_ram_card", "dur": 4, "y": 420, "h": 560, "w": 1000},
+        {"t": 0.0, "kind": "nexly_closing_card", "dur": 4, "y": 420, "h": 560, "w": 1000},
     ]
     cfg = {"theme": "paper_editorial_white", "width": 1080, "height": 1920, "scenes": []}
     f = reel.fonts(cfg)
