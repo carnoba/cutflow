@@ -839,3 +839,23 @@ def test_karaoke_pill_draws_single_words():
     im = Image.new("RGB", (1080, 1920), (253, 254, 254))
     words = [("VS", 0.0), ("Code,", 0.2), ("rebuilt", 0.4), ("in", 0.6), ("Rust.", 0.7)]
     assert kc.draw_karaoke_pill(im, f, words, 0.9, 1665, colors=reel.theme(cfg)) is True
+
+
+def test_nexly_cards_animate():
+    import numpy as np
+    from cutflow.explainer import reel
+    cfg = {"theme": "paper_editorial_white", "width": 1920, "height": 1080, "scenes": []}
+    f = reel.fonts(cfg)
+    stage = reel.make_stage(cfg, f)
+    cases = [("tool_chaos_to_nexly_hook", {"converge_at": 1.0}),
+             ("v1_v5_shuffle_and_catchall", {}),
+             ("smtp_multi_sender_ring", {}),
+             ("cloud_vs_local_ram_card", {})]
+    for kind, extra in cases:
+        ev = dict({"t": 0, "kind": kind, "dur": 8, "y": 200, "h": 560, "w": 1560}, **extra)
+        one = dict(cfg, scenes=[{"start": 0.0, "events": [ev]}])
+        a = stage.copy()
+        reel.draw_overlays(a, one, f, 1.0)
+        b = stage.copy()
+        reel.draw_overlays(b, one, f, 3.0)
+        assert np.asarray(a).tobytes() != np.asarray(b).tobytes(), kind
