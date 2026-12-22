@@ -756,6 +756,10 @@ def test_editorial_ui_components_render():
         {"t": 0.0, "kind": "smtp_multi_sender_ring", "dur": 4, "y": 420, "h": 470, "w": 1000},
         {"t": 0.0, "kind": "cloud_vs_local_ram_card", "dur": 4, "y": 420, "h": 560, "w": 1000},
         {"t": 0.0, "kind": "nexly_closing_card", "dur": 4, "y": 420, "h": 560, "w": 1000},
+        {"t": 0.0, "kind": "freefall_hook_card", "dur": 4, "y": 420, "h": 720},
+        {"t": 0.0, "kind": "demo_stills_montage", "dur": 4, "y": 420, "h": 770},
+        {"t": 0.0, "kind": "trust_debate_card", "dur": 4, "y": 420, "h": 640},
+        {"t": 0.0, "kind": "loop_question_card", "dur": 4, "y": 420, "h": 520},
     ]
     cfg = {"theme": "paper_editorial_white", "width": 1080, "height": 1920, "scenes": []}
     f = reel.fonts(cfg)

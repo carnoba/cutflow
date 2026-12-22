@@ -201,6 +201,7 @@ GENERATORS = {
     # presentation vocabulary aliases
     "soft_pop": pop, "mouse_click": click, "keycap_tap": tick_click,
     "sub_thump": sub_bass_thump, "toggle_snap": lock_click,
+    "subtle_alert_chime": ding,
 }
 
 

@@ -773,7 +773,8 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "excel_automap_morph", "auto_tag_visualizer",
                                   "v1_v5_shuffle_and_catchall", "smtp_multi_sender_ring",
                                   "cloud_vs_local_ram_card", "nexly_closing_card",
-                                  "app_showcase"}:
+                                  "app_showcase", "freefall_hook_card", "demo_stills_montage",
+                                  "trust_debate_card", "loop_question_card"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
                 if nxt is not None:  # an overlay never bleeds into the next beat
@@ -3093,6 +3094,189 @@ def _app_showcase(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
     _finish(frame, tile, ox, oy, ov)
 
 
+_GIF_CACHE: dict[str, list] = {}
+_IMG_CACHE: dict[str, Image.Image] = {}
+
+
+def _gif_frames(path: str) -> list:
+    if path not in _GIF_CACHE:
+        frames = []
+        try:
+            im = Image.open(path)
+            while True:
+                frames.append(im.convert("RGB").copy())
+                im.seek(im.tell() + 1)
+        except Exception:
+            pass
+        _GIF_CACHE[path] = frames
+    return _GIF_CACHE[path]
+
+
+def _img(path: str) -> Image.Image | None:
+    if path not in _IMG_CACHE:
+        try:
+            _IMG_CACHE[path] = Image.open(path).convert("RGB")
+        except Exception:
+            return None
+    return _IMG_CACHE[path]
+
+
+def _mac_window(td: ImageDraw.ImageDraw, f: dict, pal: dict, box, title: str) -> tuple:
+    """macOS-style window mockup; returns the inner content rect."""
+    wx, wy, ww, wh = box
+    td.rounded_rectangle([wx + 8, wy + 12, wx + ww + 8, wy + wh + 12], radius=18,
+                         fill=(17, 24, 39, 16))
+    td.rounded_rectangle([wx, wy, wx + ww, wy + wh], radius=18, fill=(255, 255, 255, 255),
+                         outline=(226, 232, 240, 255), width=2)
+    td.rounded_rectangle([wx, wy, wx + ww, wy + 40], radius=18, fill=(248, 250, 252, 255))
+    td.rectangle([wx, wy + 22, wx + ww, wy + 40], fill=(248, 250, 252, 255))
+    for k, col in enumerate(((255, 95, 87), (254, 188, 46), (40, 200, 64))):
+        td.ellipse([wx + 14 + k * 18, wy + 14, wx + 26 + k * 18, wy + 26], fill=col + (255,))
+    td.text((wx + 78, wy + 10), title, font=f["mono_xs"], fill=pal["card_dim"])
+    return (wx + 14, wy + 48, wx + ww - 14, wy + wh - 44)
+
+
+def _freefall_hook_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                        f: dict, pal: dict) -> None:
+    """Framed macOS window playing the real repo GIF (never stretched full-screen)."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 720)))
+    tile, td = _mint_tile(cw, chh)
+    ww = min(int(ov.get("win_w", 760)), 840)
+    wx, wy = (cw - ww) / 2, 22
+    wh = chh - 84
+    inner = _mac_window(td, f, pal, (wx, wy, ww, wh), "Freefall \u2022 Talk, it clicks")
+    gif = _gif_frames(str(ov.get("gif", ""))) or []
+    iw, ih = inner[2] - inner[0], inner[3] - inner[1]
+    if gif:
+        idx = int(float(ov["local"]) * 1000 / 70) % len(gif)
+        im = gif[idx]
+        sc = min(iw / im.width, ih / im.height)
+        nw, nh = max(1, int(im.width * sc)), max(1, int(im.height * sc))
+        im = im.resize((nw, nh), Image.LANCZOS)
+        tile.paste(im, (int(inner[0] + (iw - nw) / 2), int(inner[1] + (ih - nh) / 2)))
+    bp = 0.5 + 0.5 * math.sin(float(ov["local"]) * 6.0)
+    bx, by = wx + ww - 206, wy + wh - 38
+    td.rounded_rectangle([bx, by, bx + 192, by + 30], radius=15,
+                         fill=pal["cyan"] + (int(40 + 60 * bp),), outline=pal["cyan"] + (255,))
+    td.text((bx + 12, by + 4), "Listening... \u2192 Click", font=f["mono_xs"],
+            fill=pal["card_text"])
+    td.rounded_rectangle([wx + 8, wy + wh - 32, wx + ww - 8, wy + wh - 6], radius=12,
+                         fill=(248, 250, 252, 255))
+    td.text((wx + 20, wy + wh - 28), "walidboulanouar/freefall", font=f["mono_xs"],
+            fill=pal["card_text"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _demo_stills_montage(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                        f: dict, pal: dict) -> None:
+    """Crossfading real repo stills in a macOS window + persistent caveat pill."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 760)))
+    tile, td = _mint_tile(cw, chh)
+    ww = min(int(ov.get("win_w", 780)), 840)
+    wx, wy = (cw - ww) / 2, 74
+    wh = chh - 150
+    inner = _mac_window(td, f, pal, (wx, wy, ww, wh), "Freefall \u2022 live demo stills")
+    stills = ov.get("stills") or []
+    seg = 3.2
+    local = float(ov["local"])
+    if stills:
+        idx = min(len(stills) - 1, int(local / seg))
+        cur = _img(str(stills[idx]))
+        nxt = _img(str(stills[(idx + 1) % len(stills)])) if len(stills) > 1 else None
+        k = min(1.0, max(0.0, (local - idx * seg - seg + 0.45) / 0.45))
+        iw, ih = inner[2] - inner[0], inner[3] - inner[1]
+        for im, alpha in ((cur, 1.0), (nxt, k)):
+            if im is None or alpha <= 0.01:
+                continue
+            sc = min(iw / im.width, ih / im.height)
+            nw, nh = max(1, int(im.width * sc)), max(1, int(im.height * sc))
+            pic = im.resize((nw, nh), Image.LANCZOS).convert("RGBA")
+            pic.putalpha(int(255 * alpha))
+            tile.paste(pic, (int(inner[0] + (iw - nw) / 2), int(inner[1] + (ih - nh) / 2)), pic)
+    # persistent caveat pill
+    cav = str(ov.get("caveat", "macOS 14+ Apple Silicon \u00b7 MIT \u00b7 dev benchmark"))
+    pw = td.textlength(cav, font=f["mono_xs"]) + 32
+    td.rounded_rectangle([(cw - pw) / 2, 22, (cw + pw) / 2, 58], radius=18,
+                         fill=(248, 250, 252, 255), outline=(203, 213, 225, 255), width=2)
+    td.text(((cw - td.textlength(cav, font=f["mono_xs"])) / 2, 28), cav, font=f["mono_xs"],
+            fill=pal["card_dim"])
+    # ticking latency pill
+    val = 23 * min(1.0, local / 1.5)
+    lat = f"{val:.0f} ms \u2022 p50 instant command"
+    lw = td.textlength(lat, font=f["mono_s"]) + 30
+    td.rounded_rectangle([wx + ww - lw, wy + wh - 40, wx + ww, wy + wh - 6], radius=17,
+                         fill=pal["cyan"] + (28,), outline=pal["cyan"] + (220,))
+    td.text((wx + ww - lw + 15, wy + wh - 36), lat, font=f["mono_s"], fill=pal["cyan"])
+    td.rounded_rectangle([wx + 8, wy + wh - 40, wx + 320, wy + wh - 6], radius=12,
+                         fill=(248, 250, 252, 255))
+    td.text((wx + 20, wy + wh - 36), "walidboulanouar/freefall", font=f["mono_xs"],
+            fill=pal["card_text"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _trust_debate_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                       f: dict, pal: dict) -> None:
+    """Rust-accented editorial card with three honest install caveats."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 620)))
+    tile, td = _mint_tile(cw, chh)
+    td.rounded_rectangle([16, 16, cw + 16, 84], radius=24, fill=(255, 237, 213, 255))
+    td.rectangle([16, 60, cw + 16, 84], fill=(255, 237, 213, 255))
+    td.line([16, 84, cw + 16, 84], fill=pal["gold"] + (255,), width=3)
+    td.text((40, 28), str(ov.get("header", "READ BEFORE INSTALL")), font=f["card_m"],
+            fill=pal["card_text"])
+    ex, ey = cw - 70, 50
+    td.polygon([(ex, ey - 22), (ex + 22, ey + 16), (ex - 22, ey + 16)], fill=pal["gold"] + (255,))
+    td.text((ex - 4, ey - 8), "!", font=f["mono_b"], fill=(255, 255, 255))
+    rows = ov.get("rows") or [
+        ["Unsigned Mac DMG", "No Apple Developer ID \u2022 Gatekeeper warning"],
+        ["2,430 Open Issues", "First week \u2022 viral hype spike"],
+        ["Win / Linux: Preview Only", "Intel Macs unsupported"],
+    ]
+    for i, (title, sub) in enumerate(rows):
+        p = _spring(min(1.0, max(0.0, (float(ov["local"]) - 0.25 - i * 0.35) / 0.4)))
+        if p <= 0.01:
+            continue
+        yy = 104 + i * 150 + int((1 - p) * 26)
+        td.rounded_rectangle([36, yy, cw - 36, yy + 128], radius=14, fill=(255, 255, 255, 255),
+                             outline=pal["card_border"] + (255,), width=2)
+        td.rounded_rectangle([52, yy + 20, 92, yy + 60], radius=10,
+                             fill=pal["gold"] + (30,), outline=pal["gold"] + (255,), width=2)
+        td.text((64, yy + 28), str(i + 1), font=f["mono_s"], fill=pal["gold"])
+        td.text((112, yy + 18), str(title), font=f["card_m"], fill=pal["card_text"])
+        td.text((112, yy + 64), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
+        td.line([112, yy + 104, cw - 52, yy + 104], fill=pal["card_border"] + (80,), width=1)
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _loop_question_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                        f: dict, pal: dict) -> None:
+    """Split trust/wait choice with an indecisive vector cursor."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 520)))
+    tile, td = _mint_tile(cw, chh)
+    half = (cw - 92) / 2
+    opts = (("Trust it", "install today", pal["cyan"]), ("Wait & watch", "let the issues settle",
+                                                         pal["gold"]))
+    for i, (head, sub, col) in enumerate(opts):
+        x = 36 + i * (half + 20)
+        td.rounded_rectangle([x + 6, 42, x + half + 6, chh - 52], radius=16,
+                             fill=(17, 24, 39, 14))
+        td.rounded_rectangle([x, 34, x + half, chh - 60], radius=16, fill=(255, 255, 255, 255),
+                             outline=col + (255,), width=3)
+        td.rounded_rectangle([x + 20, 54, x + half - 20, 60], radius=3, fill=col + (255,))
+        td.text((x + 24, 80), head, font=f["card_m"], fill=pal["card_text"])
+        td.text((x + 24, 122), sub, font=f["mono_xs"], fill=pal["card_dim"])
+    k = 0.5 - 0.5 * math.cos(float(ov["local"]) * 1.6)
+    cx = 36 + half - 20 + (half + 40) * k
+    cy = chh - 140
+    td.polygon([(cx, cy), (cx, cy + 38), (cx + 9, cy + 29), (cx + 17, cy + 42),
+                (cx + 24, cy + 37), (cx + 16, cy + 24), (cx + 29, cy + 22)],
+               fill=pal["ink"] + (255,), outline=(255, 255, 255, 255))
+    micro = "Comment below"
+    td.text(((cw - td.textlength(micro, font=f["mono_xs"])) / 2, chh - 52), micro,
+            font=f["mono_xs"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     w, h = frame.size
     x, y, tw, th = _terminal_rect(cfg)
@@ -3190,6 +3374,14 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             _nexly_closing_card(frame, cfg, ov, d, f, pal)
         elif k == "app_showcase":
             _app_showcase(frame, cfg, ov, d, f, pal)
+        elif k == "freefall_hook_card":
+            _freefall_hook_card(frame, cfg, ov, d, f, pal)
+        elif k == "demo_stills_montage":
+            _demo_stills_montage(frame, cfg, ov, d, f, pal)
+        elif k == "trust_debate_card":
+            _trust_debate_card(frame, cfg, ov, d, f, pal)
+        elif k == "loop_question_card":
+            _loop_question_card(frame, cfg, ov, d, f, pal)
         elif k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":
