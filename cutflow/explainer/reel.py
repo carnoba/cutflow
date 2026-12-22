@@ -3075,7 +3075,8 @@ def _app_showcase(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
     td.text((kx0 + 14, ty + 8), str(ov.get("table_title", "Live Data")), font=f["mono_xs"],
             fill=pal["card_dim"])
     for i, row in enumerate(rows[:6]):
-        p = _spring(min(1.0, max(0.0, (local - 0.15 - i * 0.12) / 0.35)))
+        t0 = 0.05 if i == 0 else 0.15 + i * 0.12
+        p = _spring(min(1.0, max(0.0, (local - t0) / 0.35)))
         if p <= 0.01:
             continue
         yy = ty + 38 + i * 34
@@ -3148,9 +3149,12 @@ def _freefall_hook_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Im
     inner = _mac_window(td, f, pal, (wx, wy, ww, wh), "Freefall \u2022 Talk, it clicks")
     gif = _gif_frames(str(ov.get("gif", ""))) or []
     iw, ih = inner[2] - inner[0], inner[3] - inner[1]
+    gcr = ov.get("crop") or (0.0, 0.0, 1.0, 1.0)
     if gif:
         idx = int(float(ov["local"]) * 1000 / 70) % len(gif)
         im = gif[idx]
+        im = im.crop((int(gcr[0] * im.width), int(gcr[1] * im.height),
+                      int(gcr[2] * im.width), int(gcr[3] * im.height)))
         sc = min(iw / im.width, ih / im.height)
         nw, nh = max(1, int(im.width * sc)), max(1, int(im.height * sc))
         im = im.resize((nw, nh), Image.LANCZOS)
@@ -3185,6 +3189,7 @@ def _demo_stills_montage(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
     inner = _mac_window(td, f, pal, (wx, wy, ww, wh), "Freefall \u2022 live demo stills")
     stills = ov.get("stills") or []
     seg = 3.2
+    scr = ov.get("crop")
     local = float(ov["local"])
     if stills:
         idx = min(len(stills) - 1, int(local / seg))
@@ -3198,18 +3203,31 @@ def _demo_stills_montage(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
             z = 1.0 + 0.05 * min(1.0, local / 9.0)
             sc = min(iw / im.width, ih / im.height) * z
             nw, nh = max(1, int(im.width * sc)), max(1, int(im.height * sc))
-            pic = im.resize((nw, nh), Image.LANCZOS).convert("RGBA")
+            base_im = im
+            if scr:
+                base_im = im.crop((int(scr[0] * im.width), int(scr[1] * im.height),
+                                  int(scr[2] * im.width), int(scr[3] * im.height)))
+            sc = min(iw / base_im.width, ih / base_im.height) * z
+            nw, nh = max(1, int(base_im.width * sc)), max(1, int(base_im.height * sc))
+            pic = base_im.resize((nw, nh), Image.LANCZOS).convert("RGBA")
             pic.putalpha(int(255 * alpha))
             tile.paste(pic, (int(inner[0] + (iw - nw) / 2), int(inner[1] + (ih - nh) / 2)), pic)
-    # persistent caveat pill
-    cav = str(ov.get("caveat", "macOS 14+ Apple Silicon \u00b7 MIT \u00b7 dev benchmark"))
-    pw = td.textlength(cav, font=f["mono_xs"]) + 32
-    td.rounded_rectangle([(cw - pw) / 2, 22, (cw + pw) / 2, 58], radius=18,
-                         fill=(248, 250, 252, 255), outline=(203, 213, 225, 255), width=2)
-    td.text(((cw - td.textlength(cav, font=f["mono_xs"])) / 2, 28), cav, font=f["mono_xs"],
-            fill=pal["card_dim"])
+    cav = str(ov.get("caveat", ""))
+    if cav:
+        pw = td.textlength(cav, font=f["mono_xs"]) + 32
+        td.rounded_rectangle([(cw - pw) / 2, 22, (cw + pw) / 2, 58], radius=18,
+                             fill=(248, 250, 252, 255), outline=(203, 213, 225, 255), width=2)
+        td.text(((cw - td.textlength(cav, font=f["mono_xs"])) / 2, 28), cav,
+                font=f["mono_xs"], fill=pal["card_dim"])
+    ring = ov.get("ring")
+    if ring:
+        rx0, ry0 = inner[0] + ring[0] * iw, inner[1] + ring[1] * ih
+        rx1, ry1 = inner[0] + ring[2] * iw, inner[1] + ring[3] * ih
+        rp = 0.5 + 0.5 * math.sin(local * 4.0)
+        td.rounded_rectangle([rx0 - 6, ry0 - 6, rx1 + 6, ry1 + 6], radius=10,
+                             outline=pal["cyan"] + (int(150 + 90 * rp),), width=4)
     # ticking latency pill, right; repo strip stays left with a wide gutter
-    val = 23 * min(1.0, local / 1.5)
+    val = 23 * min(1.0, local / 0.6)
     lat = f"{val:.0f} ms \u2022 p50"
     lw = td.textlength(lat, font=f["mono_s"]) + 28
     td.rounded_rectangle([wx + ww - lw - 8, wy + wh - 40, wx + ww - 8, wy + wh - 6], radius=17,
@@ -3242,7 +3260,7 @@ def _trust_debate_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Ima
     ]
     rt = ov.get("row_times") or [0.25, 0.6, 0.95]
     for i, (title, sub) in enumerate(rows):
-        t0 = float(rt[i]) if i < len(rt) else 0.25 + i * 0.35
+        t0 = 0.05 if i == 0 else (float(rt[i]) if i < len(rt) else 0.25 + i * 0.35)
         p = _spring(min(1.0, max(0.0, (float(ov["local"]) - t0) / 0.4)))
         if p <= 0.01:
             continue
@@ -3251,12 +3269,12 @@ def _trust_debate_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Ima
                              outline=pal["card_border"] + (255,), width=2)
         if 0 <= float(ov["local"]) - t0 < 0.35:
             td.rounded_rectangle([36, yy, 44, yy + 114], radius=4, fill=pal["gold"] + (255,))
-        td.rounded_rectangle([54, yy + 18, 90, yy + 54], radius=10,
+        td.rounded_rectangle([52, yy + 18, 104, yy + 54], radius=10,
                              fill=pal["gold"] + (30,), outline=pal["gold"] + (255,), width=2)
-        td.text((66, yy + 25), str(i + 1), font=f["mono_s"], fill=pal["gold"])
-        td.text((108, yy + 12), str(title), font=f["card_m"], fill=pal["card_text"])
-        td.text((108, yy + 56), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
-        td.line([108, yy + 94, cw - 52, yy + 94], fill=pal["card_border"] + (80,), width=1)
+        td.text((68, yy + 25), str(i + 1), font=f["mono_s"], fill=pal["gold"])
+        td.text((126, yy + 12), str(title), font=f["card_m"], fill=pal["card_text"])
+        td.text((126, yy + 56), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
+        td.line([126, yy + 94, cw - 52, yy + 94], fill=pal["card_border"] + (80,), width=1)
     _finish(frame, tile, ox, oy, ov)
 
 
@@ -3320,18 +3338,19 @@ def _demo_flow_3step(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Image
     for i, (head, sub) in enumerate(steps):
         yy = 40 + i * band
         hgt = band - 16
-        p = _ease_out_back(min(1.0, max(0.0, (local - 0.15 - i * 0.3) / 0.4)))
+        t0 = 0.05 if i == 0 else 0.25 + i * 0.3
+        p = _ease_out_back(min(1.0, max(0.0, (local - t0) / 0.4)))
         if p <= 0.01:
             continue
         td.rounded_rectangle([36 + 6, yy + 10, cw - 36 + 6, yy + hgt + 10], radius=14,
                              fill=(17, 24, 39, 16))
         td.rounded_rectangle([36, yy, cw - 36, yy + hgt], radius=14, fill=(255, 255, 255, 255),
                              outline=pal["card_border"] + (255,), width=2)
-        td.ellipse([52, yy + hgt / 2 - 20, 92, yy + hgt / 2 + 20], fill=pal["cyan"] + (28,),
-                   outline=pal["cyan"] + (255,), width=2)
+        td.rounded_rectangle([52, yy + hgt / 2 - 26, 104, yy + hgt / 2 + 26], radius=12,
+                             fill=pal["cyan"] + (28,), outline=pal["cyan"] + (255,), width=2)
         td.text((66, yy + hgt / 2 - 13), str(i + 1), font=f["mono_s"], fill=pal["cyan"])
-        td.text((110, yy + 12), str(head), font=f["card_m"], fill=pal["card_text"])
-        td.text((110, yy + 54), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
+        td.text((124, yy + 12), str(head), font=f["card_m"], fill=pal["card_text"])
+        td.text((124, yy + 54), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
         if i < 2:
             td.line([cw / 2, yy + hgt, cw / 2, yy + hgt + 16], fill=pal["cyan"] + (140,), width=3)
     ph = (local * 0.5) % 1.0
@@ -3351,7 +3370,8 @@ def _demo_modes_rows(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Image
     local = float(ov["local"])
     for i, (head, sub) in enumerate(rows):
         yy = 36 + i * 118
-        p = _spring(min(1.0, max(0.0, (local - 0.1 - i * 0.22) / 0.4)))
+        t0 = 0.05 if i == 0 else 0.1 + i * 0.22
+        p = _spring(min(1.0, max(0.0, (local - t0) / 0.4)))
         if p <= 0.01:
             continue
         td.rounded_rectangle([36, yy, cw - 36, yy + 104], radius=14, fill=(255, 255, 255, 255),
