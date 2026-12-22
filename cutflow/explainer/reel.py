@@ -3219,13 +3219,25 @@ def _demo_stills_montage(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
                              fill=(248, 250, 252, 255), outline=(203, 213, 225, 255), width=2)
         td.text(((cw - td.textlength(cav, font=f["mono_xs"])) / 2, 28), cav,
                 font=f["mono_xs"], fill=pal["card_dim"])
-    ring = ov.get("ring")
-    if ring:
-        rx0, ry0 = inner[0] + ring[0] * iw, inner[1] + ring[1] * ih
-        rx1, ry1 = inner[0] + ring[2] * iw, inner[1] + ring[3] * ih
+    rings = ov.get("rings") or ([ov["ring"]] if ov.get("ring") else [])
+    for ri, ring in enumerate(rings):
+        r = ring if isinstance(ring, dict) else {"rect": ring}
+        rt0 = float(r.get("t", 0.0))
+        rtd = float(r.get("dur", 99.0))
+        if not (rt0 <= local <= rt0 + rtd):
+            continue
+        rect = r["rect"]
+        rx0, ry0 = inner[0] + rect[0] * iw, inner[1] + rect[1] * ih
+        rx1, ry1 = inner[0] + rect[2] * iw, inner[1] + rect[3] * ih
         rp = 0.5 + 0.5 * math.sin(local * 4.0)
         td.rounded_rectangle([rx0 - 6, ry0 - 6, rx1 + 6, ry1 + 6], radius=10,
                              outline=pal["cyan"] + (int(150 + 90 * rp),), width=4)
+        for q in range(2):
+            ph3 = (local - rt0) % 0.9 / 0.9
+            rr2 = 10 + 34 * ph3
+            td.ellipse([(rx0 + rx1) / 2 - rr2, (ry0 + ry1) / 2 - rr2,
+                        (rx0 + rx1) / 2 + rr2, (ry0 + ry1) / 2 + rr2],
+                       outline=pal["cyan"] + (int(140 * (1 - ph3)),), width=3)
     # ticking latency pill, right; repo strip stays left with a wide gutter
     val = 23 * min(1.0, local / 0.6)
     lat = f"{val:.0f} ms \u2022 p50"
@@ -3289,8 +3301,8 @@ def _loop_question_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Im
     cx = left_cx + (right_cx - left_cx) * k
     hover = 0 if cx < (left_cx + right_cx) / 2 else 1
     opts = [
-        ("Trust it", ["Install today", "23 ms offline p50", "100% open-source"], pal["cyan"], "shield"),
-        ("Wait & watch", ["Wait for signing", "2,430 open issues", "Check updates first"],
+        ("Trust it", ["Try it free", "Fast reactions", "Preview mode"], pal["cyan"], "shield"),
+        ("Wait & watch", ["Wait for Apple check", "2,430+ issues", "Check updates first"],
          pal["gold"], "clock"),
     ]
     for i, (head, bullets, col, icon) in enumerate(opts):
@@ -3355,7 +3367,7 @@ def _demo_flow_3step(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Image
             td.line([cw / 2, yy + hgt, cw / 2, yy + hgt + 16], fill=pal["cyan"] + (140,), width=3)
     ph = (local * 0.5) % 1.0
     dot_y = 60 + ph * (chh - 120)
-    td.ellipse([72 - 6, dot_y - 6, 72 + 6, dot_y + 6], fill=pal["gold"] + (255,))
+    td.ellipse([cw - 50, dot_y - 6, cw - 38, dot_y + 6], fill=pal["gold"] + (255,))
     _finish(frame, tile, ox, oy, ov)
 
 
@@ -3368,21 +3380,31 @@ def _demo_modes_rows(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Image
                              ["Background", "works inside the app"],
                              ["Drive", "real mouse and keys"]]
     local = float(ov["local"])
+    rts = ov.get("row_times") or [0.0, 2.0, 4.0]
+    act = 0
+    for k2, rtk in enumerate(rts):
+        if local >= float(rtk):
+            act = k2
+    bar_at = float(ov.get("bar_at", 0.0))
     for i, (head, sub) in enumerate(rows):
         yy = 36 + i * 118
         t0 = 0.05 if i == 0 else 0.1 + i * 0.22
         p = _spring(min(1.0, max(0.0, (local - t0) / 0.4)))
         if p <= 0.01:
             continue
-        td.rounded_rectangle([36, yy, cw - 36, yy + 104], radius=14, fill=(255, 255, 255, 255),
-                             outline=pal["card_border"] + (255,), width=2)
-        td.rounded_rectangle([36, yy + 16, 46, yy + 88], radius=5, fill=pal["cyan"] + (255,))
+        on = i == act
+        td.rounded_rectangle([36, yy, cw - 36, yy + 104], radius=14,
+                             fill=((236, 253, 245) if on else (255, 255, 255)) + (255,),
+                             outline=(pal["cyan"] if on else pal["card_border"]) + (255,),
+                             width=3 if on else 2)
+        td.rounded_rectangle([36, yy + 16, 46, yy + 88], radius=5,
+                             fill=(pal["cyan"] if on else pal["card_dim"]) + (255,))
         td.text((64, yy + 12), str(head), font=f["card_m"], fill=pal["card_text"])
         td.text((64, yy + 54), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
         tag = f"mode {i + 1}"
         td.text((cw - 56 - td.textlength(tag, font=f["mono_xs"]), yy + 40), tag,
                 font=f["mono_xs"], fill=pal["card_dim"])
-    val = 23 * min(1.0, local / 2.0)
+    val = 23 * min(1.0, max(0.0, local - bar_at) / 0.6)
     by = chh - 70
     td.text((36, by - 32), f"0 to 23 ms  \u2022  dev benchmark \u2022 offline p50",
             font=f["mono_xs"], fill=pal["card_dim"])
