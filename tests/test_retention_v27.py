@@ -760,6 +760,9 @@ def test_editorial_ui_components_render():
         {"t": 0.0, "kind": "demo_stills_montage", "dur": 4, "y": 420, "h": 770},
         {"t": 0.0, "kind": "trust_debate_card", "dur": 4, "y": 420, "h": 640},
         {"t": 0.0, "kind": "loop_question_card", "dur": 4, "y": 420, "h": 520},
+        {"t": 0.0, "kind": "demo_flow_3step", "dur": 4, "y": 420, "h": 620},
+        {"t": 0.0, "kind": "demo_modes_rows", "dur": 4, "y": 420, "h": 620},
+        {"t": 0.0, "kind": "caveat_pill", "dur": 4, "y": 345, "text": "macOS 14+ Apple Silicon"},
     ]
     cfg = {"theme": "paper_editorial_white", "width": 1080, "height": 1920, "scenes": []}
     f = reel.fonts(cfg)

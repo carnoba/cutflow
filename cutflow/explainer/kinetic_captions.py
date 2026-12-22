@@ -177,6 +177,62 @@ def draw_karaoke_pill(frame: Image.Image, f: dict, words: list[tuple[str, float]
     return True
 
 
+def draw_headline(frame: Image.Image, f: dict, segments, t: float, y: int,
+                  colors: dict | None = None, since: float = 0.0) -> bool:
+    """Short editorial hook built from styled segments (plain / accent / rust)."""
+    if not segments:
+        return False
+    th = colors or {}
+    ink = th.get("ink", (17, 24, 39))
+    hi = th.get("caption_hi", (13, 148, 136))
+    rust = th.get("accent2", (234, 88, 12))
+    base_font = f.get("headline") or f["caption"]
+    acc_font = f.get("headline_i") or base_font
+    tokens = []
+    for seg in segments:
+        text, style = (seg + ["plain"])[:2] if isinstance(seg, list) else (seg, "plain")
+        for word in str(text).split():
+            if style == "accent":
+                tokens.append((word, acc_font, hi))
+            elif style == "rust":
+                tokens.append((word, acc_font, rust))
+            else:
+                tokens.append((word, base_font, ink))
+    w = frame.size[0]
+    max_w = w - 136
+    probe = ImageDraw.Draw(frame)
+    space = probe.textlength(" ", font=base_font)
+    lines, line, line_w = [], [], 0.0
+    for word, font, col in tokens:
+        wd = probe.textlength(word, font=font)
+        if line and line_w + space + wd > max_w:
+            lines.append(line)
+            line, line_w = [], 0.0
+        if line:
+            line_w += space
+        line.append((word, font, col, wd))
+        line_w += wd
+    if line:
+        lines.append(line)
+    lines = lines[:2]
+    p = 1 - (1 - min(1.0, max(0.0, (t - since) / 0.20))) ** 3
+    if p <= 0.01:
+        return True
+    line_h = int(getattr(base_font, "size", 64) * 1.16)
+    tile = Image.new("RGBA", (w, 30 + line_h * len(lines)), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    yy = int((1 - p) * 12)
+    for ln in lines:
+        total = sum(x[3] for x in ln) + space * (len(ln) - 1)
+        xx = (w - total) / 2
+        for word, font, col, wd in ln:
+            td.text((xx, yy), word, font=font, fill=col + (int(255 * p),))
+            xx += wd + space
+        yy += line_h
+    frame.paste(tile, (0, int(y)), tile)
+    return True
+
+
 def draw_editorial(frame: Image.Image, f: dict, words: list[tuple[str, float]], t: float,
                    y: int, accents=(), colors: dict | None = None,
                    upper: bool = False, rust=()) -> bool:

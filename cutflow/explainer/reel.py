@@ -774,7 +774,8 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "v1_v5_shuffle_and_catchall", "smtp_multi_sender_ring",
                                   "cloud_vs_local_ram_card", "nexly_closing_card",
                                   "app_showcase", "freefall_hook_card", "demo_stills_montage",
-                                  "trust_debate_card", "loop_question_card"}:
+                                  "trust_debate_card", "loop_question_card",
+                                  "demo_flow_3step", "demo_modes_rows", "caveat_pill"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
                 if nxt is not None:  # an overlay never bleeds into the next beat
@@ -3142,8 +3143,8 @@ def _freefall_hook_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Im
     ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 720)))
     tile, td = _mint_tile(cw, chh)
     ww = min(int(ov.get("win_w", 760)), 840)
-    wx, wy = (cw - ww) / 2, 22
-    wh = chh - 84
+    wh = int(ov.get("win_h", min(chh - 110, ww)))
+    wx, wy = (cw - ww) / 2, 18
     inner = _mac_window(td, f, pal, (wx, wy, ww, wh), "Freefall \u2022 Talk, it clicks")
     gif = _gif_frames(str(ov.get("gif", ""))) or []
     iw, ih = inner[2] - inner[0], inner[3] - inner[1]
@@ -3154,11 +3155,17 @@ def _freefall_hook_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Im
         nw, nh = max(1, int(im.width * sc)), max(1, int(im.height * sc))
         im = im.resize((nw, nh), Image.LANCZOS)
         tile.paste(im, (int(inner[0] + (iw - nw) / 2), int(inner[1] + (ih - nh) / 2)))
-    bp = 0.5 + 0.5 * math.sin(float(ov["local"]) * 6.0)
-    bx, by = wx + ww - 206, wy + wh - 38
-    td.rounded_rectangle([bx, by, bx + 192, by + 30], radius=15,
-                         fill=pal["cyan"] + (int(40 + 60 * bp),), outline=pal["cyan"] + (255,))
-    td.text((bx + 12, by + 4), "Listening... \u2192 Click", font=f["mono_xs"],
+    # teal voice-waveform pill, inside the card's bottom padding
+    pw2 = 190
+    px2 = (cw - pw2) / 2
+    py2 = chh - 54
+    td.rounded_rectangle([px2, py2, px2 + pw2, py2 + 32], radius=16,
+                         fill=pal["cyan"] + (34,), outline=pal["cyan"] + (255,))
+    for k in range(5):
+        bh2 = 6 + 10 * abs(math.sin(float(ov["local"]) * 5.0 + k * 0.7))
+        td.rectangle([px2 + 14 + k * 8, py2 + 16 - bh2 / 2, px2 + 18 + k * 8, py2 + 16 + bh2 / 2],
+                     fill=pal["cyan"])
+    td.text((px2 + 64, py2 + 4), "Listening \u2192 Click!", font=f["mono_xs"],
             fill=pal["card_text"])
     td.rounded_rectangle([wx + 8, wy + wh - 32, wx + ww - 8, wy + wh - 6], radius=12,
                          fill=(248, 250, 252, 255))
@@ -3188,7 +3195,8 @@ def _demo_stills_montage(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
         for im, alpha in ((cur, 1.0), (nxt, k)):
             if im is None or alpha <= 0.01:
                 continue
-            sc = min(iw / im.width, ih / im.height)
+            z = 1.0 + 0.05 * min(1.0, local / 9.0)
+            sc = min(iw / im.width, ih / im.height) * z
             nw, nh = max(1, int(im.width * sc)), max(1, int(im.height * sc))
             pic = im.resize((nw, nh), Image.LANCZOS).convert("RGBA")
             pic.putalpha(int(255 * alpha))
@@ -3200,13 +3208,13 @@ def _demo_stills_montage(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
                          fill=(248, 250, 252, 255), outline=(203, 213, 225, 255), width=2)
     td.text(((cw - td.textlength(cav, font=f["mono_xs"])) / 2, 28), cav, font=f["mono_xs"],
             fill=pal["card_dim"])
-    # ticking latency pill
+    # ticking latency pill, right; repo strip stays left with a wide gutter
     val = 23 * min(1.0, local / 1.5)
-    lat = f"{val:.0f} ms \u2022 p50 instant command"
-    lw = td.textlength(lat, font=f["mono_s"]) + 30
-    td.rounded_rectangle([wx + ww - lw, wy + wh - 40, wx + ww, wy + wh - 6], radius=17,
+    lat = f"{val:.0f} ms \u2022 p50"
+    lw = td.textlength(lat, font=f["mono_s"]) + 28
+    td.rounded_rectangle([wx + ww - lw - 8, wy + wh - 40, wx + ww - 8, wy + wh - 6], radius=17,
                          fill=pal["cyan"] + (28,), outline=pal["cyan"] + (220,))
-    td.text((wx + ww - lw + 15, wy + wh - 36), lat, font=f["mono_s"], fill=pal["cyan"])
+    td.text((wx + ww - lw + 6, wy + wh - 36), lat, font=f["mono_s"], fill=pal["cyan"])
     td.rounded_rectangle([wx + 8, wy + wh - 40, wx + 320, wy + wh - 6], radius=12,
                          fill=(248, 250, 252, 255))
     td.text((wx + 20, wy + wh - 36), "walidboulanouar/freefall", font=f["mono_xs"],
@@ -3232,49 +3240,153 @@ def _trust_debate_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Ima
         ["2,430 Open Issues", "First week \u2022 viral hype spike"],
         ["Win / Linux: Preview Only", "Intel Macs unsupported"],
     ]
+    rt = ov.get("row_times") or [0.25, 0.6, 0.95]
     for i, (title, sub) in enumerate(rows):
-        p = _spring(min(1.0, max(0.0, (float(ov["local"]) - 0.25 - i * 0.35) / 0.4)))
+        t0 = float(rt[i]) if i < len(rt) else 0.25 + i * 0.35
+        p = _spring(min(1.0, max(0.0, (float(ov["local"]) - t0) / 0.4)))
         if p <= 0.01:
             continue
-        yy = 104 + i * 150 + int((1 - p) * 26)
-        td.rounded_rectangle([36, yy, cw - 36, yy + 128], radius=14, fill=(255, 255, 255, 255),
+        yy = 100 + i * 130 + int((1 - p) * 26)
+        td.rounded_rectangle([36, yy, cw - 36, yy + 114], radius=14, fill=(255, 255, 255, 255),
                              outline=pal["card_border"] + (255,), width=2)
-        td.rounded_rectangle([52, yy + 20, 92, yy + 60], radius=10,
+        if 0 <= float(ov["local"]) - t0 < 0.35:
+            td.rounded_rectangle([36, yy, 44, yy + 114], radius=4, fill=pal["gold"] + (255,))
+        td.rounded_rectangle([54, yy + 18, 90, yy + 54], radius=10,
                              fill=pal["gold"] + (30,), outline=pal["gold"] + (255,), width=2)
-        td.text((64, yy + 28), str(i + 1), font=f["mono_s"], fill=pal["gold"])
-        td.text((112, yy + 18), str(title), font=f["card_m"], fill=pal["card_text"])
-        td.text((112, yy + 64), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
-        td.line([112, yy + 104, cw - 52, yy + 104], fill=pal["card_border"] + (80,), width=1)
+        td.text((66, yy + 25), str(i + 1), font=f["mono_s"], fill=pal["gold"])
+        td.text((108, yy + 12), str(title), font=f["card_m"], fill=pal["card_text"])
+        td.text((108, yy + 56), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
+        td.line([108, yy + 94, cw - 52, yy + 94], fill=pal["card_border"] + (80,), width=1)
     _finish(frame, tile, ox, oy, ov)
 
 
 def _loop_question_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
                         f: dict, pal: dict) -> None:
-    """Split trust/wait choice with an indecisive vector cursor."""
-    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 520)))
+    """Populated trust/wait choice with a clamped hovering cursor and hover highlight."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 420)))
     tile, td = _mint_tile(cw, chh)
     half = (cw - 92) / 2
-    opts = (("Trust it", "install today", pal["cyan"]), ("Wait & watch", "let the issues settle",
-                                                         pal["gold"]))
-    for i, (head, sub, col) in enumerate(opts):
-        x = 36 + i * (half + 20)
-        td.rounded_rectangle([x + 6, 42, x + half + 6, chh - 52], radius=16,
-                             fill=(17, 24, 39, 14))
-        td.rounded_rectangle([x, 34, x + half, chh - 60], radius=16, fill=(255, 255, 255, 255),
-                             outline=col + (255,), width=3)
-        td.rounded_rectangle([x + 20, 54, x + half - 20, 60], radius=3, fill=col + (255,))
-        td.text((x + 24, 80), head, font=f["card_m"], fill=pal["card_text"])
-        td.text((x + 24, 122), sub, font=f["mono_xs"], fill=pal["card_dim"])
+    left_cx, right_cx = 36 + half / 2, 36 + half + 20 + half / 2
     k = 0.5 - 0.5 * math.cos(float(ov["local"]) * 1.6)
-    cx = 36 + half - 20 + (half + 40) * k
-    cy = chh - 140
-    td.polygon([(cx, cy), (cx, cy + 38), (cx + 9, cy + 29), (cx + 17, cy + 42),
-                (cx + 24, cy + 37), (cx + 16, cy + 24), (cx + 29, cy + 22)],
+    cx = left_cx + (right_cx - left_cx) * k
+    hover = 0 if cx < (left_cx + right_cx) / 2 else 1
+    opts = [
+        ("Trust it", ["Install today", "23 ms offline p50", "100% open-source"], pal["cyan"], "shield"),
+        ("Wait & watch", ["Wait for signing", "2,430 open issues", "Check updates first"],
+         pal["gold"], "clock"),
+    ]
+    for i, (head, bullets, col, icon) in enumerate(opts):
+        x = 36 + i * (half + 20)
+        on = i == hover
+        td.rounded_rectangle([x + 6, 42, x + half + 6, chh - 62], radius=16,
+                             fill=(17, 24, 39, 14))
+        td.rounded_rectangle([x, 34, x + half, chh - 70], radius=16,
+                             fill=(255, 255, 255, 255), outline=col + (255,),
+                             width=5 if on else 2)
+        td.rounded_rectangle([x + 20, 52, x + half - 20, 58], radius=3, fill=col + (255,))
+        icx, icy = x + 44, 92
+        if icon == "shield":
+            td.polygon([(icx, icy - 18), (icx + 16, icy - 10), (icx + 16, icy + 8),
+                        (icx, icy + 20), (icx - 16, icy + 8), (icx - 16, icy - 10)],
+                       outline=col + (255,), width=3)
+            td.line([(icx - 7, icy), (icx - 2, icy + 6), (icx + 8, icy - 7)], fill=col, width=3,
+                    joint="curve")
+        else:
+            td.ellipse([icx - 18, icy - 18, icx + 18, icy + 18], outline=col + (255,), width=3)
+            td.line([icx, icy - 10, icx, icy, icx + 9, icy + 6], fill=col + (255,), width=3)
+        td.text((x + 76, 76), head, font=f["card_m"], fill=pal["card_text"])
+        for j, bl in enumerate(bullets):
+            by = 128 + j * 38
+            td.ellipse([x + 26, by + 8, x + 32, by + 14], fill=col + (255,))
+            td.text((x + 44, by), bl, font=f["mono_xs"], fill=pal["card_dim"])
+    td.polygon([(cx, chh - 150), (cx, chh - 112), (cx + 9, chh - 121), (cx + 17, chh - 108),
+                (cx + 24, chh - 113), (cx + 16, chh - 126), (cx + 29, chh - 128)],
                fill=pal["ink"] + (255,), outline=(255, 255, 255, 255))
-    micro = "Comment below"
-    td.text(((cw - td.textlength(micro, font=f["mono_xs"])) / 2, chh - 52), micro,
-            font=f["mono_xs"], fill=pal["card_dim"])
+    micro = "Comment your pick \u2193"
+    td.text(((cw - td.textlength(micro, font=f["mono_s"])) / 2, chh - 54), micro,
+            font=f["mono_s"], fill=pal["ink"])
     _finish(frame, tile, ox, oy, ov)
+
+
+def _demo_flow_3step(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                     f: dict, pal: dict) -> None:
+    """Three large-font steps (Voice -> Vision -> Click) with a travelling pulse."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 620)))
+    tile, td = _mint_tile(cw, chh)
+    steps = ov.get("steps") or [["Voice", "push to talk"], ["Vision", "reads the screen"],
+                                ["Click", "acts for you"]]
+    local = float(ov["local"])
+    band = (chh - 80) / 3
+    for i, (head, sub) in enumerate(steps):
+        yy = 40 + i * band
+        hgt = band - 16
+        p = _ease_out_back(min(1.0, max(0.0, (local - 0.15 - i * 0.3) / 0.4)))
+        if p <= 0.01:
+            continue
+        td.rounded_rectangle([36 + 6, yy + 10, cw - 36 + 6, yy + hgt + 10], radius=14,
+                             fill=(17, 24, 39, 16))
+        td.rounded_rectangle([36, yy, cw - 36, yy + hgt], radius=14, fill=(255, 255, 255, 255),
+                             outline=pal["card_border"] + (255,), width=2)
+        td.ellipse([52, yy + hgt / 2 - 20, 92, yy + hgt / 2 + 20], fill=pal["cyan"] + (28,),
+                   outline=pal["cyan"] + (255,), width=2)
+        td.text((66, yy + hgt / 2 - 13), str(i + 1), font=f["mono_s"], fill=pal["cyan"])
+        td.text((110, yy + 12), str(head), font=f["card_m"], fill=pal["card_text"])
+        td.text((110, yy + 54), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
+        if i < 2:
+            td.line([cw / 2, yy + hgt, cw / 2, yy + hgt + 16], fill=pal["cyan"] + (140,), width=3)
+    ph = (local * 0.5) % 1.0
+    dot_y = 60 + ph * (chh - 120)
+    td.ellipse([72 - 6, dot_y - 6, 72 + 6, dot_y + 6], fill=pal["gold"] + (255,))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _demo_modes_rows(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                     f: dict, pal: dict) -> None:
+    """Three mobile-readable mode rows plus the animated 0 -> 23 ms latency bar."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 620)))
+    tile, td = _mint_tile(cw, chh)
+    rows = ov.get("rows") or [["Dry run", "shows, never clicks"],
+                             ["Background", "works inside the app"],
+                             ["Drive", "real mouse and keys"]]
+    local = float(ov["local"])
+    for i, (head, sub) in enumerate(rows):
+        yy = 36 + i * 118
+        p = _spring(min(1.0, max(0.0, (local - 0.1 - i * 0.22) / 0.4)))
+        if p <= 0.01:
+            continue
+        td.rounded_rectangle([36, yy, cw - 36, yy + 104], radius=14, fill=(255, 255, 255, 255),
+                             outline=pal["card_border"] + (255,), width=2)
+        td.rounded_rectangle([36, yy + 16, 46, yy + 88], radius=5, fill=pal["cyan"] + (255,))
+        td.text((64, yy + 12), str(head), font=f["card_m"], fill=pal["card_text"])
+        td.text((64, yy + 54), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
+        tag = f"mode {i + 1}"
+        td.text((cw - 56 - td.textlength(tag, font=f["mono_xs"]), yy + 40), tag,
+                font=f["mono_xs"], fill=pal["card_dim"])
+    val = 23 * min(1.0, local / 2.0)
+    by = chh - 70
+    td.text((36, by - 32), f"0 to 23 ms  \u2022  dev benchmark \u2022 offline p50",
+            font=f["mono_xs"], fill=pal["card_dim"])
+    td.rounded_rectangle([36, by, cw - 36, by + 18], radius=9, fill=(241, 245, 249, 255),
+                         outline=(226, 232, 240, 255))
+    bw = (cw - 72) * val / 23
+    if bw > 6:
+        td.rounded_rectangle([36, by, 36 + bw, by + 18], radius=9, fill=pal["cyan"] + (255,))
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _caveat_pill(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                 f: dict, pal: dict) -> None:
+    """Persistent unobtrusive caveat pill above a demo card."""
+    text = str(ov.get("text", ""))
+    if not text:
+        return
+    y = int(ov.get("y", 345))
+    w = frame.size[0]
+    tw = d.textlength(text, font=f["mono_xs"])
+    pw = tw + 32
+    d.rounded_rectangle([(w - pw) / 2, y, (w + pw) / 2, y + 36], radius=18,
+                        fill=(248, 250, 252, 255), outline=(203, 213, 225, 255), width=2)
+    d.text(((w - tw) / 2, y + 7), text, font=f["mono_xs"], fill=pal["card_dim"])
 
 
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
@@ -3382,6 +3494,12 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             _trust_debate_card(frame, cfg, ov, d, f, pal)
         elif k == "loop_question_card":
             _loop_question_card(frame, cfg, ov, d, f, pal)
+        elif k == "demo_flow_3step":
+            _demo_flow_3step(frame, cfg, ov, d, f, pal)
+        elif k == "demo_modes_rows":
+            _demo_modes_rows(frame, cfg, ov, d, f, pal)
+        elif k == "caveat_pill":
+            _caveat_pill(frame, cfg, ov, d, f, pal)
         elif k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":
@@ -4213,24 +4331,24 @@ def draw_captions(frame: Image.Image, cfg: dict, f: dict, t: float, voice: dict 
         if _lower_third(frame, f, _words_for_scene(cfg, voice, idx), t,
                         int(sc.get("caption_y", cfg.get("caption_y", 990)))):
             return
-    if str(cfg.get("caption_style", "")) == "editorial":
-        from cutflow.explainer import kinetic_captions as kc
-        if kc.draw_editorial(frame, f, _words_for_scene(cfg, voice, idx), t,
-                             int(sc.get("caption_y", cfg.get("caption_y", 160))),
-                             accents=sc.get("accent_words") or [], colors=theme(cfg),
-                             upper=bool(sc.get("headline_upper", False)),
-                             rust=sc.get("accent_rust") or []):
-            return
-    if str(cfg.get("caption_style", "")) == "editorial_karaoke":
+    style = str(cfg.get("caption_style", ""))
+    if style in ("editorial", "editorial_karaoke"):
         from cutflow.explainer import kinetic_captions as kc
         words = _words_for_scene(cfg, voice, idx)
-        kc.draw_editorial(frame, f, words, t,
-                          int(sc.get("caption_y", cfg.get("caption_y", 220))),
-                          accents=sc.get("accent_words") or [], colors=theme(cfg),
-                          upper=bool(sc.get("headline_upper", False)),
-                          rust=sc.get("accent_rust") or [])
-        kc.draw_karaoke_pill(frame, f, words, t, int(sc.get("pill_y", 1665)), colors=theme(cfg))
-        return
+        if words or sc.get("headline"):
+            y = int(sc.get("caption_y", cfg.get("caption_y", 160)))
+            if sc.get("headline"):
+                kc.draw_headline(frame, f, sc["headline"], t, y, colors=theme(cfg),
+                                 since=float(sc.get("start", 0)))
+            else:
+                kc.draw_editorial(frame, f, words, t, y,
+                                  accents=sc.get("accent_words") or [], colors=theme(cfg),
+                                  upper=bool(sc.get("headline_upper", False)),
+                                  rust=sc.get("accent_rust") or [])
+            if style == "editorial_karaoke":
+                kc.draw_karaoke_pill(frame, f, words, t, int(sc.get("pill_y", 1665)),
+                                     colors=theme(cfg))
+            return
     if use_kinetic(cfg, voice):
         # mutually exclusive: word-burst mode fully replaces the static beat caption
         from cutflow.explainer import kinetic_captions as kc
