@@ -188,7 +188,7 @@ python -m cutflow.cli render --clips clips/ --audio track.mp3 --plan work/plan.j
 ```
 
 ## Safety / legal
-Use only media you own or are licensed to use. No copyrighted assets bundled. Demo generator makes synthetic royalty-free assets locally.
+Use only media you own or are licensed to use. No copyrighted assets bundled. Demo generator makes synthetic royalty-free assets locally
 
 MIT — [LICENSE](LICENSE)
 
