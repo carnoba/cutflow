@@ -106,6 +106,7 @@ def fonts(cfg: dict) -> dict:
         "card": _font(sans, 60),
         "card_s": _font(sans, 26),
         "card_m": _font(sans, 34),
+        "body_m": _font(sans, 28),
     }
 
 
@@ -300,6 +301,23 @@ THEMES: dict[str, dict[str, str]] = {
         "slate": "#64748B", "amber": "#D97706", "sage": "#15803D",
         "mint": "#14B8A6", "ice": "#E0F2FE",
     },
+
+    # Warm porcelain 3D-studio white: Blender orange hero, indigo studio accent.
+    "studio_clay_white": {
+        "bg": "#FAF9F6", "center": "#F1EFEA", "dot": None,
+        "grain": "#18181B", "wash_tr": "#FFEDD5", "wash_bl": "#E0E7FF",
+        "ink": "#18181B", "caption_hi": "#FB923C", "accent2": "#4F46E5",
+        "term_bg": "#FFFFFF", "term_head": "#F5F5F4", "term_edge": "#18181B",
+        "term_text": "#18181B", "term_dim": "#71717A",
+        "key_deck": "#F0EEEA", "key_deck_edge": "#E4E4E7", "key_cap": "#FFFFFF",
+        "key_cap_top": "#FFFFFF", "key_front": "#E7E5E4",
+        "glow_a": "#EA580C", "glow_b": "#4F46E5",
+        "card_a": "#FFFFFF", "card_b": "#FAFAF9", "card_text": "#18181B",
+        "card_dim": "#71717A", "card_border": "#E4E4E7",
+        "gold": "#EA580C", "cyan": "#4F46E5", "pink": "#EA580C",
+        "slate": "#71717A", "amber": "#D97706", "sage": "#15803D",
+        "grid": "#F2F1EE", "grid_step": 64, "grid_no_ticks": True,
+    },
 }
 DEFAULT_THEME = "obsidian_indigo"
 
@@ -326,10 +344,20 @@ def theme(cfg: dict) -> dict:
         if v is None:
             out[k] = None
             continue
+        if isinstance(v, bool):
+            out[k] = v
+            continue
+        if isinstance(v, (int, float)):
+            out[k] = v
+            continue
         s = str(v).lstrip("#")
-        out[k] = tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+        if len(s) == 6 and all(c in "0123456789abcdefABCDEF" for c in s):
+            out[k] = tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+        else:
+            out[k] = v
     out["name"] = name
-    out["light"] = sum(out["bg"]) > 384
+    bg = out.get("bg") or (0, 0, 0)
+    out["light"] = sum(bg[:3]) > 384
     return out
 
 
@@ -365,10 +393,19 @@ def _background(w: int, h: int, cfg: dict | None = None) -> Image.Image:
         xs = grng.integers(0, w, cnt)
         col = np.array(th["grain"], dtype=np.float32)
         arr[ys, xs] = arr[ys, xs] * 0.96 + col * 0.04
-    if th.get("wash_a"):
-        # soft mint / ice radial washes in opposite corners
-        for gx, gy, key in ((w * 0.12, h * 0.10, "wash_a"), (w * 0.88, h * 0.90, "wash_b")):
-            col = th.get(key) or th["wash_a"]
+    if th.get("wash_a") or th.get("wash_tr") or th.get("wash_bl"):
+        # soft radial washes in opposite corners (configurable positions)
+        washes = []
+        if th.get("wash_a"):
+            washes += [(w * 0.12, h * 0.10, "wash_a"), (w * 0.88, h * 0.90, "wash_b")]
+        if th.get("wash_tr"):
+            washes.append((w * 0.88, h * 0.10, "wash_tr"))
+        if th.get("wash_bl"):
+            washes.append((w * 0.12, h * 0.90, "wash_bl"))
+        for gx, gy, key in washes:
+            col = th.get(key) or th.get("wash_a")
+            if not col:
+                continue
             gg = np.exp(-(((xx - gx) / (w * 0.46)) ** 2
                           + ((yy - gy) / (h * 0.34)) ** 2) * 2.2)[..., None]
             arr += gg * np.array(col, dtype=np.float32) * 0.16
@@ -391,16 +428,19 @@ def _background(w: int, h: int, cfg: dict | None = None) -> Image.Image:
             d.rectangle([sx, sy, sx + ss, sy + ss],
                         fill=tuple(int(c * al) for c in th["spark"]))
     if th.get("grid"):
-        # forensic coordinate grid with hairline measurement ticks (inside the margin)
+        # coordinate grid (optional measurement ticks for forensic themes)
         d = ImageDraw.Draw(img)
-        step = 90
+        step = int(th.get("grid_step") or 90)
         grid = th["grid"]
+        no_ticks = bool(th.get("grid_no_ticks"))
         for gx in range(step, w, step):
             d.line([(gx, 0), (gx, h)], fill=grid, width=1)
-            d.line([(gx, 26), (gx, 38)], fill=th["term_dim"], width=2)
+            if not no_ticks:
+                d.line([(gx, 26), (gx, 38)], fill=th["term_dim"], width=2)
         for gy in range(step, h, step):
             d.line([(0, gy), (w, gy)], fill=grid, width=1)
-            d.line([(26, gy), (38, gy)], fill=th["term_dim"], width=2)
+            if not no_ticks:
+                d.line([(26, gy), (38, gy)], fill=th["term_dim"], width=2)
     if th.get("trace"):
         # sparse PCB routing: right-angle traces ending in via pads
         d = ImageDraw.Draw(img)
@@ -773,9 +813,11 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "excel_automap_morph", "auto_tag_visualizer",
                                   "v1_v5_shuffle_and_catchall", "smtp_multi_sender_ring",
                                   "cloud_vs_local_ram_card", "nexly_closing_card",
-                                  "app_showcase", "freefall_hook_card", "demo_stills_montage",
+                                  "app_showcase", "hero_gif_card", "freefall_hook_card", "demo_stills_montage",
                                   "trust_debate_card", "loop_question_card",
-                                  "demo_flow_3step", "demo_modes_rows", "caveat_pill"}:
+                                  "demo_flow_3step", "demo_modes_rows", "caveat_pill",
+                                  "video_frame_card", "stacked_hero_compare",
+    "before_after_wipe_card", "metric_compare_bars", "editorial_watermarks"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
                 if nxt is not None:  # an overlay never bleeds into the next beat
@@ -3098,6 +3140,7 @@ def _app_showcase(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDra
 
 _GIF_CACHE: dict[str, list] = {}
 _IMG_CACHE: dict[str, Image.Image] = {}
+_VIDEO_CACHE: dict[str, dict] = {}
 
 
 def _gif_frames(path: str) -> list:
@@ -3123,6 +3166,32 @@ def _img(path: str) -> Image.Image | None:
     return _IMG_CACHE[path]
 
 
+def _video_frame(path: str, t: float) -> Image.Image | None:
+    """Read a frame from an mp4 at time t (seconds), cached by opened capture."""
+    import cv2
+    cap = _VIDEO_CACHE.get(path)
+    if cap is None:
+        c = cv2.VideoCapture(path)
+        if not c.isOpened():
+            raise RuntimeError(f"video_frame_card: could not open video: {path}")
+        fps = c.get(cv2.CAP_PROP_FPS) or 30.0
+        n = int(c.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        w = int(c.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+        h = int(c.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+        cap = {"cap": c, "fps": fps, "n": n, "w": w, "h": h}
+        _VIDEO_CACHE[path] = cap
+        print(f"video_frame_card: loaded {path} frames={n} size={w}x{h} fps={fps}")
+    fps = cap["fps"] or 30.0
+    n = cap["n"] or 1
+    idx = int(max(0, t) * fps) % max(1, n)
+    cap["cap"].set(cv2.CAP_PROP_POS_FRAMES, idx)
+    ok, frame = cap["cap"].read()
+    if not ok or frame is None:
+        raise RuntimeError(f"video_frame_card: could not read frame t={t} idx={idx} from {path}")
+    frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    return Image.fromarray(frame)
+
+
 def _mac_window(td: ImageDraw.ImageDraw, f: dict, pal: dict, box, title: str) -> tuple:
     """macOS-style window mockup; returns the inner content rect."""
     wx, wy, ww, wh = box
@@ -3138,7 +3207,7 @@ def _mac_window(td: ImageDraw.ImageDraw, f: dict, pal: dict, box, title: str) ->
     return (wx + 14, wy + 48, wx + ww - 14, wy + wh - 44)
 
 
-def _freefall_hook_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+def _hero_gif_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
                         f: dict, pal: dict) -> None:
     """Framed macOS window playing the real repo GIF (never stretched full-screen)."""
     ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 720)))
@@ -3146,35 +3215,83 @@ def _freefall_hook_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Im
     ww = min(int(ov.get("win_w", 760)), 840)
     wh = int(ov.get("win_h", min(chh - 110, ww)))
     wx, wy = (cw - ww) / 2, 18
-    inner = _mac_window(td, f, pal, (wx, wy, ww, wh), "Freefall \u2022 Talk, it clicks")
+    inner = _mac_window(td, f, pal, (wx, wy, ww, wh), "blender-anything • Live Demo")
     gif = _gif_frames(str(ov.get("gif", ""))) or []
     iw, ih = inner[2] - inner[0], inner[3] - inner[1]
     gcr = ov.get("crop") or (0.0, 0.0, 1.0, 1.0)
+    nw = nh = px = py = 0
     if gif:
-        idx = int(float(ov["local"]) * 1000 / 70) % len(gif)
+        speed = float(ov.get("gif_speed", 1.0))
+        frame_indices = ov.get("frame_indices")
+        if frame_indices:
+            # show only selected frames, spread over duration
+            dur = max(0.1, float(ov.get("dur", 4.5)))
+            pos = (float(ov.get("local", 0.0)) * speed) % dur
+            fi = int(pos / dur * len(frame_indices)) % len(frame_indices)
+            idx = int(frame_indices[fi]) % len(gif)
+        else:
+            idx = int(float(ov["local"]) * 1000 / 70 * speed) % len(gif)
         im = gif[idx]
         im = im.crop((int(gcr[0] * im.width), int(gcr[1] * im.height),
                       int(gcr[2] * im.width), int(gcr[3] * im.height)))
         sc = min(iw / im.width, ih / im.height)
         nw, nh = max(1, int(im.width * sc)), max(1, int(im.height * sc))
         im = im.resize((nw, nh), Image.LANCZOS)
-        tile.paste(im, (int(inner[0] + (iw - nw) / 2), int(inner[1] + (ih - nh) / 2)))
-    # teal voice-waveform pill, inside the card's bottom padding
-    pw2 = 190
+        px = int(inner[0] + (iw - nw) / 2)
+        py = int(inner[1] + (ih - nh) / 2)
+        tile.paste(im, (px, py))
+    # inner pill, inside the card's bottom padding (no waveform bars; clean centered label)
+    pill_left = "Video"
+    pill_right = "Editable Blender 3D"
+    gap = 34
+    tw_left = d.textlength(pill_left, font=f["mono_xs"])
+    tw_right = d.textlength(pill_right, font=f["mono_xs"])
+    pw2 = int(tw_left + gap + tw_right + 48)
     px2 = (cw - pw2) / 2
     py2 = chh - 54
     td.rounded_rectangle([px2, py2, px2 + pw2, py2 + 32], radius=16,
                          fill=pal["cyan"] + (34,), outline=pal["cyan"] + (255,))
-    for k in range(5):
-        bh2 = 6 + 10 * abs(math.sin(float(ov["local"]) * 5.0 + k * 0.7))
-        td.rectangle([px2 + 14 + k * 8, py2 + 16 - bh2 / 2, px2 + 18 + k * 8, py2 + 16 + bh2 / 2],
-                     fill=pal["cyan"])
-    td.text((px2 + 64, py2 + 4), "Listening \u2192 Click!", font=f["mono_xs"],
-            fill=pal["card_text"])
-    td.rounded_rectangle([wx + 8, wy + wh - 32, wx + ww - 8, wy + wh - 6], radius=12,
-                         fill=(248, 250, 252, 255))
-    td.text((wx + 20, wy + wh - 28), "walidboulanouar/freefall", font=f["mono_xs"],
-            fill=pal["card_text"])
+    tx = px2 + 24
+    ty = py2 + 6
+    td.text((tx, ty), pill_left, font=f["mono_xs"], fill=pal["card_text"])
+    ax = tx + tw_left + 10
+    ay = py2 + 16
+    # crisp vector arrow
+    td.line([(ax, ay), (ax + 16, ay)], fill=pal["cyan"] + (255,), width=2)
+    td.line([(ax + 11, ay - 4), (ax + 16, ay)], fill=pal["cyan"] + (255,), width=2)
+    td.line([(ax + 11, ay + 4), (ax + 16, ay)], fill=pal["cyan"] + (255,), width=2)
+    td.text((ax + 24, ty), pill_right, font=f["mono_xs"], fill=pal["card_text"])
+    footer = str(ov.get("footer_text", ""))
+    if footer:
+        td.rounded_rectangle([wx + 8, wy + wh - 32, wx + ww - 8, wy + wh - 6], radius=12,
+                             fill=(248, 250, 252, 255))
+        td.text((wx + 20, wy + wh - 28), footer, font=f["mono_xs"],
+                fill=pal["card_text"])
+    # 4-panel corner labels over the hero gif (cover baked-in labels)
+    panels = ov.get("hero_4panel") or []
+    if panels and gif:
+        # compute where the gif was pasted
+        # im was resized to (nw,nh) and pasted at (px,py) inside tile coords
+        px = int(inner[0] + (iw - nw) / 2)
+        py = int(inner[1] + (ih - nh) / 2)
+        # 4 quadrant positions relative to pasted image
+        quads = [
+            (px, py, nw//2, nh//2),
+            (px + nw//2, py, nw - nw//2, nh//2),
+            (px, py + nh//2, nw//2, nh - nh//2),
+            (px + nw//2, py + nh//2, nw - nw//2, nh - nh//2),
+        ]
+        labels4 = ["Real Video", "Blender Render", "3D Wireframe", "Clay Mesh"]
+        for qi, (qx,qy,qw,qh) in enumerate(quads):
+            lab = labels4[qi] if qi < len(labels4) else ""
+            # dark pill in corner of quadrant (covers baked-in label)
+            ltw = d.textlength(lab, font=f["mono_xs"])
+            pill_w = int(ltw + 24)
+            pill_h = 30
+            bx = qx + 8
+            by = qy + 8
+            td.rounded_rectangle([bx, by, bx+pill_w, by+pill_h], radius=8, fill=(24,24,27,235))
+            td.text((bx+12, by+6), lab, font=f["mono_xs"], fill=(255,255,255,240))
     _finish(frame, tile, ox, oy, ov)
 
 
@@ -3186,7 +3303,7 @@ def _demo_stills_montage(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
     ww = min(int(ov.get("win_w", 780)), 840)
     wx, wy = (cw - ww) / 2, 74
     wh = chh - 150
-    inner = _mac_window(td, f, pal, (wx, wy, ww, wh), "Freefall \u2022 live demo stills")
+    inner = _mac_window(td, f, pal, (wx, wy, ww, wh), "blender-anything • Demo Stills")
     stills = ov.get("stills") or []
     seg = 3.2
     scr = ov.get("crop")
@@ -3247,48 +3364,73 @@ def _demo_stills_montage(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.I
     td.text((wx + ww - lw + 6, wy + wh - 36), lat, font=f["mono_s"], fill=pal["cyan"])
     td.rounded_rectangle([wx + 8, wy + wh - 40, wx + 320, wy + wh - 6], radius=12,
                          fill=(248, 250, 252, 255))
-    td.text((wx + 20, wy + wh - 36), "walidboulanouar/freefall", font=f["mono_xs"],
+    td.text((wx + 20, wy + wh - 36), str(ov.get("footer_text","TiElixir/blender-anything")), font=f["mono_xs"],
             fill=pal["card_text"])
     _finish(frame, tile, ox, oy, ov)
 
 
 def _trust_debate_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
                        f: dict, pal: dict) -> None:
-    """Rust-accented editorial card with three honest install caveats."""
-    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 620)))
+    """Rust-accented editorial card for honest caveats (configurable rows/chips)."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 520)))
     tile, td = _mint_tile(cw, chh)
     td.rounded_rectangle([16, 16, cw + 16, 84], radius=24, fill=(255, 237, 213, 255))
     td.rectangle([16, 60, cw + 16, 84], fill=(255, 237, 213, 255))
     td.line([16, 84, cw + 16, 84], fill=pal["gold"] + (255,), width=3)
-    td.text((40, 28), str(ov.get("header", "READ BEFORE INSTALL")), font=f["card_m"],
+    td.text((40, 28), str(ov.get("header", "READ BEFORE TRYING")), font=f["card_m"],
             fill=pal["card_text"])
     ex, ey = cw - 70, 50
     td.polygon([(ex, ey - 22), (ex + 22, ey + 16), (ex - 22, ey + 16)], fill=pal["gold"] + (255,))
     td.text((ex - 4, ey - 8), "!", font=f["mono_b"], fill=(255, 255, 255))
     rows = ov.get("rows") or [
-        ["Unsigned Mac DMG", "No Apple Developer ID \u2022 Gatekeeper warning"],
-        ["2,430 Open Issues", "First week \u2022 viral hype spike"],
-        ["Win / Linux: Preview Only", "Intel Macs unsupported"],
+        ["1+ hour per room", "Slow builds & AI back-and-forth"],
+        ["Tricky real-world scenes", "Trees • Water • Crowds • Mirrors"],
     ]
-    rt = ov.get("row_times") or [0.25, 0.6, 0.95]
-    for i, (title, sub) in enumerate(rows):
-        t0 = 0.05 if i == 0 else (float(rt[i]) if i < len(rt) else 0.25 + i * 0.35)
+    rt = ov.get("row_times") or [0.20, 0.75]
+    y = 112
+    for i, row in enumerate(rows):
+        title = str(row[0])
+        sub = row[1] if len(row) > 1 else ""
+        chips = row[2] if len(row) > 2 and isinstance(row[2], list) else None
+        t0 = 0.05 if i == 0 else (float(rt[i]) if i < len(rt) else 0.2 + i * 0.35)
         p = _spring(min(1.0, max(0.0, (float(ov["local"]) - t0) / 0.4)))
         if p <= 0.01:
             continue
-        yy = 100 + i * 130 + int((1 - p) * 26)
-        td.rounded_rectangle([36, yy, cw - 36, yy + 114], radius=14, fill=(255, 255, 255, 255),
-                             outline=pal["card_border"] + (255,), width=2)
-        if 0 <= float(ov["local"]) - t0 < 0.35:
-            td.rounded_rectangle([36, yy, 44, yy + 114], radius=4, fill=pal["gold"] + (255,))
-        td.rounded_rectangle([52, yy + 18, 104, yy + 54], radius=10,
-                             fill=pal["gold"] + (30,), outline=pal["gold"] + (255,), width=2)
-        td.text((68, yy + 25), str(i + 1), font=f["mono_s"], fill=pal["gold"])
-        td.text((126, yy + 12), str(title), font=f["card_m"], fill=pal["card_text"])
-        td.text((126, yy + 56), str(sub), font=f["mono_xs"], fill=pal["card_dim"])
-        td.line([126, yy + 94, cw - 52, yy + 94], fill=pal["card_border"] + (80,), width=1)
+        ry = y + int((1 - p) * 24)
+        if i % 2 == 0:
+            td.rectangle([24, ry - 8, cw - 24, ry + (118 if chips else 96)], fill=(255, 255, 255, 90))
+        # small warning marker (vector, no icon font)
+        mx,my = 64, ry + 30
+        td.polygon([(mx, my-18),(mx+18,my+14),(mx-18,my+14)], fill=pal["gold"]+(230,))
+        td.text((mx-4, my-6), "!", font=f["mono_b"], fill=(255,255,255,255))
+        td.text((112, ry), title, font=f["card_m"], fill=pal["card_text"][:3] + (int(255 * p),))
+        if chips:
+            cx = 112
+            cy = ry + 56
+            for chip in chips:
+                ct = str(chip)
+                tw = d.textlength(ct, font=f["mono_xs"])
+                bw = int(tw + 28)
+                td.rounded_rectangle([cx, cy, cx + bw, cy + 34], radius=17,
+                                     fill=(255, 237, 213, 235), outline=pal["gold"] + (200,), width=2)
+                td.text((cx + 14, cy + 6), ct, font=f["mono_xs"], fill=pal["card_text"])
+                cx += bw + 10
+            y = ry + 126
+        else:
+            td.text((112, ry + 50), str(sub), font=f["body_m"], fill=pal["card_dim"][:3] + (int(255 * p),))
+            y = ry + 112
+        if i < len(rows) - 1:
+            td.line([40, y - 6, cw - 40, y - 6], fill=pal.get("card_line", pal.get("line", (203,213,225))) + (220,), width=2)
+    # tighten to content (no giant blank bottom)
+    used = min(chh, y + 18)
+    if used < chh - 20:
+        tile = tile.crop((0, 0, cw, used)).convert("RGBA")
+        if frame.mode != "RGBA":
+            frame.paste(tile.convert("RGB"), (int(ox), int(oy)), tile)
+        else:
+            frame.alpha_composite(tile, (int(ox), int(oy)))
+        return
     _finish(frame, tile, ox, oy, ov)
-
 
 def _loop_question_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
                         f: dict, pal: dict) -> None:
@@ -3300,11 +3442,20 @@ def _loop_question_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Im
     k = 0.5 - 0.5 * math.cos(float(ov["local"]) * 1.6)
     cx = left_cx + (right_cx - left_cx) * k
     hover = 0 if cx < (left_cx + right_cx) / 2 else 1
-    opts = [
-        ("Trust it", ["Try it free", "Fast reactions", "Preview mode"], pal["cyan"], "shield"),
-        ("Wait & watch", ["Wait for Apple check", "2,430+ issues", "Check updates first"],
+    opts = ov.get("rows") or [
+        ("Try it now", ["Free editable .blend", "Skips blank setup", "Needs Blender 5"], pal["cyan"], "shield"),
+        ("Wait for v2", ["1+ hr per room", "Weak trees & water", "about 5% error"],
          pal["gold"], "clock"),
     ]
+    # rows may come as [title, ...bullets] from config
+    norm = []
+    for i, row in enumerate(opts):
+        if len(row) == 4 and isinstance(row[2], (tuple, list)):
+            norm.append(row); continue
+        col = pal["cyan"] if i == 0 else pal["gold"]
+        icon = "shield" if i == 0 else "clock"
+        norm.append((str(row[0]), [str(x) for x in row[1:]], col, icon))
+    opts = norm
     for i, (head, bullets, col, icon) in enumerate(opts):
         x = 36 + i * (half + 20)
         on = i == hover
@@ -3325,10 +3476,15 @@ def _loop_question_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.Im
             td.ellipse([icx - 18, icy - 18, icx + 18, icy + 18], outline=col + (255,), width=3)
             td.line([icx, icy - 10, icx, icy, icx + 9, icy + 6], fill=col + (255,), width=3)
         td.text((x + 76, 76), head, font=f["card_m"], fill=pal["card_text"])
+        bullet_font = f["mono_xs"]
+        try:
+            bullet_font = f["mono_xs"].font_variant(size=f["mono_xs"].size + 3)
+        except Exception:
+            pass
         for j, bl in enumerate(bullets):
-            by = 128 + j * 38
-            td.ellipse([x + 26, by + 8, x + 32, by + 14], fill=col + (255,))
-            td.text((x + 44, by), bl, font=f["mono_xs"], fill=pal["card_dim"])
+            by = 128 + j * 40
+            td.ellipse([x + 26, by + 10, x + 32, by + 16], fill=col + (255,))
+            td.text((x + 44, by), bl, font=bullet_font, fill=pal["card_dim"])
     td.polygon([(cx, chh - 150), (cx, chh - 112), (cx + 9, chh - 121), (cx + 17, chh - 108),
                 (cx + 24, chh - 113), (cx + 16, chh - 126), (cx + 29, chh - 128)],
                fill=pal["ink"] + (255,), outline=(255, 255, 255, 255))
@@ -3431,6 +3587,254 @@ def _caveat_pill(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw
     d.text(((w - tw) / 2, y + 7), text, font=f["mono_xs"], fill=pal["card_dim"])
 
 
+def _editorial_watermarks(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                          f: dict, pal: dict) -> None:
+    """Faint slow-parallax editorial watermarks for studio themes."""
+    w, h = frame.size
+    local = float(ov.get("local", 0.0))
+    drift = local * 6.0
+    color = (228, 227, 224)  # ~3.5% ink on warm white
+    font = f.get("title_l") or f["title_m"]
+    # top-left
+    t1 = str(ov.get("left", "BLENDER"))
+    d.text((54 - drift * 0.3, 420), t1, font=font, fill=color)
+    # bottom-left area
+    t2 = str(ov.get("right", "3D SCENE"))
+    d.text((54 + drift * 0.2, h - 520), t2, font=font, fill=color)
+
+
+def before_after_wipe_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                           f: dict, pal: dict) -> None:
+    """One full-width before/after pair with an animated wipe divider."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 760)))
+    tile, td = _mint_tile(cw, chh)
+    pairs = ov.get("pairs") or []
+    if not pairs:
+        _finish(frame, tile, ox, oy, ov)
+        return
+    local = float(ov.get("local", 0.0))
+    hold = float(ov.get("hold", 3.8))
+    idx = min(len(pairs) - 1, int(max(0.0, local) / hold))
+    pair = pairs[idx]
+    src = pair.get("src") or pair.get("image")
+    bbox = pair.get("bbox")
+    labels = ov.get("labels") or ["Original", "3D Rebuild"]
+    pad = 28
+    iw, ih = cw - pad * 2, chh - 120
+    if src and Path(src).exists():
+        im = Image.open(src).convert("RGB")
+        if bbox:
+            im = im.crop(tuple(int(v) for v in bbox))
+        # preserve aspect, fit width
+        scale = iw / max(1, im.size[0])
+        nh = max(1, int(im.size[1] * scale))
+        im = im.resize((iw, nh), Image.LANCZOS)
+        if nh > ih:
+            # center crop vertically
+            top = (nh - ih) // 2
+            im = im.crop((0, top, iw, top + ih))
+            nh = ih
+        y0 = 84 + (ih - nh) // 2
+        tile.paste(im, (pad, y0))
+        # clip area border
+        td.rounded_rectangle([pad, y0, pad + iw, y0 + nh], radius=18, outline=pal["card_border"] + (255,), width=2)
+        # animated wipe divider
+        t_in_pair = local - idx * hold
+        sweep = 0.18 + 0.64 * (0.5 - 0.5 * math.cos(min(1.0, max(0.0, (t_in_pair - 0.2) / 1.4)) * math.pi))
+        # gentle settle oscillation after sweep
+        if t_in_pair > 1.6:
+            sweep += 0.02 * math.sin((t_in_pair - 1.6) * 1.4)
+        dx = pad + int(iw * sweep)
+        # divider line + handle
+        td.rectangle([dx - 2, y0, dx + 2, y0 + nh], fill=(255, 255, 255, 240))
+        td.rectangle([dx - 1, y0, dx + 1, y0 + nh], fill=pal["gold"] + (255,))
+        hy = y0 + nh // 2
+        td.ellipse([dx - 18, hy - 18, dx + 18, hy + 18], fill=pal["gold"] + (255,), outline=(255, 255, 255, 255), width=3)
+        td.line([(dx - 8, hy), (dx - 3, hy - 5)], fill=(255, 255, 255, 255), width=2)
+        td.line([(dx - 8, hy), (dx - 3, hy + 5)], fill=(255, 255, 255, 255), width=2)
+        td.line([(dx + 8, hy), (dx + 3, hy - 5)], fill=(255, 255, 255, 255), width=2)
+        td.line([(dx + 8, hy), (dx + 3, hy + 5)], fill=(255, 255, 255, 255), width=2)
+        # labels
+        for lab, lx, anchor_right in ((labels[0], pad + 16, False), (labels[1], pad + iw - 16, True)):
+            lw = td.textlength(lab, font=f["mono_s"])
+            bx = (lx - lw - 16) if anchor_right else lx
+            by = y0 + 14
+            td.rounded_rectangle([bx, by, bx + lw + 16, by + 34], radius=10, fill=(255, 255, 255, 235), outline=pal["card_border"] + (255,), width=1)
+            td.text((bx + 8, by + 5), lab, font=f["mono_s"], fill=pal["card_text"])
+    # pair counter pill
+    counter = f"{idx + 1} / {len(pairs)}"
+    ctw = td.textlength(counter, font=f["mono_xs"])
+    td.rounded_rectangle([cw - pad - ctw - 24, 18, cw - pad, 48], radius=12, fill=(255, 255, 255, 240), outline=pal["card_border"] + (255,), width=1)
+    td.text((cw - pad - ctw - 12, 24), counter, font=f["mono_xs"], fill=pal["card_dim"])
+    # header
+    td.text((pad, 24), str(ov.get("header", "Before / After")), font=f["card_m"], fill=pal["card_text"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def metric_compare_bars(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                        f: dict, pal: dict) -> None:
+    """Animated comparison bars for synthetic vs real accuracy."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 560)))
+    tile, td = _mint_tile(cw, chh)
+    local = float(ov.get("local", 0.0))
+    bars = ov.get("bars") or [
+        {"label": "Synthetic test films", "value": "0.8–1.6 cm", "note": "dev's own test",
+         "fill": 0.22, "color": "cyan"},
+        {"label": "Real footage clip", "value": "~5% error", "note": "real clip test",
+         "fill": 0.62, "color": "gold"},
+    ]
+    td.text((36, 28), str(ov.get("header", "Accuracy check")), font=f["card_m"], fill=pal["card_text"])
+    for i, b in enumerate(bars[:2]):
+        yy = 96 + i * 150
+        col = pal.get(b.get("color", "cyan"), pal["cyan"])
+        # label row
+        td.text((36, yy), str(b.get("label", "")), font=f["body_m"], fill=pal["card_text"])
+        val = str(b.get("value", ""))
+        vw = td.textlength(val, font=f["card_m"])
+        td.text((cw - 36 - vw, yy - 2), val, font=f["card_m"], fill=col)
+        # bar track
+        tx0, tx1, ty = 36, cw - 36, yy + 54
+        td.rounded_rectangle([tx0, ty, tx1, ty + 26], radius=13, fill=(241, 245, 249, 255), outline=pal["card_border"] + (255,), width=1)
+        p = min(1.0, max(0.0, (local - 0.15 - i * 0.25) / 0.8))
+        fw = int((tx1 - tx0 - 4) * float(b.get("fill", 0.5)) * p)
+        if fw > 8:
+            td.rounded_rectangle([tx0 + 2, ty + 2, tx0 + 2 + fw, ty + 24], radius=11, fill=col + (230,))
+        # note
+        note = str(b.get("note", ""))
+        if note:
+            nw = td.textlength(note, font=f["mono_xs"])
+            td.text((cw - 36 - nw, yy + 90), note, font=f["mono_xs"], fill=pal["card_dim"])
+    # footer pills
+    footer = ov.get("footer") or ["Agent: Claude Code only", "2 open issues"]
+    fx = 36
+    fy = chh - 64
+    for item in footer:
+        tw = td.textlength(str(item), font=f["mono_xs"])
+        td.rounded_rectangle([fx, fy, fx + tw + 40, fy + 38], radius=19, fill=(248, 250, 252, 255), outline=pal["card_border"] + (255,), width=1)
+        dot_col = pal["cyan"] if "Claude" in str(item) else pal["gold"]
+        td.ellipse([fx + 10, fy + 14, fx + 20, fy + 24], fill=dot_col + (255,))
+        td.text((fx + 32, fy + 8), str(item), font=f["mono_xs"], fill=pal["card_text"])  # 12px gap after dot
+        fx += tw + 56
+    _finish(frame, tile, ox, oy, ov)
+
+
+
+def _video_frame_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                      f: dict, pal: dict) -> None:
+    """Play a muted mp4 clip inside a framed card (frame-by-frame)."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 760)))
+    tile, td = _mint_tile(cw, chh)
+    ww = min(int(ov.get("win_w", 860)), cw - 40)
+    wx, wy = (cw - ww) / 2, 18
+    wh = chh - 90
+    inner = _mac_window(td, f, pal, (wx, wy, ww, wh), str(ov.get("title", "blender-anything • Courtyard")))
+    src = str(ov.get("src", ""))
+    if not src:
+        raise RuntimeError("video_frame_card: missing src")
+    local = float(ov.get("local", 0.0))
+    im = _video_frame(src, local)
+    if im is None:
+        raise RuntimeError(f"video_frame_card: no frame decoded from {src}")
+    iw, ih = inner[2] - inner[0], inner[3] - inner[1]
+    if im is not None:
+        # tight crop + subtle zoom 1.00->1.04
+        crop = ov.get("crop") or (0.0, 0.0, 1.0, 1.0)
+        im = im.crop((int(crop[0]*im.width), int(crop[1]*im.height), int(crop[2]*im.width), int(crop[3]*im.height)))
+        zoom = 1.0 + 0.04 * min(1.0, max(0.0, local / max(0.1, float(ov.get("dur", 6.0)))))
+        sc = max(iw / im.width, ih / im.height) * zoom
+        nw, nh = max(1, int(im.width * sc)), max(1, int(im.height * sc))
+        imr = im.resize((nw, nh), Image.LANCZOS)
+        # center crop to inner
+        left = (nw - iw) // 2
+        top = (nh - ih) // 2
+        imr = imr.crop((left, top, left + iw, top + ih))
+        tile.paste(imr, (int(inner[0]), int(inner[1])))
+    # footer labels
+    left_lbl = str(ov.get("footer_left", ""))
+    right_lbl = str(ov.get("footer_right", ""))
+    if left_lbl or right_lbl:
+        td.rounded_rectangle([wx + 8, wy + wh - 34, wx + ww - 8, wy + wh - 6], radius=12, fill=(248, 250, 252, 235))
+        if left_lbl:
+            td.text((wx + 20, wy + wh - 30), left_lbl, font=f["mono_xs"], fill=pal["card_text"])
+        if right_lbl:
+            tw = d.textlength(right_lbl, font=f["mono_xs"])
+            td.text((wx + ww - 20 - tw, wy + wh - 30), right_lbl, font=f["mono_xs"], fill=pal["card_dim"])
+    _finish(frame, tile, ox, oy, ov)
+
+
+def _stacked_hero_compare(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                          f: dict, pal: dict) -> None:
+    """Two stacked hero.gif quadrant crops (real top, 3D bottom), alternating scenes."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 860)))
+    tile, td = _mint_tile(cw, chh)
+    gif_path = str(ov.get("gif", ""))
+    gif = _gif_frames(gif_path) or []
+    if not gif:
+        raise RuntimeError(f"stacked_hero_compare: could not load gif frames: {gif_path}")
+    local = float(ov.get("local", 0.0))
+    scenes = ov.get("scenes") or [
+        {"top": (0.0,0.0,0.5,0.5), "bottom": (0.0,0.5,0.5,1.0), "bottom_label": "BLENDER 3D MESH"},
+        {"top": (0.0,0.0,0.5,0.5), "bottom": (0.5,0.5,1.0,1.0), "bottom_label": "BLENDER 3D MESH"},
+    ]
+    seg = float(ov.get("scene_dur", 3.7))
+    si = min(len(scenes)-1, int(max(0.0, local) / seg))
+    scene = scenes[si]
+    # pick a representative frame (middle-ish) but allow gentle motion
+    if gif:
+        # slow drift across a small range for life, but keep clear
+        idx = int(10 + (local * 0.8)) % len(gif)
+        base = gif[idx].convert("RGB")
+    else:
+        base = None
+    pad = 28
+    gap = 18
+    area_h = chh - 120
+    half_h = (area_h - gap) // 2
+    box_w = cw - pad*2
+    def crop_quad(im, quad):
+        x0,y0,x1,y1 = quad
+        # crop off tiny baked labels by inset
+        inset = 0.04
+        q = im.crop((int((x0+inset*(x1-x0))*im.width), int((y0+inset*(y1-y0))*im.height),
+                     int((x1-inset*(x1-x0))*im.width), int((y1-inset*(y1-y0))*im.height)))
+        return q
+    def paste_fit(im, x, y, w, h, zoom=1.0, badge=None, glow=False):
+        sc = max(w / im.width, h / im.height) * zoom
+        nw, nh = max(1,int(im.width*sc)), max(1,int(im.height*sc))
+        r = im.resize((nw,nh), Image.LANCZOS)
+        left = (nw-w)//2; top=(nh-h)//2
+        r = r.crop((left, top, left+w, top+h))
+        if glow:
+            # subtle warm highlight overlay
+            g = Image.new("RGBA", (w,h), (255,237,213,0))
+            gd = ImageDraw.Draw(g)
+            gd.rectangle([0,0,w,h], outline=(234,88,12,220), width=6)
+            gd.rectangle([6,6,w-6,h-6], outline=(251,146,60,140), width=3)
+            tile.paste(r, (x,y))
+            tile.alpha_composite(g, (x,y))
+        else:
+            tile.paste(r, (x,y))
+        td.rounded_rectangle([x, y, x+w, y+h], radius=18, outline=pal["card_border"] + (255,), width=2)
+        if badge:
+            bw = int(d.textlength(badge, font=f["mono_xs"]) + 26)
+            by = y + 12
+            bx = x + 12
+            td.rounded_rectangle([bx,by,bx+bw,by+30], radius=8, fill=(24,24,27,210))
+            td.text((bx+13, by+6), badge, font=f["mono_xs"], fill=(255,255,255,235))
+    y_top = 90
+    y_bot = y_top + half_h + gap
+    if base is not None:
+        top_im = crop_quad(base, tuple(scene.get("top", (0,0,0.5,0.5))))
+        bot_im = crop_quad(base, tuple(scene.get("bottom", (0.0,0.5,0.5,1.0))))
+        tzoom = 1.0 + 0.015 * min(1.0, local / max(0.1, float(ov.get("dur",7.0))))
+        bzoom = 1.02 + 0.04 * min(1.0, local / max(0.1, float(ov.get("dur",7.0))))
+        paste_fit(top_im, pad, y_top, box_w, half_h, zoom=tzoom, badge=str(ov.get("top_label","REAL PHONE VIDEO")), glow=False)
+        paste_fit(bot_im, pad, y_bot, box_w, half_h, zoom=bzoom, badge=str(scene.get("bottom_label", ov.get("bottom_label","BLENDER 3D MESH"))), glow=True)
+    # small divider label
+    mid = y_top + half_h + gap//2
+    td.line([pad+20, mid, cw-pad-20, mid], fill=pal.get("card_line", pal.get("line", (203,213,225))) + (180,), width=2)
+    _finish(frame, tile, ox, oy, ov)
+
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     w, h = frame.size
     x, y, tw, th = _terminal_rect(cfg)
@@ -3528,14 +3932,25 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             _nexly_closing_card(frame, cfg, ov, d, f, pal)
         elif k == "app_showcase":
             _app_showcase(frame, cfg, ov, d, f, pal)
-        elif k == "freefall_hook_card":
-            _freefall_hook_card(frame, cfg, ov, d, f, pal)
+        elif k in ("hero_gif_card", "freefall_hook_card"):
+            _hero_gif_card(frame, cfg, ov, d, f, pal)
+        elif k == "video_frame_card":
+            _video_frame_card(frame, cfg, ov, d, f, pal)
+        elif k == "stacked_hero_compare":
+            _stacked_hero_compare(frame, cfg, ov, d, f, pal)
         elif k == "demo_stills_montage":
             _demo_stills_montage(frame, cfg, ov, d, f, pal)
         elif k == "trust_debate_card":
             _trust_debate_card(frame, cfg, ov, d, f, pal)
         elif k == "loop_question_card":
             _loop_question_card(frame, cfg, ov, d, f, pal)
+
+        elif k == "editorial_watermarks":
+            _editorial_watermarks(frame, cfg, ov, d, f, pal)
+        elif k == "before_after_wipe_card":
+            before_after_wipe_card(frame, cfg, ov, d, f, pal)
+        elif k == "metric_compare_bars":
+            metric_compare_bars(frame, cfg, ov, d, f, pal)
         elif k == "demo_flow_3step":
             _demo_flow_3step(frame, cfg, ov, d, f, pal)
         elif k == "demo_modes_rows":
