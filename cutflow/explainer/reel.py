@@ -817,6 +817,7 @@ def _badges(cfg: dict, f: dict, t: float) -> list[dict]:
                                   "trust_debate_card", "loop_question_card",
                                   "demo_flow_3step", "demo_modes_rows", "caveat_pill",
                                   "video_frame_card", "stacked_hero_compare",
+                                  "corner_handle_tag", "engagement_cta_card",
     "before_after_wipe_card", "metric_compare_bars", "editorial_watermarks"}:
                 tt = float(sc.get("start", 0)) + float(ev.get("t", 0))
                 dur = float(ev.get("dur", 2.0))
@@ -3835,6 +3836,167 @@ def _stacked_hero_compare(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.
     td.line([pad+20, mid, cw-pad-20, mid], fill=pal.get("card_line", pal.get("line", (203,213,225))) + (180,), width=2)
     _finish(frame, tile, ox, oy, ov)
 
+def _corner_handle_tag(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                       f: dict, pal: dict) -> None:
+    """Subtle muted handle tag at top-left (safe area)."""
+    tag = str(ov.get("text", "@carnoba_dev"))
+    x = int(ov.get("x", 68))
+    y = int(ov.get("y", 88))
+    font = f.get("mono_xs") or f["body_m"]
+    # subtle pill
+    tw = d.textlength(tag, font=font)
+    pad_x, pad_y = 14, 7
+    d.rounded_rectangle([x, y, x + tw + pad_x*2, y + 28], radius=14,
+                        fill=(255,255,255,170), outline=(228,228,231,220), width=1)
+    d.text((x + pad_x, y + pad_y - 1), tag, font=font, fill=(113,113,122,235))
+
+
+def _engagement_cta_card(frame: Image.Image, cfg: dict, ov: dict, d: ImageDraw.ImageDraw,
+                         f: dict, pal: dict) -> None:
+    """Clean engagement/support CTA card (no mascot inside)."""
+    ox, oy, cw, chh = card_box(cfg, ov, int(ov.get("h", 760)))
+    tile, td = _mint_tile(cw, chh)
+    local = float(ov.get("local", 0.0))
+    ink = (24, 24, 27, 255)
+    muted = (113, 113, 122, 255)
+    line = (228, 228, 231, 255)
+    orange = (234, 88, 12, 255)
+    indigo = (79, 70, 229, 255)
+    # visible card surface/border (studio_clay_white)
+    td.rounded_rectangle([16, 16, cw-16, chh-16], radius=28, fill=(229,228,225,255), outline=(200,198,194,255), width=2)
+
+    # profile header row
+    ax, ay = 64, 56
+    ar = 42  # radius => 84px
+    # avatar circle with subtle gradient
+    for i in range(ar, 0, -1):
+        t = i / ar
+        r = int(24 + (79-24) * (1-t) * 0.35)
+        g = int(24 + (70-24) * (1-t) * 0.25)
+        b = int(27 + (229-27) * (1-t) * 0.20)
+        td.ellipse([ax-ar+i*0, ay-ar+i*0, ax+ar-i*0, ay+ar-i*0], fill=(r,g,b,255))
+    td.ellipse([ax-ar, ay-ar, ax+ar, ay+ar], fill=(24,24,27,255), outline=(63,63,70,255), width=2)
+    # crisp white vector </> glyph
+    glyph_font = f.get("card_m") or f["body_m"]
+    # draw </> as vector strokes (no text glyph ambiguity)
+    td.line([(ax-16, ay), (ax-6, ay-12)], fill=(255,255,255,255), width=3)
+    td.line([(ax-16, ay), (ax-6, ay+12)], fill=(255,255,255,255), width=3)
+    td.line([(ax-2, ay+12), (ax+6, ay-12)], fill=(255,255,255,255), width=3)
+    td.line([(ax+10, ay-12), (ax+20, ay)], fill=(255,255,255,255), width=3)
+    td.line([(ax+10, ay+12), (ax+20, ay)], fill=(255,255,255,255), width=3)
+
+    name_x = ax + ar + 24
+    td.text((name_x, ay - 28), "carnoba dev", font=f.get("card_m") or f["title_m"], fill=ink)
+    td.text((name_x, ay + 10), "@carnoba_dev", font=f.get("body_m") or f["mono_xs"], fill=muted)
+
+    # bio
+    bio_y = ay + ar + 40
+    bio = str(ov.get("bio", "Honest AI & open-source finds, without the hype."))
+    # wrap simple
+    max_w = cw - 128
+    words = bio.split()
+    lines = []
+    cur = ""
+    for w in words:
+        test = (cur + " " + w).strip()
+        if d.textlength(test, font=f.get("body_m") or f["mono_xs"]) <= max_w:
+            cur = test
+        else:
+            if cur: lines.append(cur)
+            cur = w
+    if cur: lines.append(cur)
+    for i, ln in enumerate(lines[:2]):
+        td.text((64, bio_y + i*40), ln, font=f.get("body_m") or f["mono_xs"], fill=(63,63,70,255))
+
+    # Save + Share mini-pills
+    pill_y = bio_y + len(lines[:2])*40 + 36
+    # timing: highlight when spoken
+    save_on = local >= 0.1 and local < 1.6
+    share_on = local >= 0.8 and local < 2.2
+    def mini_pill(x, y, label, icon, active_col, active):
+        font = f.get("body_m") or f["mono_xs"]
+        tw = d.textlength(label, font=font)
+        pw = int(tw + 72)
+        ph = 52
+        fill = (active_col[0], active_col[1], active_col[2], 28) if active else (255,255,255,255)
+        border = active_col if active else (212,212,216,255)
+        td.rounded_rectangle([x, y, x+pw, y+ph], radius=26, fill=fill, outline=border, width=2)
+        ix = x + 20
+        iy = y + ph//2
+        if icon == "bookmark":
+            # vector bookmark outline
+            td.line([(ix, iy-12),(ix, iy+14),(ix+7, iy+8),(ix+14, iy+14),(ix+14, iy-12),(ix, iy-12)], fill=active_col if active else (82,82,91,255), width=2, joint="curve")
+        else:
+            # share/send arrow
+            td.line([(ix, iy+8),(ix+18, iy-10)], fill=active_col if active else (82,82,91,255), width=2)
+            td.line([(ix+8, iy-10),(ix+18, iy-10),(ix+18, iy)], fill=active_col if active else (82,82,91,255), width=2)
+            td.line([(ix, iy+8),(ix+8, iy+2),(ix+18, iy-10)], fill=active_col if active else (82,82,91,255), width=2)
+        td.text((x + 42, y + 12), label, font=font, fill=active_col if active else ink)
+        return pw
+    save_w = mini_pill(64, pill_y, "Save", "bookmark", indigo, save_on)
+    mini_pill(64 + save_w + 18, pill_y, "Share", "share", orange, share_on)
+
+    # CTA button
+    btn_y = pill_y + 96
+    btn_h = 72
+    btn_w = max(320, cw - 128)
+    btn_x = 64
+    follow_at = float(ov.get("follow_at", 2.6))
+    clicked = local >= follow_at
+    press = max(0.0, 1.0 - abs(local - follow_at) / 0.18) if local > follow_at - 0.18 else 0.0
+    btn_fill = (24,24,27,255) if not clicked else (39,39,42,255)
+    td.rounded_rectangle([btn_x, btn_y, btn_x+btn_w, btn_y+btn_h], radius=20, fill=btn_fill, outline=(63,63,70,255), width=2)
+    if not clicked:
+        label = "Follow"
+        fontb = f.get("card_m") or f["body_m"]
+        tw = d.textlength(label, font=fontb)
+        td.text((btn_x + (btn_w-tw)/2, btn_y + 18), label, font=fontb, fill=(255,255,255,255))
+    else:
+        label = "Following"
+        fontb = f.get("card_m") or f["body_m"]
+        tw = d.textlength(label, font=fontb)
+        total = tw + 40
+        sx = btn_x + (btn_w-total)/2
+        td.text((sx, btn_y + 18), label, font=fontb, fill=(255,255,255,255))
+        # crisp white vector polyline checkmark (generous padding)
+        cxk = sx + tw + 22
+        cyk = btn_y + 36
+        td.line([(cxk-8, cyk), (cxk-2, cyk+8), (cxk+12, cyk-10)], fill=(255,255,255,255), width=3, joint="curve")
+
+    # cursor: moves to button, clicks, then rests ~36px right of button, vertically centered, above footer
+    # cursor positions
+    start_cx, start_cy = btn_x + btn_w - 60, btn_y + btn_h + 50
+    click_cx, click_cy = btn_x + btn_w*0.62, btn_y + btn_h*0.55
+    rest_cx = btn_x + btn_w + 36
+    rest_cy = btn_y + btn_h/2
+    if local < follow_at - 0.5:
+        p = min(1.0, max(0.0, local / max(0.1, follow_at-0.5)))
+        cxp = start_cx + (click_cx-start_cx)*p
+        cyp = start_cy + (click_cy-start_cy)*p
+    elif local < follow_at + 0.25:
+        # click/settle
+        cxp, cyp = click_cx, click_cy + press*3
+    else:
+        # glide to rest
+        p = min(1.0, max(0.0, (local - (follow_at+0.25)) / 0.35))
+        cxp = click_cx + (rest_cx-click_cx)*p
+        cyp = click_cy + (rest_cy-click_cy)*p
+    # draw cursor (simple arrow pointer)
+    cxp, cyp = int(cxp), int(cyp)
+    cursor = [(cxp, cyp), (cxp, cyp+28), (cxp+8, cyp+22), (cxp+13, cyp+32), (cxp+18, cyp+30), (cxp+12, cyp+20), (cxp+22, cyp+20)]
+    td.polygon(cursor, fill=(24,24,27,255), outline=(255,255,255,255))
+
+    # footer
+    footer = str(ov.get("footer", "Source: github.com/TiElixir/blender-anything (MIT)"))
+    fy = btn_y + btn_h + 50  # >=50px gap
+    # ensure inside card
+    if fy > chh - 40:
+        fy = chh - 40
+    td.text((64, fy), footer, font=f.get("mono_xs") or f["body_m"], fill=(113,113,122,255))
+
+    _finish(frame, tile, ox, oy, ov)
+
+
 def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
     w, h = frame.size
     x, y, tw, th = _terminal_rect(cfg)
@@ -3957,6 +4119,10 @@ def draw_overlays(frame: Image.Image, cfg: dict, f: dict, t: float) -> None:
             _demo_modes_rows(frame, cfg, ov, d, f, pal)
         elif k == "caveat_pill":
             _caveat_pill(frame, cfg, ov, d, f, pal)
+        elif k == "corner_handle_tag":
+            _corner_handle_tag(frame, cfg, ov, d, f, pal)
+        elif k == "engagement_cta_card":
+            _engagement_cta_card(frame, cfg, ov, d, f, pal)
         elif k == "check":
             mascot.draw_check_badge(frame, x + tw - 34, y + 150, ov["local"])
         elif k == "star":
