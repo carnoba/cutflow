@@ -158,7 +158,46 @@ def clamp01(x): return max(0.0, min(1.0, x))
 def ease_out(t): t = clamp01(t); return 1 - (1 - t) * (1 - t)
 def ease_back(t):
     t = clamp01(t); c1 = 1.70158; c3 = c1 + 1; return 1 + c3 * pow(t - 1, 3) + c1 * pow(t - 1, 2)
+def ease_in_out_cubic(t):
+    t = clamp01(t)
+    return 4*t*t*t if t < 0.5 else 1 - pow(-2*t + 2, 3) / 2
+def ease_out_expo(t):
+    t = clamp01(t)
+    return 1 if t >= 1 else 1 - pow(2, -10 * t)
+def ease_out_back(t, s=1.65):
+    t = clamp01(t) - 1
+    return 1 + (s + 1) * t * t * t + s * t * t
+def spring(t, stiffness=180.0, damping=14.0, mass=1.0):
+    """Underdamped spring 0->1 with overshoot+settle."""
+    t = max(0.0, float(t))
+    w0 = math.sqrt(max(stiffness, 0.01) / max(mass, 0.01))
+    z = damping / (2 * math.sqrt(max(stiffness*mass, 0.01)))
+    if z >= 1:
+        return 1 - math.exp(-w0 * t)
+    wd = w0 * math.sqrt(1 - z*z)
+    return 1 - math.exp(-z*w0*t) * (math.cos(wd*t) + (z*w0/wd)*math.sin(wd*t))
+def anticipation_scale(local, impact_t=0.35, pre=0.08):
+    """Returns (sx,sy) squash/stretch around impact."""
+    if local < impact_t - pre:
+        return 1.0, 1.0
+    if local < impact_t:
+        p = (local - (impact_t-pre)) / max(pre,1e-6)
+        return 1.0 + 0.10*p, 1.0 - 0.12*p  # anticipation squash
+    p = local - impact_t
+    s = spring(p, stiffness=220, damping=16)
+    # launch stretch then settle
+    sx = 1.0 + 0.10*math.exp(-p*10) - 0.04*math.exp(-p*6)*math.sin(p*18)
+    sy = 1.0 - 0.10*math.exp(-p*10) + 0.04*math.exp(-p*6)*math.sin(p*18)
+    return sx, sy
+def cam_shake(local, impact_t, dur=0.18, mag=6.0):
+    dt = local - impact_t
+    if dt < 0 or dt > dur: return 0.0, 0.0
+    k = 1 - dt/dur
+    return math.sin(dt*90)*mag*k, math.cos(dt*110)*mag*0.6*k
 def lerp(a, b, t): return a + (b - a) * t
+def sheen_x(local, start=0.8, dur=0.9, w=W):
+    p = clamp01((local-start)/max(dur,1e-6))
+    return int(lerp(-w*0.2, w*1.2, ease_in_out_cubic(p)))
 
 
 def rr(d, box, r, fill=None, outline=None, width=1):
@@ -275,10 +314,14 @@ def draw_terminal(img: Image.Image, fnt, cmd: str, payoff: str, accent, local_t:
     d.text((x0+28, y0+102), payoff, font=fnt["mono"], fill=p_col+(p_alpha,))
 
 
-def draw_mascot(img: Image.Image, fnt, t: float, mood: str = "happy", amp: float = 0.0):
+def draw_mascot(img: Image.Image, fnt, t: float, mood: str = "happy", amp: float = 0.0, local: float = 0.0):
     cx, cy = 150, 1245
     bob = math.sin(t*2.6) * 4
     hop = abs(math.sin(t*2.6)) * 6 * (0.3 + 0.7*amp)
+    # reactive jump on beat impact
+    impact = math.exp(-max(0.0, local-0.25)*6) * (1-clamp01(local/0.25)) * 0
+    impact_hop = 10 * math.exp(-abs(local-0.35)*8) if local < 1.2 else 0
+    hop += impact_hop
     cy += bob - hop
     d = ImageDraw.Draw(img, "RGBA")
     # contact shadow
@@ -295,19 +338,17 @@ def draw_mascot(img: Image.Image, fnt, t: float, mood: str = "happy", amp: float
     d.ellipse([cx+78, cy-24+wave, cx+92, cy-10+wave], fill=(255,255,255,255), outline=(17,24,39,255), width=3)
     rr(d, [cx-52, cy-48, cx+52, cy+52], 20, fill=(255,255,255,255), outline=(17,24,39,255), width=4)
     rr(d, [cx-38, cy-28, cx+38, cy+18], 12, fill=(243,244,246,255), outline=(17,24,39,255), width=2)
-    # eyes (mood reactions)
+    # eyes (mood reactions) - pupils track up toward action
+    look = -3 + 1.5*math.sin(t*1.6)
     if mood == "surprised":
         for ex in (-16, 16):
             d.ellipse([cx+ex-8, cy-16, cx+ex+8, cy], fill=(255,255,255,255), outline=(17,24,39,255), width=2)
-            d.ellipse([cx+ex-3, cy-10, cx+ex+3, cy-4], fill=(17,24,39,255))
-    elif mood == "proud":
-        d.arc([cx-26, cy-18, cx-8, cy+2], 200, 340, fill=(17,24,39,255), width=3)
-        d.arc([cx+8, cy-18, cx+26, cy+2], 200, 340, fill=(17,24,39,255), width=3)
-    elif mood == "happy":
+            d.ellipse([cx+ex-3, cy-12+look, cx+ex+3, cy-6+look], fill=(17,24,39,255))
+    elif mood in ("proud","happy"):
         d.arc([cx-26, cy-18, cx-8, cy+2], 200, 340, fill=(17,24,39,255), width=3)
         d.arc([cx+8, cy-18, cx+26, cy+2], 200, 340, fill=(17,24,39,255), width=3)
     else:
-        # natural both-eyes blinking dots
+        # natural both-eyes blinking dots (no wink)
         blink = (int(t*2.2) % 7) == 0
         if blink:
             d.line([(cx-22,cy-8),(cx-10,cy-8)], fill=(17,24,39,255), width=3)
@@ -315,7 +356,7 @@ def draw_mascot(img: Image.Image, fnt, t: float, mood: str = "happy", amp: float
         else:
             for ex in (-16, 16):
                 d.ellipse([cx+ex-6, cy-14, cx+ex+6, cy-2], fill=(17,24,39,255))
-                d.ellipse([cx+ex-3, cy-12, cx+ex+1, cy-8], fill=(255,255,255,255))
+                d.ellipse([cx+ex-3+1, cy-12+look, cx+ex+1+1, cy-8+look], fill=(255,255,255,255))
     # mouth: 5-shape RMS lip-sync
     # shapes: 0 closed smile,1 small open,2 medium open,3 wide open,4 round O
     a = float(clamp01(amp))
@@ -1301,7 +1342,7 @@ def draw_segment_frame(seg: dict, local: float, global_t: float, fnt, amp: float
         d.text((W-68-d.textbbox((0,0),"12 PROMPTS",font=fnt["mid"])[2], 142), "12 PROMPTS", font=fnt["mid"], fill=INK+(255,))
         draw_title(d, fnt, hook["top"], hook["title"], accent)
         hook_scene(img, ImageDraw.Draw(img,"RGBA"), fnt, local, accent)
-        draw_mascot(img, fnt, global_t, mood="happy", amp=amp)
+        draw_mascot(img, fnt, global_t, mood="happy", amp=amp, local=local)
         draw_terminal(img, fnt, seg["cmd"], seg["payoff"], accent, local)
         pop = ease_back(clamp01(local/0.28))
         if pop < 0.999:
@@ -1326,7 +1367,7 @@ def draw_segment_frame(seg: dict, local: float, global_t: float, fnt, amp: float
         d.text((W-68-rw, 142), right, font=fnt["mid"], fill=INK+(255,))
         draw_title(d, fnt, None, seg["title"], accent)
         outro_scene(img, ImageDraw.Draw(img,"RGBA"), fnt, local, accent)
-        draw_mascot(img, fnt, global_t, mood="proud", amp=amp)
+        draw_mascot(img, fnt, global_t, mood="proud", amp=amp, local=local)
         draw_terminal(img, fnt, seg["cmd"], seg["payoff"], accent, local)
         pop = ease_back(clamp01(local/0.28))
         if pop < 0.999:
@@ -1363,7 +1404,7 @@ def draw_segment_frame(seg: dict, local: float, global_t: float, fnt, amp: float
         mood = 'happy'
     else:
         mood = 'neutral'
-    draw_mascot(img, fnt, global_t, mood=mood, amp=amp)
+    draw_mascot(img, fnt, global_t, mood=mood, amp=amp, local=local)
     draw_terminal(img, fnt, seg["cmd"], seg["payoff"], accent, local)
     # snappy spring pop entrance (0-0.3s) then settle
     pop = ease_back(clamp01(local/0.28))
@@ -1459,14 +1500,19 @@ def render(out_path: str | Path, work_dir: str | Path | None = None, part2: bool
     total_frames = int(total_dur * FPS)
     # build lookup
     # for each frame, find segment
+    prev_seg_idx = -1
+    prev_frame = None
+    last_frame_by_seg = {}
     for fi in range(total_frames):
         t = fi / FPS
         # find segment
         seg = planned[-1]
+        seg_idx = len(planned)-1
         local = max(0.0, t - seg["start"])
-        for s in planned:
+        for si,s in enumerate(planned):
             if s["start"] <= t < s["start"] + s["dur"] + 0.12:
                 seg = s
+                seg_idx = si
                 local = max(0.0, t - s["start"])
                 break
         # lip-sync amplitude from voice RMS
@@ -1477,7 +1523,35 @@ def render(out_path: str | Path, work_dir: str | Path | None = None, part2: bool
         else:
             amp = 0.0
         frame = draw_segment_frame(seg, local, t, fnt, amp=amp, part2=part2)
-        proc.stdin.write(frame.tobytes())
+        # whip-push transition (0.18-0.22s) between beats
+        if seg_idx > 0 and local < 0.22 and prev_frame is not None:
+            p = clamp01(local/0.20)
+            e = ease_out_expo(p)
+            canvas = Image.new("RGBA",(W,H),WHITE+(255,))
+            # outgoing: slide left + scale down + slight fade
+            out_sc = 1.0 - 0.12*e
+            ow,oh = int(W*out_sc), int(H*out_sc)
+            out_img = prev_frame.resize((ow,oh), Image.LANCZOS)
+            ox = int(-W*0.35*e + (W-ow)//2)
+            oy = (H-oh)//2
+            # smear: draw a faint stretched copy
+            if p < 0.7:
+                smear = out_img.copy()
+                sm = smear.resize((max(10,ow+int(40*(1-p))), oh), Image.LANCZOS)
+                canvas.paste(sm, (ox-int(20*(1-p)), oy), sm)
+            canvas.paste(out_img, (ox, oy), out_img)
+            # incoming: whip in from right with spring overshoot
+            in_x = int((1.0 - ease_out_back(p, s=1.25)) * (W*0.28))
+            in_sc = 0.94 + 0.06*ease_out_expo(p)
+            iw,ih = int(W*in_sc), int(H*in_sc)
+            in_img = frame.resize((iw,ih), Image.LANCZOS)
+            ixp = in_x + (W-iw)//2
+            iyp = (H-ih)//2
+            canvas.paste(in_img, (ixp,iyp), in_img)
+            frame = canvas.convert("RGBA")
+        prev_frame = frame.copy()
+        prev_seg_idx = seg_idx
+        proc.stdin.write(frame.convert("RGBA").tobytes())
     proc.stdin.close()
     rc = proc.wait()
     if rc != 0:
@@ -1561,27 +1635,27 @@ def scene_hide_api_keys(img,d,fnt,local,accent):
     d.arc([vx-12,vy-60,vx+52,vy+10], 180, 360, fill=accent+(255,), width=4)
     d.ellipse([vx+14,vy+18,vx+26,vy+30], fill=accent+(255,))
     d.text((vx-60, vy+96), "SERVER VAULT", font=fnt["bodyb"], fill=accent+(255,))
-    # key animation: shrinks and slides into vault slot, then disappears (no stray text)
+    # key animation: shrinks and slides into vault slot, then disappears (no stray 123)
     p = clamp01((local-0.4)/0.9)
     danger = local < 1.1
-    if p < 0.98:
+    if p < 0.82:
         kx = lerp(cx-230, vx-30, ease_out(p))
-        ky = lerp(cy-80, vy+0, ease_out(p))
-        kw = lerp(210, 70, ease_out(p))
+        ky = lerp(cy-80, vy+10, ease_out(p))
+        kw = lerp(210, 60, ease_out(p))
         kh = 44
         col = (239,68,68,255) if danger else (5,150,105,255)
         glow = 28 + 10*math.sin(local*10)
         if danger:
             d.ellipse([kx+kw/2-glow, ky+kh/2-glow, kx+kw/2+glow, ky+kh/2+glow], outline=(239,68,68,70), width=3)
         rr(d,[kx, ky, kx+kw, ky+kh],12,fill=(31,41,55,255),outline=col,width=3)
-        # show full key only at start; shrink to dots so no "23" peeks
-        label = "sk_live_123" if p < 0.35 else ("sk_live_" if p < 0.7 else "???")
+        # never show "123" near shackle; shrink label early
+        label = "sk_live_" if p < 0.35 else "???"
         bb = d.textbbox((0,0), label, font=fnt["mono"])
         if bb[2]-bb[0] < kw-16:
             d.text((kx+10, ky+8), label, font=fnt["mono"], fill=col)
     else:
-        # landed: check inside vault
-        d.line([(vx-10,vy+20),(vx+8,vy+40),(vx+44,vy-2)], fill=(5,150,105,255), width=5)
+        # landed: check inside vault + clunk settle
+        d.line([(vx-10,vy+24),(vx+8,vy+44),(vx+44,vy+2)], fill=(5,150,105,255), width=5)
     # danger/safe badge
     badge = "EXPOSED" if danger else "SECURED"
     bcol = (239,68,68,255) if danger else (5,150,105,255)
@@ -1592,25 +1666,34 @@ def scene_hide_api_keys(img,d,fnt,local,accent):
 
 def scene_rate_limit(img,d,fnt,local,accent):
     cx,cy=W//2,780
+    shx,shy = cam_shake(local, 0.85, dur=0.18, mag=6)
+    cx += int(shx); cy += int(shy)
     # endpoint box (hero)
     shadow_box(img,[cx+80,cy-180,cx+420,cy+180],r=24,fill=(255,255,255,255),outline=(17,24,39,255),width=4,shadow=(17,24,39,35), off=(6,6))
     d=ImageDraw.Draw(img,'RGBA')
     rr(d,[cx+80,cy-180,cx+420,cy-110],24,fill=(238,242,255,255))
-    d.text((cx+190, cy-40), "/api", font=fnt["big"], fill=INK+(255,))
-    # gate
-    gate_y = lerp(cy-200, cy-10, ease_out(clamp01((local-0.8)/0.5)))
-    shadow_box(img,[cx+20, gate_y-80, cx+70, gate_y+80],r=10,fill=accent+(255,),outline=(17,24,39,255),width=3,shadow=(17,24,39,30), off=(4,4))
+    d.text((cx+190, cy-80), "/api", font=fnt["big"], fill=INK+(255,))
+    # gate drops fast with squash/stretch
+    drop = clamp01((local-0.6)/0.25)
+    gate_y = lerp(cy-240, cy-10, ease_out_expo(drop))
+    sxg, syg = (1.10,0.88) if 0.55 < local < 0.7 else (1.0,1.0)
+    gw,gh = int(50*sxg), int(160*syg)
+    shadow_box(img,[cx+20, gate_y-gh//2, cx+20+gw, gate_y+gh//2],r=10,fill=accent+(255,),outline=(17,24,39,255),width=3,shadow=(17,24,39,30), off=(4,4))
     d=ImageDraw.Draw(img,'RGBA')
-    # pulsing badge
+    # rolling counter 999/s -> 60/min
+    count_p = ease_in_out_cubic(clamp01((local-0.4)/1.0))
+    val = int(lerp(999, 60, count_p))
+    label = f"{val}/min" if count_p > 0.5 else f"{val}/s"
     pulse = 1 + 0.05*math.sin(local*6)
-    bw2,bh2=int(110*pulse),int(52*pulse)
-    rr(d,[cx-20-bw2//2, gate_y-140-bh2//2, cx-20+bw2//2, gate_y-140+bh2//2],14,fill=(254,243,199,255),outline=(17,24,39,255),width=3)
-    d.text((cx-58, gate_y-154), "60/min", font=fnt["bodyb"], fill=accent+(255,))
+    bw2,bh2=int(132*pulse),int(54*pulse)
+    rr(d,[cx-30-bw2//2, gate_y-150-bh2//2, cx-30+bw2//2, gate_y-150+bh2//2],14,fill=(254,243,199,255),outline=(17,24,39,255),width=3)
+    bb=d.textbbox((0,0),label,font=fnt["bodyb"])
+    d.text((cx-30-(bb[2]-bb[0])/2, gate_y-164), label, font=fnt["bodyb"], fill=accent+(255,))
     # bot arrows
     for i in range(12):
         t = (local*1.2 + i*0.1) % 1.0
         x = lerp(cx-420, cx+20, t)
-        y = cy-140 + (i%6)*58 + math.sin(local*3+i)*6
+        y = cy-140 + (i%6)*56 + math.sin(local*3+i)*6
         is_bot = i%3==0
         blocked = x > cx+0 and local > 0.8 and is_bot
         col = (239,68,68,230) if is_bot else (5,150,105,230)
@@ -1621,14 +1704,13 @@ def scene_rate_limit(img,d,fnt,local,accent):
         else:
             d.line([(x-26,y),(x+16,y)], fill=col, width=5)
             d.polygon([(x+16,y-10),(x+34,y),(x+16,y+10)], fill=col)
-    # clean stream after gate
-    if local>1.0:
+    # clean stream after gate (BELOW /api label, never crossing)
+    if local>0.9:
         for i in range(5):
             t=(local*0.8+i*0.2)%1.0
             x=lerp(cx+120,cx+380,t)
-            y=cy+math.sin(local*2+i)*20
+            y=cy+80+math.sin(local*2+i)*16
             d.ellipse([x-8,y-8,x+8,y+8], fill=(5,150,105,230))
-
 
 def scene_spam_guard(img,d,fnt,local,accent):
     cx,cy=W//2,780
@@ -1766,8 +1848,8 @@ def scene_safe_uploads(img,d,fnt,local,accent):
         scanned = abs(scan_x - fx) < 70 or local>1.0
         if scanned:
             if good:
-                # checkmark with padding (well right of filename)
-                d.line([(fx+78,fy+2+bob),(fx+92,fy+18+bob),(fx+122,fy-16+bob)], fill=(5,150,105,255), width=5)
+                # checkmark with padding (well right of filename, no overlap on g)
+                d.line([(fx+96,fy+2+bob),(fx+110,fy+18+bob),(fx+140,fy-16+bob)], fill=(5,150,105,255), width=5)
             else:
                 bxoff = 84
                 d.line([(fx+bxoff,fy-16+bob),(fx+bxoff+28,fy+16+bob)], fill=(239,68,68,255), width=5)
@@ -2031,25 +2113,36 @@ def scene_p2_outro(img,d,fnt,local,accent):
             if clicked:
                 cxk=tx+(bb[2]-bb[0])+30
                 d.line([(cxk-14,fy+46),(cxk-2,fy+60),(cxk+22,fy+28)], fill=(255,255,255,255), width=5)
-    # animated cursor clicking FOLLOW
-    # moves in, clicks at ~1.7s, moves away
+    # animated cursor clicking FOLLOW (bezier arc, not straight line)
+    def _bez(p0,p1,p2,t):
+        u=1-t
+        return (u*u*p0[0]+2*u*t*p1[0]+t*t*p2[0], u*u*p0[1]+2*u*t*p1[1]+t*t*p2[1])
+    # target: right of FOLLOWING G
+    label_ref = "FOLLOWING"
+    bb_ref=d.textbbox((0,0),label_ref,font=fnt["mid"])
+    tx_ref = cx-(bb_ref[2]-bb_ref[0])/2 - 22
+    g_right = tx_ref + (bb_ref[2]-bb_ref[0])  # right edge of text
+    rest_x = g_right + 72  # >=36px right of G
+    rest_y = fy + 150
+    click_x, click_y = cx+30, fy+42
     tcur = local
     if tcur < 1.7:
-        cux = lerp(cx+260, cx+80, ease_out(clamp01((tcur-0.8)/0.7)))
-        cuy = lerp(fy+160, fy+40, ease_out(clamp01((tcur-0.8)/0.7)))
+        p = ease_out(clamp01((tcur-0.8)/0.7))
+        cux,cuy = _bez((cx+280, fy+180), (cx+260, fy-40), (click_x,click_y), p)
         press = 0
     elif tcur < 2.0:
-        cux, cuy = cx+80, fy+40 + (4 if int(tcur*10)%2==0 else 0)
+        cux, cuy = click_x, click_y + (4 if int(tcur*12)%2==0 else 0)
         press = 1
     else:
-        cux = lerp(cx+80, cx+260, ease_out(clamp01((tcur-2.0)/0.4)))
-        cuy = lerp(fy+40, fy+150, ease_out(clamp01((tcur-2.0)/0.4)))
+        p = ease_out(clamp01((tcur-2.0)/0.45))
+        cux,cuy = _bez((click_x,click_y), (cx+180, fy-20), (rest_x,rest_y), p)
         press = 0
     if local > 0.7:
         cursor=[(cux,cuy),(cux,cuy+40),(cux+12,cuy+30),(cux+20,cuy+46),(cux+28,cuy+42),(cux+18,cuy+26),(cux+34,cuy+26)]
         d.polygon(cursor, fill=(17,24,39,255), outline=(255,255,255,255))
         if press:
             d.ellipse([cux-18,cuy-18,cux+18,cuy+18], outline=(124,58,237,180), width=3)
+            d.ellipse([cux-28,cuy-28,cux+28,cuy+28], outline=(124,58,237,100), width=2)
 
 SCENE_FUNCS_P2 = [
     scene_hide_api_keys, scene_rate_limit, scene_spam_guard,
@@ -2062,9 +2155,14 @@ SCENE_FUNCS_P2 = [
 def main():
     part2 = "--part2" in sys.argv
     v2 = "--v2" in sys.argv
+    v3 = "--v3" in sys.argv
     if part2:
-        name = "ai_app_12_prompts_part2_white_v2.mp4" if v2 else "ai_app_12_prompts_part2_white.mp4"
-        workname = "work_part2_v2" if v2 else "work_part2"
+        if v3:
+            name, workname = "ai_app_12_prompts_part2_white_v3.mp4", "work_part2_v3"
+        elif v2:
+            name, workname = "ai_app_12_prompts_part2_white_v2.mp4", "work_part2_v2"
+        else:
+            name, workname = "ai_app_12_prompts_part2_white.mp4", "work_part2"
         out = Path(r"F:\agentic-videos\exports") / name
         work = Path(r"F:\agentic-videos\exports\ai_app_12_prompts_assets") / workname
         report = render(out, work, part2=True)

@@ -26,3 +26,20 @@ def test_prompt_list_reel_tts_not_truncated():
             assert beat >= 2.0
         else:
             assert beat >= 1.6
+
+
+def test_prompt_list_reel_motion_helpers():
+    from cutflow.explainer.prompt_list_reel import spring, ease_out_back, ease_in_out_cubic, ease_out_expo, anticipation_scale, cam_shake
+    assert 0.9 < spring(0.6, stiffness=180, damping=14) < 1.1
+    assert abs(spring(0.0)) < 0.01
+    for fn in (ease_out_back, ease_in_out_cubic, ease_out_expo):
+        assert abs(fn(0.0) - 0.0) < 1e-6
+        assert abs(fn(1.0) - 1.0) < 1e-6
+    sx, sy = anticipation_scale(0.32, impact_t=0.35, pre=0.08)
+    assert sx > 1.0 and sy < 1.0
+    sx2, sy2 = anticipation_scale(1.0, impact_t=0.35, pre=0.08)
+    assert abs(sx2 - 1.0) < 0.15
+    dx, dy = cam_shake(0.1, impact_t=0.05, dur=0.18, mag=6)
+    assert abs(dx) > 0 or abs(dy) > 0
+    dx2, dy2 = cam_shake(0.5, impact_t=0.05, dur=0.18, mag=6)
+    assert dx2 == 0.0 and dy2 == 0.0
