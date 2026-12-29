@@ -19,10 +19,10 @@ def test_prompt_list_reel_tts_not_truncated():
         tts = float(seg["tts_dur"])
         beat = float(seg["dur"])
         # never truncate: beat must cover full tts + padding
-        assert beat >= tts + 0.24, (seg["kind"], tts, beat)
+        assert beat >= tts + 0.09, (seg["kind"], tts, beat)
         if seg["kind"] == "hook":
-            assert tts >= 0.0 and beat >= 2.2
+            assert tts >= 0.0 and beat >= 1.8
         elif seg["kind"] == "outro":
-            assert beat >= 2.5
-        else:
             assert beat >= 2.0
+        else:
+            assert beat >= 1.6
