@@ -124,6 +124,56 @@ def F():
 def tw(d,text,font):
     b=d.textbbox((0,0),text,font=font); return b[2]-b[0], b[3]-b[1]
 
+PILL_AUDIT = []
+
+def draw_auto_pill(draw, x, y, text, font, fill, border, text_color, pad_x=20, pad_y=10, radius=None, align="left", max_x=None):
+    """Auto-sized pill. Records bounds for audit."""
+    bbox = draw.textbbox((0,0), text, font=font)
+    tw_ = bbox[2]-bbox[0]
+    th_ = bbox[3]-bbox[1]
+    w = tw_ + 2*pad_x
+    h = th_ + 2*pad_y
+    if align == "right" and max_x is not None:
+        x = max_x - w
+    if align == "center":
+        x = x - w/2
+    # clamp
+    if max_x is not None and x + w > max_x:
+        x = max_x - w
+    if x < 0: x = 0
+    r = radius if radius is not None else max(8, h//2)
+    draw.rounded_rectangle([x,y,x+w,y+h], radius=r, fill=fill, outline=border, width=2)
+    tx = x + pad_x - bbox[0]
+    ty = y + pad_y - bbox[1]
+    draw.text((tx,ty), text, font=font, fill=text_color)
+    pill_box = (x,y,x+w,y+h)
+    text_box = (tx+bbox[0], ty+bbox[1], tx+bbox[2], ty+bbox[3])
+    h_pad = min(text_box[0]-pill_box[0], pill_box[2]-text_box[2])
+    v_pad = min(text_box[1]-pill_box[1], pill_box[3]-text_box[3])
+    PILL_AUDIT.append({'text':text,'pill_box':pill_box,'text_box':text_box,'min_h_padding_px':float(h_pad),'min_v_padding_px':float(v_pad)})
+    if h_pad < 8:
+        raise ValueError(f"pill overflow: {text} h_pad={h_pad}")
+    return pill_box
+
+def draw_wrapped_text(draw, text, font, max_width, x, y, line_gap=6, color=(17,24,39,255), max_lines=2):
+    words=text.split()
+    lines=[]; cur=''
+    for w in words:
+        test = (cur + ' ' + w).strip()
+        if draw.textbbox((0,0), test, font=font)[2] <= max_width:
+            cur=test
+        else:
+            if cur: lines.append(cur)
+            cur=w
+    if cur: lines.append(cur)
+    lines=lines[:max_lines]
+    yy=y
+    for line in lines:
+        draw.text((x,yy), line, font=font, fill=color)
+        bb=draw.textbbox((x,yy), line, font=font)
+        yy = bb[3] + line_gap
+    return yy
+
 def ffmpeg():
     here = Path(__file__).resolve()
     for c in [here.parents[2] / "bin" / "ffmpeg.exe", here.parents[2] / "bin" / "ffmpeg"]:
@@ -362,7 +412,8 @@ def draw_mascot(img, fnt, t, act_idx, amp, local):
     # visor screen
     rr(d,[cx-40,cy-28,cx+40,cy+18],14,fill=(30,41,59,255),outline=(17,24,39,255),width=2)
     look = -2 + 1.2*math.sin(t*1.5)
-    if act_idx in (1,2,3):
+    surprised = act_idx in (1,2,3) or (act_idx==0 and local>2.7)
+    if surprised:
         # surprised O O
         for ex in (-14,14):
             d.ellipse([cx+ex-7,cy-14,cx+ex+7,cy], fill=(255,255,255,255), outline=(148,163,184,255), width=1)
@@ -453,45 +504,42 @@ def scene1(inner, d, fnt, local, t):
     # dashboard
     d.text((40,30), "Dashboard", font=fnt["mid"], fill=INK+(255,))
     # metrics
-    rr(d,[40,110,420,260],18,fill=(248,250,252,255),outline=(229,231,235,255),width=2)
-    d.text((64,130), "Bill today", font=fnt["small"], fill=MUTED+(255,))
-    d.text((64,180), "$0.00", font=fnt["mid"], fill=INK+(255,))
-    rr(d,[450,110,860,260],18,fill=(248,250,252,255),outline=(229,231,235,255),width=2)
-    d.text((474,130), "Attacks", font=fnt["small"], fill=MUTED+(255,))
-    d.text((474,180), "0", font=fnt["mid"], fill=INK+(255,))
-    rr(d,[40,300,860,430],18,fill=(255,255,255,255),outline=(229,231,235,255),width=2)
-    d.text((64,330), "PRO PLAN", font=fnt["bodyb"], fill=INK+(255,))
-    d.text((64,378), "$49 / month", font=fnt["small"], fill=MUTED+(255,))
+    rr(d,[40,110,420,270],18,fill=(248,250,252,255),outline=(229,231,235,255),width=2)
+    d.text((64,132), "Bill today", font=fnt["small"], fill=MUTED+(255,))
+    d.text((64,186), "$0.00", font=fnt["mid"], fill=INK+(255,))
+    rr(d,[450,110,860,270],18,fill=(248,250,252,255),outline=(229,231,235,255),width=2)
+    d.text((474,132), "Attacks", font=fnt["small"], fill=MUTED+(255,))
+    d.text((474,186), "0", font=fnt["mid"], fill=INK+(255,))
+    rr(d,[40,310,860,450],18,fill=(255,255,255,255),outline=(229,231,235,255),width=2)
+    d.text((64,342), "PRO PLAN", font=fnt["bodyb"], fill=INK+(255,))
+    d.text((64,392), "$49 / month", font=fnt["small"], fill=MUTED+(255,))
     # deploy bar
     p = clamp01(local/2.0)
-    rr(d,[40,500,860,560],14,fill=(243,244,246,255),outline=(229,231,235,255),width=2)
-    rr(d,[40,500,40+int(820*p),560],14,fill=(37,99,235,220))
-    d.text((60,572), f"Deploying... {int(p*100)}%", font=fnt["small"], fill=MUTED+(255,))
-    if p>0.95:
-        pulse=6*abs(math.sin(t*3))
-        rr(d,[700- pulse,610-pulse/2,860+pulse,670+pulse/2],18,fill=(220,252,231,255),outline=(5,150,105,255),width=3)
-        d.text((740,624), "LIVE", font=fnt["bodyb"], fill=(5,150,105,255))
-    # subtle chart line
-    for i in range(20):
-        x=60+i*38
-        y=730 - int(20*math.sin(i*0.4 + t*0.8)) - int(i*1.2)
-        x2=60+(i+1)*38
-        y2=730 - int(20*math.sin((i+1)*0.4 + t*0.8)) - int((i+1)*1.2)
-        if i<19: d.line([(x,y),(x2,y2)], fill=(147,197,253,180), width=3)
+    rr(d,[40,500,860,562],14,fill=(243,244,246,255),outline=(229,231,235,255),width=2)
+    rr(d,[40,500,40+int(820*p),562],14,fill=(37,99,235,220))
+    d.text((60,576), f"Deploying... {int(p*100)}%", font=fnt["small"], fill=MUTED+(255,))
+    # sparkline (taller, thicker, subtle fill)
+    pts=[]
+    for i in range(24):
+        x=60+i*33
+        y=740 - int(34*math.sin(i*0.35 + t*0.8)) - int(i*1.5)
+        pts.append((x,y))
+    if len(pts)>1:
+        d.line(pts, fill=(96,165,250,220), width=4)
+        poly = pts + [(pts[-1][0],760),(pts[0][0],760)]
+        d.polygon(poly, fill=(219,234,254,120))
 
 def scene2(inner, d, fnt, local, t):
     # GitHub-like view
     d.rectangle([0,0,INNER_W,72], fill=(246,248,250,255))
     d.line([(0,72),(INNER_W,72)], fill=(209,213,219,255), width=1)
     d.text((24,20), "you / paymate", font=fnt["bodyb"], fill=(37,99,235,255))
-    rr(d,[640,16,760,54],8,fill=(254,226,226,255),outline=(220,38,38,255),width=2)
-    d.text((658,22), "Public", font=fnt["smallb"], fill=(220,38,38,255))
+    draw_auto_pill(d, 0, 16, "Public", fnt["smallb"], (254,226,226,255), (220,38,38,255), (220,38,38,255), pad_x=16, pad_y=6, align="right", max_x=900)
     # file tabs
     rr(d,[24,92,140,132],8,fill=(255,255,255,255),outline=(209,213,219,255),width=1)
     d.text((48,100), ".env", font=fnt["smallb"], fill=(220,38,38,255))
     # code area
     rr(d,[24,150,900,560],12,fill=(255,255,255,255),outline=(209,213,219,255),width=2)
-    # line numbers bg
     d.rectangle([24,150,90,560], fill=(248,250,252,255))
     d.line([(90,150),(90,560)], fill=(229,231,235,255), width=1)
     lines=[
@@ -513,81 +561,73 @@ def scene2(inner, d, fnt, local, t):
     beam_y = 180 + 2*58 + 16
     bx = 110 + int(680*scan_p)
     if local>0.6:
-        d.line([(110,beam_y),(bx,beam_y)], fill=(220,38,38,160), width=3)
-        d.ellipse([bx-10,beam_y-10,bx+10,beam_y+10], outline=(220,38,38,220), width=2)
-        d.line([(bx-22,beam_y),(bx+22,beam_y)], fill=(220,38,38,120), width=1)
-        d.line([(bx,beam_y-22),(bx,beam_y+22)], fill=(220,38,38,120), width=1)
-    # match callout
+        d.line([(110,beam_y),(bx,beam_y)], fill=(220,38,38,140), width=2)
+        d.ellipse([bx-10,beam_y-10,bx+10,beam_y+10], outline=(220,38,38,200), width=2)
+        d.line([(bx-22,beam_y),(bx+22,beam_y)], fill=(220,38,38,100), width=1)
+        d.line([(bx,beam_y-22),(bx,beam_y+22)], fill=(220,38,38,100), width=1)
+    # match callout (below line 6 / banner row, not over key)
     if local>1.8:
-        rr(d,[560,250,860,298],10,fill=(254,226,226,255),outline=(220,38,38,255),width=2)
-        d.text((576,260), "BOT SCANNER MATCH: 1.8s", font=fnt["smallb"], fill=(220,38,38,255))
-    # EXPOSED stamp (safely inside)
+        draw_auto_pill(d, 0, 588, "BOT SCANNER MATCH: 1.8s", fnt["smallb"], (254,226,226,255), (220,38,38,255), (220,38,38,255), pad_x=18, pad_y=8, align="right", max_x=900)
+    # EXPOSED stamp (below code block, in open bottom margin)
     if local>2.4:
-        shx,shy = cam_shake(local,2.5,dur=0.18,mag=5)
-        stamp=Image.new('RGBA',(420,150),(0,0,0,0))
+        shx,shy = cam_shake(local,2.5,dur=0.18,mag=4)
+        stamp=Image.new('RGBA',(420,140),(0,0,0,0))
         sd=ImageDraw.Draw(stamp,'RGBA')
-        rr(sd,[10,10,410,140],14,fill=(254,226,226,235),outline=(220,38,38,255),width=5)
-        sd.text((80,52), "EXPOSED", font=fnt["mid"], fill=(220,38,38,255))
-        stamp=stamp.rotate(-10, expand=1, resample=Image.BICUBIC)
-        inner.alpha_composite(stamp,(int(300+shx), int(420+shy)))
+        draw_auto_pill(sd, 10, 10, "EXPOSED", fnt["mid"], (254,226,226,235), (220,38,38,255), (220,38,38,255), pad_x=34, pad_y=18, radius=14)
+        stamp=stamp.rotate(-8, expand=1, resample=Image.BICUBIC)
+        inner.alpha_composite(stamp,(int(260+shx), int(620+shy)))
     # pulsing radar ring
     if local>1.2:
         rr0 = 30 + ((local*100)%140)
-        alpha=max(0,120-int(rr0*0.7))
+        alpha=max(0,100-int(rr0*0.6))
         d.ellipse([420-rr0,296-rr0,420+rr0,296+rr0], outline=(220,38,38,alpha), width=2)
 
 def scene3(inner, d, fnt, local, t):
-    # 2-column / split layout inside inner
     # top: logs
-    rr(d,[24,20,900,330],16,fill=(15,23,42,255),outline=(51,65,85,255),width=2)
+    rr(d,[24,20,900,310],16,fill=(15,23,42,255),outline=(51,65,85,255),width=2)
     d.text((44,36), "Live requests", font=fnt["smallb"], fill=(148,163,184,255))
-    rr(d,[690,32,880,66],10,fill=(127,29,29,255),outline=(239,68,68,255),width=2)
-    pulse = "10,000 req/min" if int(t*2)%2==0 else "10,000 req/min"
-    d.text((704,40), pulse, font=fnt["tiny2"], fill=(252,165,165,255))
-    # scrolling logs
+    draw_auto_pill(d, 0, 32, "10,000 req/min", fnt["tiny2"], (127,29,29,255), (239,68,68,255), (252,165,165,255), pad_x=14, pad_y=6, align="right", max_x=880)
     base = int(local*8)
-    for i in range(7):
+    for i in range(6):
         ln = base + i
-        yy = 86 + i*32
+        yy = 84 + i*34
         txt = f"POST /api/ai   200 OK   ({10 + (ln*7)%30}ms)   bot-{1000+ln%90}"
         col = (252,165,165,255) if i%3==0 else (203,213,225,255)
         d.text((44,yy), txt, font=fnt["tiny2"], fill=col)
-    # bottom chart + gauge
-    d.text((24,352), "Usage cost", font=fnt["smallb"], fill=INK+(255,))
-    # chart area
-    rr(d,[24,390,640,760],16,fill=(255,255,255,255),outline=(229,231,235,255),width=2)
-    # gridlines
-    for gy in [450,520,590,660,730]:
+    # bottom chart + gauge (larger)
+    d.text((24,335), "Usage cost", font=fnt["smallb"], fill=INK+(255,))
+    rr(d,[24,370,640,760],16,fill=(255,255,255,255),outline=(229,231,235,255),width=2)
+    for gy in [430,500,570,640,710]:
         d.line([(44,gy),(620,gy)], fill=(243,244,246,255), width=1)
-    # rising line
     p = clamp01(local/4.0)
     pts=[]
-    npts=30
-    for i in range(npts):
-        frac=i/(npts-1)
+    for i in range(30):
+        frac=i/29
         x=44+frac*560
-        # rising curve
         yv = (frac**1.8) * (0.3 + 0.7*p)
-        y=730 - yv*260
+        y=730 - yv*280
         pts.append((x,y))
     if len(pts)>1:
         d.line(pts, fill=(239,68,68,255), width=4)
-        # fill
         poly = pts + [(pts[-1][0],730),(pts[0][0],730)]
         d.polygon(poly, fill=(254,226,226,180))
-        # tip dot
         d.ellipse([pts[-1][0]-7,pts[-1][1]-7,pts[-1][0]+7,pts[-1][1]+7], fill=(239,68,68,255))
-    # rolling value
     val = int(lerp(0,4200, ease_in_out_cubic(clamp01(local/3.8))))
-    d.text((44,404), f"${val:,}", font=fnt["mid"], fill=(220,38,38,255))
-    d.text((260,420), "and rising", font=fnt["small"], fill=MUTED+(255,))
-    # thermometer gauge (contained)
-    gx,gy0 = 700,420
-    rr(d,[gx,gy0,gx+70,gy0+300],20,fill=(243,244,246,255),outline=(17,24,39,255),width=3)
-    fillh=int(260*clamp01(val/4200))
-    rr(d,[gx+10,gy0+290-fillh,gx+60,gy0+292],12,fill=(239,68,68,255))
-    d.ellipse([gx-2,gy0+276,gx+72,gy0+350], fill=(239,68,68,255), outline=(17,24,39,255), width=3)
-    # steam puffs
+    d.text((44,386), f"${val:,}", font=fnt["mid"], fill=(220,38,38,255))
+    if val >= 4000:
+        draw_auto_pill(d, 260, 390, "NO LIMIT HIT!", fnt["smallb"], (254,226,226,255), (220,38,38,255), (220,38,38,255), pad_x=16, pad_y=8)
+    else:
+        d.text((260,404), "and rising", font=fnt["small"], fill=MUTED+(255,))
+    # thermometer
+    gx,gy0 = 700,400
+    rr(d,[gx,gy0,gx+70,gy0+320],20,fill=(243,244,246,255),outline=(17,24,39,255),width=3)
+    for tick,lab in [(0,"$0"),(130,"$2K"),(260,"$4K")]:
+        ty = gy0+300-tick
+        d.line([(gx-10,ty),(gx,ty)], fill=(107,114,128,255), width=2)
+        d.text((gx-54,ty-10), lab, font=fnt["tiny2"], fill=MUTED+(255,))
+    fillh=int(280*clamp01(val/4200))
+    rr(d,[gx+10,gy0+300-fillh,gx+60,gy0+302],12,fill=(239,68,68,255))
+    d.ellipse([gx-2,gy0+286,gx+72,gy0+360], fill=(239,68,68,255), outline=(17,24,39,255), width=3)
     if val>1500:
         for i in range(3):
             py = gy0+30 - ((t*50+i*35)%100)
@@ -598,40 +638,36 @@ def scene3(inner, d, fnt, local, t):
 def scene4(inner, d, fnt, local, t):
     # Top checkout pane y_in 0..315
     d.rectangle([0,0,INNER_W,315], fill=(255,255,255,255))
-    d.text((40,24), "Checkout", font=fnt["smallb"], fill=MUTED+(255,))
-    rr(d,[40,60,892,280],20,fill=(255,255,255,255),outline=(229,231,235,255),width=2)
-    d.text((74,92), "PRO PLAN", font=fnt["bodyb"], fill=INK+(255,))
-    d.text((74,132), "Everything you need to ship fast", font=fnt["small"], fill=MUTED+(255,))
+    d.text((40,20), "Checkout", font=fnt["smallb"], fill=MUTED+(255,))
+    rr(d,[40,52,892,300],20,fill=(255,255,255,255),outline=(229,231,235,255),width=2)
+    d.text((74,76), "PRO PLAN", font=fnt["bodyb"], fill=INK+(255,))
+    d.text((74,112), "Everything you need to ship fast", font=fnt["small"], fill=MUTED+(255,))
     # price
     price = "$49" if local < 3.0 else "$0"
     pcol = (17,24,39,255) if local < 3.0 else (220,38,38,255)
-    d.text((74,186), price, font=fnt["big"], fill=pcol)
-    d.text((200,208), "/ month", font=fnt["body"], fill=MUTED+(255,))
+    d.text((74,156), price, font=fnt["big"], fill=pcol)
+    d.text((200,178), "/ month", font=fnt["body"], fill=MUTED+(255,))
     # buy button
-    btn_fill = (37,99,235,255)
-    if local>4.4: btn_fill=(29,78,216,255)
-    rr(d,[560,186,840,254],14,fill=btn_fill,outline=(17,24,39,255),width=2)
+    btn_fill = (37,99,235,255) if local < 4.4 else (29,78,216,255)
+    rr(d,[560,150,840,218],14,fill=btn_fill,outline=(17,24,39,255),width=2)
     btw,_=tw(d,"BUY NOW",fnt["bodyb"])
-    d.text((560+(280-btw)/2,204), "BUY NOW", font=fnt["bodyb"], fill=(255,255,255,255))
+    d.text((560+(280-btw)/2,168), "BUY NOW", font=fnt["bodyb"], fill=(255,255,255,255))
 
     # devtools panel slides up
     panel_y = 315
-    slide = ease_out_back(clamp01((local-1.0)/0.5),1.1)
-    panel_top = int(lerp(INNER_H, panel_y, slide)) if local>1.0 else INNER_H
+    panel_top = int(lerp(INNER_H, panel_y, ease_out_back(clamp01((local-1.0)/0.5),1.1))) if local>1.0 else INNER_H
     if local>1.0:
-        # panel bg
         d.rectangle([0,panel_top,INNER_W,INNER_H], fill=(255,255,255,255))
         d.line([(0,panel_top),(INNER_W,panel_top)], fill=(203,213,219,255), width=2)
         # tab strip
         ty0 = panel_top
         d.rectangle([0,ty0,INNER_W,ty0+46], fill=(243,244,246,255))
         d.line([(0,ty0+46),(INNER_W,ty0+46)], fill=(209,213,219,255), width=1)
-        # icons/text
         d.text((16,ty0+12), "[->]", font=fnt["tiny2"], fill=(107,114,128,255))
         tabs=["Elements","Console","Sources","Network"]
         tx=86
-        for i,tab in enumerate(tabs):
-            col = (37,99,235,255) if tab=="Elements" and local<4.4 else ((37,99,235,255) if tab=="Network" and local>=4.4 else (75,85,99,255))
+        for tab in tabs:
+            col = (37,99,235,255) if (tab=="Elements" and local<4.4) else ((37,99,235,255) if (tab=="Network" and local>=4.4) else (75,85,99,255))
             d.text((tx,ty0+12), tab, font=fnt["small"], fill=col)
             tww,_=tw(d,tab,fnt["small"])
             if (tab=="Elements" and local<4.4) or (tab=="Network" and local>=4.4):
@@ -640,7 +676,6 @@ def scene4(inner, d, fnt, local, t):
         # left DOM pane
         split_x = 610
         d.line([(split_x,ty0+46),(split_x,INNER_H)], fill=(229,231,235,255), width=1)
-        # DOM lines
         dom_y = ty0+62
         dom = [
             ('  <div class="checkout-card">',(124,58,237,255)),
@@ -653,19 +688,16 @@ def scene4(inner, d, fnt, local, t):
             ('    <button class="btn-buy">BUY NOW</button>',(124,58,237,255)),
             ('  </div>',(124,58,237,255)),
         ]
-        # edit animation
         edited = local >= 3.4
         for i,(line,col) in enumerate(dom):
             yy = dom_y + i*40
             if yy > INNER_H-30: break
             if i==4:
-                # highlight row
                 row_col = (219,234,254,255) if (1.6 < local < 4.4) else None
                 if row_col: d.rectangle([8,yy-4,split_x-8,yy+32], fill=row_col)
                 if edited:
                     line = '      <span class="price">0</span>'
                 d.text((16,yy), line, font=fnt["mono"], fill=(220,38,38,255) if edited else col)
-                # caret
                 if 2.6 < local < 3.4:
                     caret_x = 16 + tw(d,'      <span class="price">4',fnt["mono"])[0]
                     if int(local*4)%2==0:
@@ -680,54 +712,47 @@ def scene4(inner, d, fnt, local, t):
         style = [".price {", "  font-size: 32px;", "  font-weight: 700;", "  color: #111827;", "}"]
         for i,sl in enumerate(style):
             d.text((sx0, dom_y+50+i*34), sl, font=fnt["tiny2"], fill=(75,85,99,255))
+        if local>3.2:
+            draw_auto_pill(d, 0, INNER_H-58, "Edit as HTML: $49 -> $0", fnt["tiny2"], (255,255,255,255), (209,213,219,255), (75,85,99,255), pad_x=14, pad_y=6, align="right", max_x=INNER_W-20)
 
-        # blue highlight box on top $49 when inspecting
+        # blue highlight box on top $49 (translucent, readable)
         if 1.6 < local < 4.2:
-            # highlight price on top pane
-            d.rectangle([74,186,190,250], outline=(2,132,199,255), width=2)
-            d.rectangle([74,186,190,250], fill=(14,165,233,40))
-            rr(d,[74,252,360,286],6,fill=(2,132,199,255))
-            d.text((84,258), "span.price | 68x34 | #111827", font=fnt["tiny2"], fill=(255,255,255,255))
+            overlay = Image.new('RGBA',(120,56),(14,165,233,42))
+            inner.alpha_composite(overlay,(72,150))
+            d=ImageDraw.Draw(inner,'RGBA')
+            d.rectangle([72,150,192,206], outline=(2,132,199,255), width=2)
+            # tooltip below $49 but above devtools panel
+            tip_y = 228
+            if tip_y < panel_top - 34:
+                draw_auto_pill(d, 74, tip_y, "span.price | 68x34 | #111827", fnt["tiny2"], (2,132,199,255), (2,132,199,255), (255,255,255,255), pad_x=10, pad_y=6)
 
     # cursor animation
     if local > 0.4:
         if local < 1.2:
-            p=clamp01((local-0.4)/0.8)
-            cux=lerp(760,120,p); cuy=lerp(120,220,p)
+            p=clamp01((local-0.4)/0.8); cux=lerp(760,120,p); cuy=lerp(120,180,p)
         elif local < 2.6:
-            cux,cuy=120,220
+            # park off text while inspecting/editing
+            cux,cuy=300,260
         elif local < 4.2:
-            p=clamp01((local-2.6)/0.8)
-            cux=lerp(120,700,p); cuy=lerp(220,220,p)
+            p=clamp01((local-2.6)/0.8); cux=lerp(300,700,p); cuy=lerp(260,184,p)
         elif local < 4.6:
-            cux,cuy=700,220 + (3 if int(local*10)%2==0 else 0)
+            cux,cuy=700,184 + (3 if int(local*10)%2==0 else 0)
         else:
-            p=clamp01((local-4.6)/0.6)
-            cux=lerp(700,820,p); cuy=lerp(220,280,p)
+            # rest >=36px right of PRO UNLOCKED pill (pill ends around 860)
+            p=clamp01((local-4.6)/0.6); cux=lerp(700,900,p); cuy=lerp(184,250,p)
         cursor=[(cux,cuy),(cux,cuy+34),(cux+10,cuy+26),(cux+16,cuy+38),(cux+22,cuy+36),(cux+15,cuy+24),(cux+28,cuy+24)]
         d.polygon(cursor, fill=(17,24,39,255), outline=(255,255,255,255))
 
-    # aftermath stamp in top pane clean area
+    # aftermath in dedicated result strip below BUY NOW (no overlap)
     if local > 4.8:
         if local < 5.1:
-            # small glitch
-            d.rectangle([40,60,892,70], fill=(255,0,0,60))
-            d.rectangle([40,270,892,280], fill=(0,120,255,60))
-        rr(d,[420,232,620,278],10,fill=(254,226,226,240),outline=(220,38,38,255),width=3)
-        d.text((440,242), "PAID: $0.00", font=fnt["smallb"], fill=(220,38,38,255))
-        rr(d,[640,232,860,278],10,fill=(220,252,231,240),outline=(5,150,105,255),width=3)
-        d.text((656,242), "PRO UNLOCKED", font=fnt["smallb"], fill=(5,150,105,255))
-    # continuous motion (caret blink / cursor drift) to avoid freeze
-    blink_x = 700 + math.sin(t*2.2)*18
-    blink_y = 220 + math.cos(t*1.7)*10
-    cursor=[(blink_x,blink_y),(blink_x,blink_y+34),(blink_x+10,blink_y+26),(blink_x+16,blink_y+38),(blink_x+22,blink_y+36),(blink_x+15,blink_y+24),(blink_x+28,blink_y+24)]
-    d.polygon(cursor, fill=(17,24,39,255), outline=(255,255,255,255))
-    # pulsing network dot
-    if local > 4.0:
-        pr = 4 + 2*math.sin(t*6)
-        py_dot = 339 if local<=1.0 else 339
-        d.ellipse([520-pr, 339-pr, 520+pr, 339+pr], fill=(239,68,68,200))
-
+            d.rectangle([40,52,892,62], fill=(255,0,0,60))
+            d.rectangle([40,290,892,300], fill=(0,120,255,60))
+        draw_auto_pill(d, 430, 232, "PAID: $0.00", fnt["smallb"], (254,226,226,240), (220,38,38,255), (220,38,38,255), pad_x=16, pad_y=8)
+        draw_auto_pill(d, 640, 232, "PRO UNLOCKED", fnt["smallb"], (220,252,231,240), (5,150,105,255), (5,150,105,255), pad_x=16, pad_y=8)
+    # continuous motion
+    pr = 4 + 2*math.sin(t*6)
+    d.ellipse([520-pr, 339-pr, 520+pr, 339+pr], fill=(239,68,68,200))
 
 def scene5(inner, d, fnt, local, t):
     # always show dashboard base (never blank)
@@ -754,15 +779,17 @@ def scene5(inner, d, fnt, local, t):
     d=ImageDraw.Draw(inner,'RGBA')
     # timeline scrub bar
     rr(d,[60,520,872,620],18,fill=(255,255,255,240),outline=(217,119,6,255),width=3)
-    d.text((90,548), "00:45", font=fnt["smallb"], fill=(180,83,9,255))
-    d.text((760,548), "00:00", font=fnt["smallb"], fill=(5,150,105,255))
-    # progress back
-    p = clamp01(local/2.5)
-    x = int(lerp(760,170, p))
+    d.text((90,548), "00:00", font=fnt["smallb"], fill=(5,150,105,255))
+    d.text((760,548), "00:45", font=fnt["smallb"], fill=(180,83,9,255))
+    # progress back across full act
+    p = clamp01(local / max(0.01, 5.2))  # full act duration normalized
+    # smooth across actual local range
+    p = clamp01(local / 4.8)
+    x = int(lerp(760,170, ease_in_out_cubic(p)))
     d.line([(170,580),(760,580)], fill=(229,231,235,255), width=6)
     d.line([(x,580),(760,580)], fill=(217,119,6,255), width=6)
     d.ellipse([x-14,566,x+14,594], fill=(217,119,6,255), outline=(17,24,39,255), width=2)
-    d.text((x-30,598), "<< REWIND", font=fnt["tiny2"], fill=(180,83,9,255))
+    d.text((max(80,min(700,x-30)),598), "<< REWIND", font=fnt["tiny2"], fill=(180,83,9,255))
     # spinning rewind dial
     cx,cy=466,700
     r=54
@@ -777,53 +804,48 @@ def scene5(inner, d, fnt, local, t):
 
 def scene6(inner, d, fnt, local, t):
     # header
-    d.text((40,20), "PayMate.app Security Checklist", font=fnt["bodyb"], fill=INK+(255,))
+    d.text((24,18), "PayMate.app Security Checklist", font=fnt["bodyb"], fill=INK+(255,))
     done = 0
     for st in [0.2,1.5,2.8]:
         if local > st+0.35: done += 1
     pill = f"{done}/3 locked"
-    rr(d,[700,14,892,56],14,fill=(220,252,231,255) if done==3 else (254,243,199,255),outline=(5,150,105,255) if done==3 else (217,119,6,255),width=2)
-    d.text((722,22), pill, font=fnt["smallb"], fill=(5,150,105,255) if done==3 else (180,83,9,255))
+    draw_auto_pill(d, 0, 12, pill, fnt["smallb"], (220,252,231,255) if done==3 else (254,243,199,255), (5,150,105,255) if done==3 else (217,119,6,255), (5,150,105,255) if done==3 else (180,83,9,255), pad_x=18, pad_y=8, align="right", max_x=908)
 
     rows=[
         ("1. SECRETS ON SERVER","Move .env keys to backend vault", 0.2),
         ("2. 60/min RATE LIMIT","Cap abusive traffic automatically", 1.5),
-        ("3. VERIFY PRICE ON SERVER","Ignore browser-edited prices", 2.8),
+        ("3. VERIFY PRICE","Ignore browser-edited prices", 2.8),
     ]
     for i,(title,sub,st) in enumerate(rows):
         y0 = 78 + i*232
-        y1 = y0 + 210
+        y1 = y0 + 212
         rr(d,[24,y0,908,y1],18,fill=(255,255,255,255),outline=(229,231,235,255),width=2)
-        # left text
+        # left column x 24..450 (width 426)
         d.text((50,y0+24), title, font=fnt["bodyb"], fill=INK+(255,))
-        d.text((50,y0+72), sub, font=fnt["small"], fill=MUTED+(255,))
-        # status
+        draw_wrapped_text(d, sub, fnt["small"], 380, 50, y0+72, line_gap=6, color=MUTED+(255,), max_lines=2)
         locked = local > st+0.35
         sc = (220,252,231,255) if locked else (243,244,246,255)
         se = (5,150,105,255) if locked else (209,213,219,255)
         stxt = "LOCKED" if locked else "OPEN"
-        rr(d,[50,y0+130,180,y0+170],12,fill=sc,outline=se,width=2)
-        d.text((72,y0+138), stxt, font=fnt["smallb"], fill=(5,150,105,255) if locked else MUTED+(255,))
-        # right animation lane x: 430..880
-        ax0,ay0,ax1,ay1 = 430,y0+18,880,y1-18
+        draw_auto_pill(d, 50, y0+142, stxt, fnt["smallb"], sc, se, (5,150,105,255) if locked else MUTED+(255,), pad_x=22, pad_y=8)
+        # right column x 474..860
+        ax0,ay0,ax1,ay1 = 474,y0+18,860,y1-18
         rr(d,[ax0,ay0,ax1,ay1],14,fill=(248,250,252,255),outline=(229,231,235,255),width=1)
         if i==0:
-            # vault door over sk_live
-            d.text((450,ay0+60), "sk_live_...", font=fnt["mono"], fill=(220,38,38,255) if not locked else (156,163,175,255))
+            d.text((494,ay0+60), "sk_live_...", font=fnt["mono"], fill=(220,38,38,255) if not locked else (156,163,175,255))
             door_p = clamp01((local-st)/0.4)
-            dx = int(lerp(ax0+10, ax0+170, ease_out_back(door_p,1.2)))
+            dx = int(lerp(ax0+10, ax0+150, ease_out_back(door_p,1.2)))
             rr(d,[ax0+10,ay0+20,dx,ay1-20],10,fill=(236,253,245,255),outline=(5,150,105,255),width=3)
             if door_p>0.9:
-                d.text((ax0+60,ay0+68), "VAULTED", font=fnt["smallb"], fill=(5,150,105,255))
+                draw_auto_pill(d, ax0+36, ay0+62, "VAULTED", fnt["smallb"], (220,252,231,255), (5,150,105,255), (5,150,105,255), pad_x=20, pad_y=8)
         elif i==1:
-            # gate with bots bouncing left, green passing right
-            gate_x = ax0+170
-            d.rectangle([gate_x,ay0+20,gate_x+16,ay1-20], fill=(5,150,105,255), outline=(17,24,39,255))
-            d.text((gate_x-110,ay0+8), "60/min", font=fnt["smallb"], fill=(5,150,105,255))
+            gate_x = ax0+150
+            draw_auto_pill(d, gate_x-74, ay0+6, "60/min", fnt["smallb"], (254,243,199,255), (217,119,6,255), (5,150,105,255), pad_x=14, pad_y=6)
+            d.rectangle([gate_x,ay0+44,gate_x+14,ay1-14], fill=(5,150,105,255), outline=(17,24,39,255))
             for k in range(6):
                 tt=((local*1.3)+k*0.16)%1.0
                 bx = lerp(ax0+20, gate_x-10, tt)
-                by = ay0+40 + (k%3)*38
+                by = ay0+56 + (k%3)*34
                 is_bot = k%2==0
                 if is_bot and bx > gate_x-40 and local>st+0.2:
                     bx = gate_x-40 - (tt-0.6)*180
@@ -832,52 +854,41 @@ def scene6(inner, d, fnt, local, t):
                 else:
                     col=(220,38,38,200) if is_bot else (5,150,105,220)
                     d.line([(bx-14,by),(bx+10,by)], fill=col, width=3)
-            # green pass below label
             for k in range(3):
                 tt=((local*0.9)+k*0.33)%1.0
                 gx = lerp(gate_x+30, ax1-20, tt)
-                gy = ay1-28
+                gy = ay1-20
                 d.ellipse([gx-5,gy-5,gx+5,gy+5], fill=(5,150,105,220))
         else:
-            # price verify
             p = clamp01((local-st)/0.5)
-            px = lerp(ax0+20, ax0+170, min(1,p*1.5))
+            px = lerp(ax0+20, ax0+150, min(1,p*1.5))
             blocked = p>0.5
             if not blocked:
-                rr(d,[px,ay0+55,px+120,ay0+100],10,fill=(254,226,226,255),outline=(220,38,38,255),width=2)
-                d.text((px+10,ay0+64), "{price:0}", font=fnt["tiny2"], fill=(220,38,38,255))
+                draw_auto_pill(d, px, ay0+55, "{price:0}", fnt["tiny2"], (254,226,226,255), (220,38,38,255), (220,38,38,255), pad_x=12, pad_y=6)
             else:
-                rr(d,[ax0+20,ay0+100,ax0+140,ay0+145],10,fill=(254,226,226,255),outline=(220,38,38,255),width=2)
-                d.text((ax0+30,ay0+110), "BLOCKED", font=fnt["smallb"], fill=(220,38,38,255))
-            # shield
-            sx,sy2=ax0+200,ay0+85
-            d.polygon([(sx,sy2-34),(sx+34,sy2-14),(sx+34,sy2+20),(sx,sy2+44),(sx-34,sy2+20),(sx-34,sy2-14)], fill=(220,252,231,255), outline=(5,150,105,255), width=3)
+                draw_auto_pill(d, ax0+20, ay0+104, "BLOCKED", fnt["smallb"], (254,226,226,255), (220,38,38,255), (220,38,38,255), pad_x=16, pad_y=8)
+            sx,sy2=ax0+190,ay0+86
+            d.polygon([(sx,sy2-30),(sx+30,sy2-12),(sx+30,sy2+16),(sx,sy2+38),(sx-30,sy2+16),(sx-30,sy2-12)], fill=(220,252,231,255), outline=(5,150,105,255), width=3)
             d.line([(sx-10,sy2+4),(sx-2,sy2+14),(sx+14,sy2-8)], fill=(5,150,105,255), width=3)
             if p>0.7:
-                rr(d,[ax0+260,ay0+55,ax1-20,ay0+105],10,fill=(220,252,231,255),outline=(5,150,105,255),width=2)
-                d.text((ax0+272,ay0+66), "$49 VERIFIED", font=fnt["smallb"], fill=(5,150,105,255))
+                draw_auto_pill(d, ax0+230, ay0+56, "$49 VERIFIED", fnt["smallb"], (220,252,231,255), (5,150,105,255), (5,150,105,255), pad_x=16, pad_y=8)
 
 def scene7(inner, d, fnt, local, t):
     # clean centered outro card inside viewport (no dashboard)
-    # shield
     cx,cy=INNER_W//2, 170
     d.polygon([(cx,cy-70),(cx+70,cy-30),(cx+70,cy+40),(cx,cy+95),(cx-70,cy+40),(cx-70,cy-30)], fill=(220,252,231,255), outline=(5,150,105,255), width=5)
     d.line([(cx-24,cy+10),(cx-4,cy+34),(cx+34,cy-18)], fill=(5,150,105,255), width=6)
-    # APP SECURED
-    rr(d,[INNER_W//2-190,240,INNER_W//2+190,310],18,fill=(220,252,231,255),outline=(5,150,105,255),width=4)
-    txt="APP SECURED"; tww,_=tw(d,txt,fnt["mid"])
-    d.text((INNER_W//2-tww/2,256), txt, font=fnt["mid"], fill=(5,150,105,255))
-    d.text((INNER_W//2-140,330), "3 fixes before you ship.", font=fnt["body"], fill=MUTED+(255,))
+    # APP SECURED auto pill
+    draw_auto_pill(d, INNER_W//2, 240, "APP SECURED", fnt["mid"], (220,252,231,255), (5,150,105,255), (5,150,105,255), pad_x=28, pad_y=12, align="center")
+    d.text((INNER_W//2-150,330), "3 fixes before you ship.", font=fnt["body"], fill=MUTED+(255,))
     # SAVE + SHARE (48px gap)
-    rr(d,[250,400,430,476],18,fill=(254,243,199,255),outline=(217,119,6,255),width=3)
+    draw_auto_pill(d, 250, 400, "SAVE", fnt["bodyb"], (254,243,199,255), (217,119,6,255), (120,53,15,255), pad_x=44, pad_y=14)
+    # bookmark icon
     ix,iy=276,418
-    d.line([(ix,iy),(ix,iy+42),(ix+14,iy+30),(ix+28,iy+42),(ix+28,iy),(ix,iy)], fill=(180,83,9,255), width=3)
-    d.text((322,424), "SAVE", font=fnt["bodyb"], fill=(120,53,15,255))
-    # gap 48px => next starts at 478
-    rr(d,[478,400,700,476],18,fill=(224,242,254,255),outline=(14,165,233,255),width=3)
+    d.line([(ix,iy),(ix,iy+38),(ix+12,iy+28),(ix+24,iy+38),(ix+24,iy),(ix,iy)], fill=(180,83,9,255), width=2)
+    draw_auto_pill(d, 478, 400, "SHARE", fnt["bodyb"], (224,242,254,255), (14,165,233,255), (3,105,161,255), pad_x=44, pad_y=14)
     pxp,pyp=506,438
-    d.polygon([(pxp-16,pyp),(pxp+20,pyp-10),(pxp-2,pyp+16)], fill=(14,165,233,255))
-    d.text((548,424), "SHARE", font=fnt["bodyb"], fill=(3,105,161,255))
+    d.polygon([(pxp-14,pyp),(pxp+18,pyp-8),(pxp-2,pyp+14)], fill=(14,165,233,255))
     # FOLLOW button
     bw,bh=340,76
     bx,by=INNER_W//2-bw//2,525
@@ -891,11 +902,11 @@ def scene7(inner, d, fnt, local, t):
     if clicked:
         cxk=tx+tww+26
         d.line([(cxk-10,by+40),(cxk,by+52),(cxk+18,by+26)], fill=(255,255,255,255), width=4)
-    # cursor bezier
+    # cursor
     def _bez(p0,p1,p2,tt):
         u=1-tt
         return (u*u*p0[0]+2*u*tt*p1[0]+tt*tt*p2[0], u*u*p0[1]+2*u*tt*p1[1]+tt*tt*p2[1])
-    rest_x = bx+bw+60  # >=48px right of button
+    rest_x = bx+bw+60
     rest_y = by+38
     click_x,click_y = INNER_W//2, by+38
     if local < 1.6:
@@ -911,14 +922,6 @@ def scene7(inner, d, fnt, local, t):
         d.polygon(cursor, fill=(17,24,39,255), outline=(255,255,255,255))
         if press:
             d.ellipse([cux-16,cuy-16,cux+16,cuy+16], outline=(124,58,237,180), width=2)
-    # confetti (continuous motion)
-    rng=random.Random(77)
-    cols=[(37,99,235),(234,88,12),(5,150,105),(124,58,237),(217,119,6),(236,72,153)]
-    for i in range(30):
-        x=rng.randint(20,INNER_W-20); y0c=rng.randint(20,INNER_H-20)
-        yy=(y0c + local*120 + i*30) % (INNER_H-20)
-        col=cols[i%len(cols)]; sz=rng.randint(4,9)
-        d.rectangle([x-sz,yy-sz//2,x+sz,yy+sz//2], fill=col+(170,))
 
 def scene5_dispatch(inner, d, fnt, local, t):
     return scene5(inner,d,fnt,local,t)
@@ -931,10 +934,20 @@ def assemble_frame(act_idx, act, local, global_t, fnt, amp):
     d = ImageDraw.Draw(frame,'RGBA')
     # header
     draw_header(frame, d, fnt, act_idx, act, local, global_t)
+    # confetti behind window on outer margins only (act 7)
+    if act_idx == 6:
+        rng=random.Random(77)
+        cols=[(37,99,235),(234,88,12),(5,150,105),(124,58,237),(217,119,6),(236,72,153)]
+        for i in range(26):
+            x = rng.choice(list(range(10,50)) + list(range(1000,1070)))
+            y0c=rng.randint(160,1500)
+            yy=(y0c + global_t*120 + i*30) % 1500
+            col=cols[i%len(cols)]; sz=rng.randint(4,8)
+            d.rectangle([x-sz,yy-sz//2,x+sz,yy+sz//2], fill=col+(160,))
     # app frame + inner clipped content
     url_map=["paymate.app","github.com/you/paymate/blob/main/.env","paymate.app/usage","paymate.app/checkout","paymate.app","paymate.app","paymate.app"]
-    status_map=["LIVE","AT RISK","AT RISK","AT RISK","LIVE","SECURED","SECURED"]
-    if act_idx==0 and local>2.8: status_map=["AT RISK"]+status_map[1:]
+    status_map=["LIVE","AT RISK","AT RISK","AT RISK","REWINDING","SECURED","SECURED"]
+    if act_idx==0 and local>2.7: status_map=["AT RISK"]+status_map[1:]
     # small camera shake for key moments
     shake=(0,0)
     if act_idx==0 and local>3.0: shake=cam_shake(local,3.0,0.2,5)
@@ -951,6 +964,8 @@ def assemble_frame(act_idx, act, local, global_t, fnt, amp):
     draw_mascot(frame, fnt, global_t, act_idx, amp, local)
     # status label right of mascot
     status_label = ["STATUS: LIVE","STATUS: EXPOSED","STATUS: LEAKING","STATUS: HACKED","STATUS: REWINDING","STATUS: FIXING","STATUS: SAFE"][act_idx]
+    if act_idx==0 and local>2.7: status_label = "STATUS: AT RISK"
+    if act_idx==4: status_label = "STATUS: REWINDING" 
     sl_col = (220,38,38,180) if act_idx in (1,2,3) else ((180,83,9,180) if act_idx==4 else (5,150,105,180))
     d=ImageDraw.Draw(frame,'RGBA')
     d.text((260,1255), status_label, font=fnt["smallb"], fill=sl_col)
@@ -1051,8 +1066,8 @@ def render(out_path: str | Path, work_dir: str | Path | None = None):
 
 
 def main():
-    out = Path(r"F:\agentic-videos\exports\vibe_coded_app_hacked_45s_white_v2.mp4")
-    work = Path(r"F:\agentic-videos\exports\vibe_coded_app_hacked_assets\work_v2")
+    out = Path(r"F:\agentic-videos\exports\vibe_coded_app_hacked_45s_white_v3.mp4")
+    work = Path(r"F:\agentic-videos\exports\vibe_coded_app_hacked_assets\work_v3")
     report = render(out, work)
     print(json.dumps(report, indent=2))
 
